@@ -3913,5 +3913,8 @@
 "p = new Photo(); p.capturer(0, 0, 50, 50); tangara.écrire(p.récupérerLargeur()); q = new Photo(); q.contientCouleur(\"rouge\");",
 "p = new Photo(0, 0, 0, 10);",
 "b = new BoutonFichier(\"Choisir\"); b.définirPosition(10, 10); i = new Image(); b.ajouterCommande(\"i.chargerImage(\"%\"); tangara.écrire(\"%\" + i.récupérerLargeur())\"); b.enregistrer(); b.charger(); b.supprimerCommandes();",
-"rien = 1; rien.avancer(%);"
+"rien = 1; rien.avancer(%);",
+"a = new NoeudTexte(\"Il vole ?\"); b = new NoeudTexte(\"oui\"); a.ajouterFils(b); a.ajouterFils(new NoeudTexte()); b.ajouterFils(a); a.enregistrerFichier(\"essai\"); c = new NoeudTexte(); c.chargerFichier(\"essai.nod\"); tangara.écrire(c.récupérerFils(1).récupérerContenu() + c.récupérerNombreFils() + c.récupérerFils(2).récupérerContenu()); d = c.récupérerFils(1).récupérerFils(1); tangara.écrire(d == c); a.enregistrerFichier(\"essai\"); e = new NoeudTableau(); e.chargerFichier(\"essai\");",
+"t = new Tableau(2); t.définirValeur(2, 2.5); a = new NoeudTableau(t); a.enregistrerFichier(\"t.nod\"); b = new NoeudTableau(); b.chargerFichier(\"t\"); u = b.récupérerContenu(); tangara.écrire(u.récupérerValeur(1) + \" \" + u.récupérerValeur(2)); a.ajouterFils(new NoeudTexte());",
+"a = new NoeudTexte(); tangara.écrire(a.récupérerContenu()); a.chargerFichier(\"rien\");"
 ]

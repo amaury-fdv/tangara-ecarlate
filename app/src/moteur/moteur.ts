@@ -117,6 +117,7 @@ export class Moteur {
         return { nom, source, largeur, hauteur }
       },
       choisirFichier: (enregistrer, suite) => this.annoncer({ genre: 'choisirFichier', numero: this.attendre(suite), enregistrer }),
+      fichierArbre: (demande, suite) => this.annoncer({ genre: 'arbre', numero: this.attendre(suite), demande }),
       ouvrirMicro: (suite) => this.annoncer({ genre: 'micro', numero: this.attendre(suite), etape: 'commencer' }),
       fermerMicro: (suite) => this.annoncer(suite ? { genre: 'micro', numero: this.attendre(suite), etape: 'finir' } : { genre: 'micro', numero: 0, etape: 'abandonner' }),
     })
@@ -186,6 +187,10 @@ export class Moteur {
         return
       case 'fichierChoisi':
         this.repondre(demande.numero, demande.choix)
+        return
+      case 'arbreFini':
+        if (this.suites.has(demande.numero) && demande.reponse.probleme) this.ajouterMessage({ genre: 'erreur', texte: demande.reponse.probleme })
+        this.repondre(demande.numero, demande.reponse)
         return
       case 'masqueLu':
         this.repondre(demande.numero, demande.resume)

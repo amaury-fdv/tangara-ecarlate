@@ -1,5 +1,5 @@
 import { ErreurTangara, type Objet } from '../langage'
-import { etendue, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
+import { etendue, type DemandeArbre, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type ReponseArbre, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
 import type { Cadre } from './cadre'
 import { Ecoutes } from './ecoutes'
 import { Masque } from './masque'
@@ -68,6 +68,8 @@ export interface Services {
   photographier(zone: ZonePhoto, suite: (pixels: Pixels | null) => void): void
   garderPhoto(nom: string, largeur: number, hauteur: number, pixels: Pixels): FichierImage
   choisirFichier(enregistrer: boolean, suite: (choix: FichierChoisi | null) => void): void
+  /** Lit ou écrit un fichier .nod. */
+  fichierArbre(demande: DemandeArbre, suite: (reponse: ReponseArbre) => void): void
   ouvrirMicro(suite: (ouvert: boolean) => void): void
   /** Sans suite, ce qui a été enregistré est oublié. */
   fermerMicro(suite: ((fichier: FichierSon | null) => void) | null): void
@@ -101,6 +103,8 @@ export class Monde {
   /** Les endroits choisis pour enregistrer, et les fichiers qui portent déjà ce nom avec une fin en plus. */
   readonly endroits = new Map<string, string[]>()
   private photos = 0
+  /** Les fichiers .nod que ce programme a lus ou écrits. */
+  readonly arbres = new Set<string>()
   readonly ecoutes = new Ecoutes()
   /** L'objet qui enregistre, ou null si le micro est fermé. */
   micro: Enregistreur | null = null
@@ -125,6 +129,7 @@ export class Monde {
   readonly photographier: Services['photographier']
   private readonly garder: Services['garderPhoto']
   private readonly choisir: Services['choisirFichier']
+  readonly fichierArbre: Services['fichierArbre']
   readonly ouvrirMicro: Services['ouvrirMicro']
   readonly fermerMicro: Services['fermerMicro']
 
@@ -141,6 +146,7 @@ export class Monde {
     this.photographier = services.photographier
     this.garder = services.garderPhoto
     this.choisir = services.choisirFichier
+    this.fichierArbre = services.fichierArbre
     this.ouvrirMicro = services.ouvrirMicro
     this.fermerMicro = services.fermerMicro
   }
@@ -230,6 +236,7 @@ export class Monde {
     this.imagesEnPlus.clear()
     this.sonsEnPlus.clear()
     this.endroits.clear()
+    this.arbres.clear()
     this.photos = 0
     this.fige = false
   }

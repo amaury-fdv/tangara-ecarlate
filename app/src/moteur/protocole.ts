@@ -43,6 +43,8 @@ export type Demande =
   | { genre: 'photoPrise'; numero: number; pixels: Pixels | null }
   /** Réponse à « choisirFichier ». Null si l'élève a annulé. */
   | { genre: 'fichierChoisi'; numero: number; choix: FichierChoisi | null }
+  /** Réponse à « arbre ». */
+  | { genre: 'arbreFini'; numero: number; reponse: ReponseArbre }
   /** Le bouton choisi dans la petite fenêtre affichée. */
   | { genre: 'repondre'; dialogue: number; choix: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
@@ -85,6 +87,26 @@ export interface FichierChoisi {
   son: FichierSon | null
   /** Pour enregistrer : les fichiers qui portent déjà ce nom, avec une fin en plus. */
   existants: string[]
+}
+
+/** Un fichier .nod à lire, ou à écrire à côté du programme. */
+export interface DemandeArbre {
+  nom: string
+  /** Null pour lire. Sans `remplacer`, un fichier qui existe n'est pas touché. */
+  ecrire: { contenu: string; remplacer: boolean } | null
+}
+
+export interface ReponseArbre {
+  /** Null s'il n'y a pas ce fichier, ou après une écriture. */
+  contenu: string | null
+  /** Rien n'est écrit : ce fichier existe déjà. */
+  existe: boolean
+  /** Les fichiers .nod du dossier. */
+  noms: string[]
+  /** Pourquoi le fichier n'est pas enregistré. */
+  probleme: string | null
+  /** Écrit par l'ancien Tangara, d'une façon que seul Java comprend. */
+  ancien?: true
 }
 
 /** En millions d'octets. */
@@ -249,6 +271,7 @@ export type Annonce =
   | { genre: 'garderPhoto'; source: string; largeur: number; hauteur: number; pixels: Pixels }
   /** Ouvre la fenêtre de l'ordinateur pour ouvrir ou enregistrer un fichier. */
   | { genre: 'choisirFichier'; numero: number; enregistrer: boolean }
+  | { genre: 'arbre'; numero: number; demande: DemandeArbre }
   | { genre: 'enregistrerSon'; numero: number; son: SonAEnregistrer }
   /** Un seul enregistrement à la fois. « abandonner » n'attend pas de réponse. */
   | { genre: 'micro'; numero: number; etape: 'commencer' | 'finir' | 'abandonner' }

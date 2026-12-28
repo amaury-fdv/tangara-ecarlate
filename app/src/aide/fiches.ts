@@ -230,6 +230,23 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     inserer: 'photo = new Photo(0, 0, 200, 150);\npoint = new Pixel(photo, 50, 60);',
     exemple: demo('rond = new Cercle(200, 200, 100);\nrond.définirCouleur("rouge");\n\nphoto = new Photo(0, 0, 400, 400);\nviseur = new Cercle(20, 200, 8);\n\nfor (x = 20; x <= 380; x = x + 40) {\n    viseur.définirPositionCentre(x, 200);\n    point = new Pixel(photo, x, 200);\n    if (point.comparerCouleur("rouge")) {\n        tangara.écrire("Le point " + x + " est rouge");\n    }\n    tangara.attendre(300);\n}', 'Le petit rond montre le point que le programme regarde.'),
   },
+  NoeudTexte: {
+    aSavoir: [
+      'Les fils se comptent à partir de 1.',
+      'Un nœud peut avoir autant de fils que tu veux, et chaque fils peut avoir les siens.',
+      'enregistrerFichier garde l\'arbre entier dans un fichier .nod, à côté de ton programme. Ton programme peut le relire un autre jour, et donc apprendre de nouvelles réponses.',
+    ],
+    exemple: demo('animal = new NoeudTexte("Il vole ?");\noui = new NoeudTexte("C\'est un tangara !");\nnon = new NoeudTexte("C\'est un chat !");\nanimal.ajouterFils(oui);\nanimal.ajouterFils(non);\n\nphrase = new Texte(animal.récupérerContenu());\nphrase.définirPosition(60, 80);\nphrase.définirTailleTexte(50);\n\nrepondre(numero) {\n    animal = animal.récupérerFils(numero);\n    phrase.définirTexte(animal.récupérerContenu());\n}\n\nboutonOui = new Bouton("Oui");\nboutonOui.définirPosition(60, 220);\nboutonOui.ajouterCommande("repondre(1)");\nboutonNon = new Bouton("Non");\nboutonNon.définirPosition(200, 220);\nboutonNon.ajouterCommande("repondre(2)");', 'Pense à un animal, puis clique sur Oui ou Non.'),
+  },
+  NoeudTableau: {
+    creer: [
+      { code: 'depart = new NoeudTableau();', texte: 'Un nœud encore vide.' },
+      { code: 'notes = new Tableau(2); depart = new NoeudTableau(notes);', texte: 'Un nœud avec un Tableau.' },
+    ],
+    inserer: 'notes = new Tableau(2);\ndepart = new NoeudTableau(notes);',
+    aSavoir: ['Les fils se comptent à partir de 1.', 'Tous les nœuds d\'un arbre sont du même genre : un NoeudTableau n\'accepte pas un NoeudTexte comme fils.'],
+    exemple: demo('notes = new Tableau(2);\nnotes.définirValeur(1, 15);\n\ndepart = new NoeudTableau(notes);\nsuite = new NoeudTableau();\ndepart.ajouterFils(suite);\ntangara.écrire("Nombre de fils : " + depart.récupérerNombreFils());\n\nchiffres = depart.récupérerContenu();\ntangara.écrire("Première note : " + chiffres.récupérerValeur(1));'),
+  },
   BoutonFichier: {
     aSavoir: [
       'Dans la commande, le signe % entre guillemets est remplacé par le nom du fichier choisi.',
@@ -275,6 +292,8 @@ const CODES: Record<string, Partial<Commande>> = {
   'volume.définirOrientation(90);': { texte: 'Choisit la direction du curseur, en degrés. 0 va vers la droite, 90 vers le haut.' },
   'heros.ajouterImage(photo.récupérerImage(), "photo");': { code: 'copie.chargerImage(photo.récupérerImage());', texte: 'Montre la photo dans une Image. Une Animation l\'accepte aussi, avec ajouterImage.' },
   'choix.ajouterCommande("tableau.chargerImage(\\"%\\")");': { code: 'choix.ajouterCommande("tableau.chargerImage("%")");' },
+  'animal.chargerFichier("animal.nod");': { code: 'animal.enregistrerFichier("animal.nod"); animal.chargerFichier("animal.nod");', texte: 'Enregistre le nœud, puis reprend celui du fichier.' },
+  'depart.chargerFichier("arbre.nod");': { code: 'depart.enregistrerFichier("arbre.nod"); depart.chargerFichier("arbre.nod");', texte: 'Enregistre le nœud, puis reprend celui du fichier.' },
   'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
 }
 

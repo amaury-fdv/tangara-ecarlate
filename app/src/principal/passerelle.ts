@@ -18,6 +18,8 @@ const pont: Pont = {
   lireSon: demander('lireSon'),
   enregistrerImage: demander('enregistrerImage'),
   enregistrerSon: demander('enregistrerSon'),
+  lireArbre: demander('lireArbre'),
+  ecrireArbre: demander('ecrireArbre'),
   enregistrer: demander('enregistrer'),
   enregistrerSous: demander('enregistrerSous'),
   exporter: demander('exporter'),

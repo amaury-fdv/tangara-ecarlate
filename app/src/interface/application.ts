@@ -4,7 +4,7 @@ import { SONS_DEMO } from '../aide/sons'
 import { analyser, sansAccents } from '../langage'
 import { remettreEnRetrait } from '../langage/retrait'
 import { versErreurAffichee } from '../moteur/moteur'
-import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type Annonce, type Demande, type Geste, type SonAEnregistrer } from '../moteur/protocole'
+import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type ReponseArbre, type Annonce, type Demande, type DemandeArbre, type Geste, type SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
 import { enImage, photographier } from './photo'
@@ -601,11 +601,17 @@ export class Application {
   private creerMoteurDeDemo: CreerMoteur = (recevoir, perdu) => {
     const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO, sons: SONS_DEMO })
     const refuser = (nom: string) => `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${nom}.`
+    const arbres = new Map<string, string>()
     const { moteur } = this.creerSonore((annonce) => {
       if (this.servir(moteur, annonce, null)) return
       if (annonce.genre === 'enregistrerSon') moteur.demander({ genre: 'sonPret', numero: annonce.numero, son: null, probleme: refuser(annonce.son.nom) })
       else if (annonce.genre === 'enregistrerImage') moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: refuser(annonce.dessin.nom) })
-      else recevoir(annonce)
+      else if (annonce.genre === 'arbre') {
+        // Gardés le temps de la démo : on peut les relire tout de suite.
+        const { nom, ecrire } = annonce.demande
+        if (ecrire) arbres.set(nom, ecrire.contenu)
+        moteur.demander({ genre: 'arbreFini', numero: annonce.numero, reponse: { contenu: ecrire ? null : arbres.get(nom) ?? null, existe: false, noms: [...arbres.keys()], probleme: null } })
+      } else recevoir(annonce)
     }, (seul) => {
       preparer()
       perdu(seul)
@@ -951,6 +957,19 @@ export class Application {
     if (reponse.ok) await this.actualiserListe()
   }
 
+  private async servirArbre(numero: number, { nom, ecrire }: DemandeArbre) {
+    const dossier = this.dossierLance
+    const rate = (raison: string): ReponseArbre => ({ contenu: null, existe: false, noms: [], probleme: ecrire ? `${nom} n'est pas enregistré. ${raison}` : raison })
+    let reponse: ReponseArbre
+    if (!dossier) reponse = rate('Enregistre d\'abord ton programme.')
+    else {
+      const lue = await (ecrire ? this.pont.ecrireArbre(...lieuDe(dossier, nom), ecrire.contenu, ecrire.remplacer) : this.pont.lireArbre(dossier, nom))
+      reponse = lue.ok ? lue.valeur : rate(lue.message)
+    }
+    this.moteur.demander({ genre: 'arbreFini', numero, reponse })
+    if (ecrire && !reponse.probleme && !reponse.existe) await this.actualiserListe()
+  }
+
   executer() {
     const programme = this.programmeActif
     if (!programme) return
@@ -1133,6 +1152,7 @@ export class Application {
     } else if (this.servir(this.moteur, annonce, this.dossierLance)) return
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
+    else if (annonce.genre === 'arbre') void this.servirArbre(annonce.numero, annonce.demande)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
       const erreur = annonce.erreur && this.erreurActuelle(annonce.erreur)

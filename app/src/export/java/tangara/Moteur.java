@@ -305,6 +305,51 @@ class Moteur {
     });
   }
 
+  /** Lit ou écrit un fichier .nod. À côté du .jar, il passe avant celui qui est dedans : le programme a pu l'enregistrer une autre fois. */
+  private void arbre(int numero, Scriptable demande) {
+    String nom = texte(demande, "nom");
+    Object ecrire = ScriptableObject.getProperty(demande, "ecrire");
+    dansLeFil(c -> {
+      Scriptable reponse = c.newObject(portee);
+      Object contenu = null;
+      String probleme = null;
+      boolean existe = false;
+      File fichier = Images.fichier(nom);
+      File voisin = new File(Images.dossier(), new File(nom.replace('\\', '/')).getName());
+      ScriptableObject.putProperty(portee, "arbres", lire("arbres.json"));
+      NativeArray connus = (NativeArray) c.evaluateString(portee, "JSON.parse(String(arbres))", "arbres", 1, null);
+      if (ecrire != null) {
+        existe = fichier.exists() && !Boolean.TRUE.equals(ScriptableObject.getProperty((Scriptable) ecrire, "remplacer"));
+        byte[] octets = texte((Scriptable) ecrire, "contenu").getBytes(StandardCharsets.UTF_8);
+        try {
+          if (!existe) Images.deposer(nom, f -> java.nio.file.Files.write(f.toPath(), octets));
+        } catch (IOException e) {
+          probleme = nom + " n'est pas enregistré : on ne peut pas écrire dans le dossier de ce programme.";
+        }
+      } else {
+        byte[] octets = null;
+        if (fichier.isFile() || voisin.isFile()) octets = java.nio.file.Files.readAllBytes((fichier.isFile() ? fichier : voisin).toPath());
+        else for (Object o : connus) {
+          if (!simplifier(texte((Scriptable) o, "nom")).equals(simplifier(voisin.getName()))) continue;
+          try (InputStream entree = Moteur.class.getResourceAsStream("/" + texte((Scriptable) o, "source"))) {
+            octets = entree.readAllBytes();
+          }
+          break;
+        }
+        // Java commence ainsi les objets qu'il écrit : c'est ce que faisait l'ancien Tangara.
+        if (octets != null && octets.length > 1 && (octets[0] & 0xff) == 0xac && (octets[1] & 0xff) == 0xed) ScriptableObject.putProperty(reponse, "ancien", true);
+        else if (octets != null) contenu = new String(octets, StandardCharsets.UTF_8);
+      }
+      ScriptableObject.putProperty(reponse, "contenu", contenu);
+      ScriptableObject.putProperty(reponse, "existe", existe);
+      ScriptableObject.putProperty(reponse, "probleme", probleme);
+      ScriptableObject.putProperty(reponse, "noms", c.newArray(portee, connus.stream().map(o -> texte((Scriptable) o, "nom")).toArray()));
+      ScriptableObject.putProperty(portee, "valeur", reponse);
+      c.evaluateString(portee, "moteur.recevoir({ genre: 'arbreFini', numero: " + numero + ", reponse: valeur })", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
   /** Comme decrireChoix dans choix.ts. */
   private Scriptable decrire(Context c, File fichier) {
     java.nio.file.Path dossier = Images.dossier().toPath();
@@ -349,6 +394,7 @@ class Moteur {
     if (texte(annonce, "genre").equals("photo")) photographier((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "zone"), Dessin.lire((NativeArray) ScriptableObject.getProperty(annonce, "scene"), squelettes));
     if (texte(annonce, "genre").equals("garderPhoto")) Images.garder(texte(annonce, "source"), ((Cliche) ScriptableObject.getProperty(annonce, "pixels")).image);
     if (texte(annonce, "genre").equals("choisirFichier")) choisirFichier((int) nombre(annonce, "numero"), Boolean.TRUE.equals(ScriptableObject.getProperty(annonce, "enregistrer")));
+    if (texte(annonce, "genre").equals("arbre")) arbre((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "demande"));
     if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
     if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
     if (!texte(annonce, "genre").equals("image")) return;

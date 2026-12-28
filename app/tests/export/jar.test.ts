@@ -8,6 +8,7 @@ import { jarSansProgramme } from '../../construire-export.mjs'
 import { empreinteJava } from '../../src/export/empreinte'
 import { Moteur } from '../../src/moteur/moteur'
 import type { Annonce } from '../../src/moteur/protocole'
+import { arbresPourJar } from '../../src/principal/arbres'
 import { imagesPourJar } from '../../src/principal/images'
 import { contenuDuJar } from '../../src/principal/jar'
 import { sonsPourJar } from '../../src/principal/sons'
@@ -34,7 +35,7 @@ beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
 
 const exporter = async (nom: string, programme: string, images = dossier) => {
   const chemin = join(dossier, `${nom}.jar`)
-  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...(await imagesPourJar(images, programme)), ...(await sonsPourJar(dossier, programme))]))
+  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...(await imagesPourJar(images, programme)), ...(await sonsPourJar(dossier, programme)), ...(await arbresPourJar(dossier, programme))]))
   return chemin
 }
 
@@ -141,6 +142,15 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(stdout).toContain('MESSAGES rougefalse|100')
     // L'image choisie est maintenant celle du dessin : sa largeur est écrite au début du fichier.
     expect(readFileSync(choisie).readUInt32BE(16)).toBe(60)
+  }, 60_000)
+
+  test('un arbre voyage dans le .jar, et le programme peut en enregistrer un autre à côté', async () => {
+    // Dans un dossier voisin : le .jar ne le trouve pas à côté de lui, seulement dedans.
+    mkdirSync(join(dossier, 'Arbres'))
+    writeFileSync(join(dossier, 'Arbres/Été.nod'), '{"tangara":"arbre","sorte":"NoeudTexte","noeuds":[{"contenu":"Où ?","fils":[1]},{"contenu":"Ici","fils":[]}]}')
+    const programme = 'a = new NoeudTexte(); a.chargerFichier("été"); b = a.récupérerFils(1); tangara.écrire(a.récupérerContenu() + b.récupérerContenu()); b.enregistrerFichier("suite"); c = new NoeudTexte(); c.chargerFichier("suite.nod"); tangara.écrire(c.récupérerContenu()); c.chargerFichier("rien");'
+    const stdout = await ouvrir('arbre', programme, 5, 5)
+    expect(stdout).toContain('MESSAGES Où ?Ici|Ici|Ligne 1 : il n\'y a pas d\'arbre "rien.nod" dans ton dossier. Arbres trouvés : Été.nod.')
   }, 60_000)
 
   test('un long message se lit en entier, et un message répété ne s\'écrit qu\'une fois', async () => {

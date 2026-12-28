@@ -33,6 +33,8 @@ export class Banc {
   ecrits: DessinAEnregistrer[] = []
   /** Ce que voit l'objet Photo en chaque point, ou null si la photo est ratée. */
   pellicule: ((x: number, y: number) => number) | null = () => 0xffffff
+  /** Les fichiers .nod du dossier. */
+  readonly arbres = new Map<string, string>()
   photos: Extract<Annonce, { genre: 'photo' }>[] = []
   gardees: string[] = []
   /** Le fichier choisi avec un BoutonFichier, ou null si l'élève annule. Les choix demandés : vrai pour enregistrer. */
@@ -77,6 +79,12 @@ export class Banc {
     else if (a.genre === 'choisirFichier') {
       this.choix.push(a.enregistrer)
       this.moteur.recevoir({ genre: 'fichierChoisi', numero: a.numero, choix: this.fichier })
+    }
+    else if (a.genre === 'arbre') {
+      const { nom, ecrire } = a.demande
+      const existe = ecrire !== null && !ecrire.remplacer && this.arbres.has(nom)
+      if (ecrire && !existe) this.arbres.set(nom, ecrire.contenu)
+      this.moteur.recevoir({ genre: 'arbreFini', numero: a.numero, reponse: { contenu: ecrire ? null : this.arbres.get(nom) ?? null, existe, noms: [...this.arbres.keys()], probleme: null } })
     }
     else if (a.genre === 'masque') {
       const { nom, largeur, hauteur } = a.image

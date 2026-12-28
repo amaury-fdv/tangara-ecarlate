@@ -15,6 +15,7 @@ import { Bloc, CLASSE_BLOC, CLASSE_PROMENEUR, Promeneur } from './promeneur'
 import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
+import { CLASSE_NOEUD_TABLEAU, CLASSE_NOEUD_TEXTE, NoeudTableau, NoeudTexte } from './noeuds'
 import { CLASSE_PHOTO, CLASSE_PIXEL, Photo, Pixel } from './photo'
 import { AffichageSon, CLASSE_AFFICHAGE_SON } from './ondes'
 import { BoutonCouleur, CLASSE_BOUTON_COULEUR, CLASSE_VARIATEUR, Variateur } from './reglages'
@@ -62,6 +63,8 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_POSITION, creer: (_, [x = 0, y = 0]) => new Position(x, y) },
   { classe: CLASSE_LISTE, creer: (monde) => new Liste(monde) },
   { classe: CLASSE_TABLEAU, creer: (_, [taille = 0]) => new SerieNombres(taille) },
+  { classe: CLASSE_NOEUD_TEXTE, creer: (monde, [texte = null]) => new NoeudTexte(monde, texte) },
+  { classe: CLASSE_NOEUD_TABLEAU, creer: (monde, [tableau = null]) => new NoeudTableau(monde, tableau) },
   { classe: CLASSE_AFFICHAGE_TABLEAU, creer: (monde, [colonnes = 0, lignes = 0]) => new AffichageTableau(monde, colonnes, lignes) },
   ...CLASSES_TEMOINS.map((classe) => ({ classe, creer: (monde: Monde) => new Temoin(monde, classe) })),
   { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
