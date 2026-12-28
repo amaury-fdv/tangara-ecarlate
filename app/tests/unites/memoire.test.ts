@@ -10,6 +10,7 @@ const TROP = 'ce programme garde beaucoup trop de valeurs'
 test.each([
   ['des tableaux dans un tableau', 'Object[] t = new Object[1000000]; int i = 0; while (true) { t[i] = new int[1000000]; i++; }'],
   ['des tableaux chaînés', 'Object[] t = null; while (true) { Object[] n = new Object[1000]; n[0] = t; t = n; }'],
+  ['des objets Tableau', 'Object[] t = new Object[10000]; int i = 0; while (true) { t[i] = new Tableau(100000); i++; }'],
   ['de longs textes', 'Object[] t = new Object[10000]; String s = "a"; for (int k = 0; k < 19; k++) s = s + s; int i = 0; while (true) { t[i] = s + i; i++; }'],
   ['dans une fonction qui en appelle une autre', 'void f(int n) { int[] t = new int[1000000]; f(n + 1); } f(0);'],
 ])('un programme qui garde trop de choses s\'arrête avec un message : %s', (_, source) => {

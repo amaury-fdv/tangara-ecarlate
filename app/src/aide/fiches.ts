@@ -118,6 +118,17 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   Animation: {
     exemple: demo('mur = new Animation("chateau.png");\nmur.définirPosition(380, 160);\n\netoile = new Animation("etoile.gif");\netoile.ajouterImage("soleil.png", "jour");\netoile.définirPosition(20, 200);\n\netoile.siCollisionAvec(mur, "etoile.arrêter()");\netoile.siCollisionAvec(mur, "etoile.afficherImageSuivante()");\netoile.siClic("etoile.définirPosition(20, 200)");\netoile.siClic("etoile.avancerToujours()");\netoile.avancerToujours();', 'Clique sur l\'étoile : elle repart du début, et se transforme en touchant le château.'),
   },
+  AffichageTableau: {
+    aSavoir: [
+      'Les lignes et les colonnes se comptent à partir de 1.',
+      'Le tableau grandit avec ses textes. Si tu choisis une hauteur trop petite, fais défiler les lignes avec la molette de la souris.',
+      'Pour remplir une ligne d\'un coup, range ses textes dans une Liste.',
+    ],
+    exemple: demo('scores = new AffichageTableau(2, 2);\nscores.définirPosition(120, 100);\nscores.définirTailleTexte(26);\nscores.définirTitreColonne(1, "Joueur");\nscores.définirTitreColonne(2, "Points");\nscores.définirTexte(1, 1, "Lia");\nscores.définirTexte(1, 2, 12);\nscores.définirTexte(2, 1, "Milo");\nscores.définirTexte(2, 2, 9);\n\ntextes = new Liste();\ntextes.ajouter("Zoé");\ntextes.ajouter("15");\nscores.ajouterLigne(textes);'),
+  },
+  Tableau: {
+    aSavoir: ['Les cases se comptent à partir de 1.', 'Un seul nombre à virgule suffit pour que tous les nombres du tableau en aient une : 12 devient 12.0.'],
+  },
   Promeneur: {
     exemple: demo('sol = new Bloc("sol.png");\nsol.définirPosition(0, 380);\nmarche = new Bloc("marche.png");\nmarche.définirPosition(380, 330);\n\nheros = new Promeneur("etoile.gif");\nheros.définirPosition(60, 20);\nheros.ajouterBloc(sol);\nheros.ajouterBloc(marche);\nheros.peutTomber(true);\n\nclavier = new CommandesClavier();\nclavier.ajouterCommande("gauche", "heros.reculer(25)");\nclavier.ajouterCommande("droite", "heros.avancer(25)");\nclavier.ajouterCommande("espace", "heros.sauter()");', 'Clique dans l\'écran, puis utilise les flèches gauche et droite, et espace pour sauter.'),
   },
@@ -181,6 +192,7 @@ const CODES: Record<string, Partial<Commande>> = {
   'feuille.chargerImage("dessin.png");': { code: 'feuille.chargerImage("foret.jpg");' },
   'etoile.siCollision("etoile.arrêter()");': { texte: 'Quand elle touche une autre animation ou un promeneur.' },
   'etoile.récupérerObjetsChevauchés(liste);': { code: 'liste = new Liste(); etoile.récupérerObjetsChevauchés(liste);' },
+  'scores.définirTitresColonnes(titres);': { code: 'titres = new Liste(); titres.ajouter("Nom"); titres.ajouter("Note"); scores.définirTitresColonnes(titres);' },
   'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
 }
 

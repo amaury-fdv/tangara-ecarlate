@@ -166,7 +166,11 @@ describe('Liste', () => {
   })
   test('les erreurs s\'expliquent', () => {
     expect(erreur(`${DEUX} l.récupérer(3);`).aide).toBe('Les places vont de 1 à 2.')
-    expect(erreur('l = new Liste(); l.ajouter(12);').titre).toBe('une Liste garde seulement des objets')
+    expect(erreur('l = new Liste(); l.ajouter(12);').titre).toBe('une Liste garde seulement des objets et des textes')
     expect(ecrit(`${DEUX} l.ajouter(a);`)).toEqual(['Cet objet est déjà dans la liste.'])
+  })
+  test('elle garde aussi des textes, même deux fois le même', () => {
+    expect(ecrit('l = new Liste(); l.ajouter("12"); l.ajouter("12"); l.ajouter("9"); l.retirer("12"); tangara.écrire(l.récupérerTaille()); tangara.écrire(l.récupérer(1) + l.récupérerObjetSuivant()); tangara.écrire(l.contient("9"));')).toEqual(['2', '1212', 'true'])
+    expect(erreur('l = new Liste(); l.ajouter("mur"); a = new Animation("etoile.gif"); a.siCollisionAvec(l, "x = 1");').titre).toBe('seuls les objets Animation et Promeneur peuvent se toucher')
   })
 })

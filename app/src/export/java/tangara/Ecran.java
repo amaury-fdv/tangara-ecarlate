@@ -132,6 +132,10 @@ class Ecran extends JPanel {
     });
     addMouseListener(souris);
     addMouseMotionListener(souris);
+    addMouseWheelListener(e -> {
+      Dessin d = sous(e);
+      if (d instanceof Dessin.Grille && ((Dessin.Grille) d).defiler(e.getPreciseWheelRotation() * 30)) repaint();
+    });
   }
 
   void demarrer(Moteur moteur) {

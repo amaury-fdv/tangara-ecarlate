@@ -120,6 +120,7 @@ function sousListes(i: Instruction): Instruction[][] {
 function creer(d: Dessin): string {
   switch (d.genre) {
     case 'cadre': return 'new Cadre()'
+    case 'tableau': return `new ${d.classe}(${d.colonnes.length}, ${d.lignes.length})`
     case 'personnage': return `new Personnage("${d.modele === 'garcon' ? 'garçon' : d.modele}")`
     case 'bouton': return `new Bouton(${JSON.stringify(d.texte)})`
     case 'texte': if (d.classe === 'Texte') return `new Texte(${JSON.stringify(d.texte)})`

@@ -571,8 +571,10 @@ export class Interprete {
     const valeurs = yield* this.listeArguments(e.arguments, portee)
     const signatures = modele.classe.constructeurs.map((c) => ({ nom: modele.classe.nom, ...c }))
     const { signature, valeurs: natives } = this.a(e, () => choisirSignature(signatures, valeurs))
-    this.compter(10, e, portee)
-    return this.a(e, () => modele.creer(natives, signature))
+    const objet = this.a(e, () => modele.creer(natives, signature))
+    // Un objet comme Tableau peut déjà contenir beaucoup de valeurs.
+    this.compter(10 + (objet.objetsRanges?.().length ?? 0), e, portee)
+    return objet
   }
 
   private *appel(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {

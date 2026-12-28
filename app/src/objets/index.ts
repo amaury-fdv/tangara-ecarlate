@@ -13,6 +13,7 @@ import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
 import { CLASSE_SON, Son } from './sons'
+import { AffichageTableau, CLASSE_AFFICHAGE_TABLEAU, CLASSE_TABLEAU, SerieNombres } from './tableaux'
 import { CLASSE_TEXTE, Texte } from './texte'
 import { CLASSE_PERSONNAGE, Personnage } from './personnage'
 
@@ -43,6 +44,8 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_CALCULATRICE, creer: () => ({ classe: CLASSE_CALCULATRICE }) },
   { classe: CLASSE_POSITION, creer: (_, [x = 0, y = 0]) => new Position(x, y) },
   { classe: CLASSE_LISTE, creer: (monde) => new Liste(monde) },
+  { classe: CLASSE_TABLEAU, creer: (_, [taille = 0]) => new SerieNombres(taille) },
+  { classe: CLASSE_AFFICHAGE_TABLEAU, creer: (monde, [colonnes = 0, lignes = 0]) => new AffichageTableau(monde, colonnes, lignes) },
   ...CLASSES_TEMOINS.map((classe) => ({ classe, creer: (monde: Monde) => new Temoin(monde, classe) })),
   { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
 ]

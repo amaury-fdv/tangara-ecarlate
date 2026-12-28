@@ -3,10 +3,10 @@ import type { Monde } from './monde'
 
 const TAILLE_MAX = 10_000
 
-/** Plusieurs objets, dans l'ordre. Les places se comptent à partir de 1. */
+/** Plusieurs objets ou plusieurs textes, dans l'ordre. Les places se comptent à partir de 1. */
 export class Liste implements Objet {
   readonly classe: Classe = CLASSE_LISTE
-  objets: Objet[] = []
+  objets: (Objet | string)[] = []
   private readonly monde: Monde
   private suivant = 0
 
@@ -14,13 +14,13 @@ export class Liste implements Objet {
     this.monde = monde
   }
 
-  objetsRanges(): readonly Objet[] {
+  objetsRanges(): readonly Valeur[] {
     return this.objets
   }
 
-  private verifier(valeur: Valeur): Objet {
-    if (estObjet(valeur)) return valeur
-    throw new ErreurTangara('une Liste garde seulement des objets', 'Pour des nombres ou des textes, utilise un tableau : int[] notes = {12, 15};')
+  private verifier(valeur: Valeur): Objet | string {
+    if (estObjet(valeur) || typeof valeur === 'string') return valeur
+    throw new ErreurTangara('une Liste garde seulement des objets et des textes', 'Pour des nombres, utilise un Tableau : notes = new Tableau(); notes.ajouterValeur(12);')
   }
 
   private verifierPlace(place: number) {
@@ -31,7 +31,8 @@ export class Liste implements Objet {
 
   ajouter(valeur: Valeur) {
     const objet = this.verifier(valeur)
-    if (this.objets.includes(objet)) return this.monde.ecrire('Cet objet est déjà dans la liste.')
+    // Deux textes pareils sont permis : deux joueurs peuvent avoir le même score.
+    if (typeof objet !== 'string' && this.objets.includes(objet)) return this.monde.ecrire('Cet objet est déjà dans la liste.')
     if (this.objets.length >= TAILLE_MAX) throw new ErreurTangara('cette liste est trop longue', `Tangara accepte ${TAILLE_MAX} objets. Vérifie que ta boucle s'arrête bien.`)
     this.objets.push(objet)
   }
@@ -55,7 +56,7 @@ export class Liste implements Objet {
     this.suivant = 0
   }
 
-  recuperer(place: number): Objet {
+  recuperer(place: number): Objet | string {
     this.verifierPlace(place)
     return this.objets[place - 1]!
   }
@@ -73,7 +74,7 @@ export class Liste implements Objet {
     this.suivant = 0
   }
 
-  lireSuivant(): Objet | null {
+  lireSuivant(): Objet | string | null {
     if (this.reste()) return this.objets[this.suivant++]!
     this.monde.ecrire('Il n\'y a plus d\'objet à lire dans la liste. revenirAuDébut() recommence au premier.')
     return null
@@ -88,7 +89,7 @@ const OBJET = { nom: 'objet', type: 'tout' as const }
 const PLACE = { nom: 'place', type: 'entier' as const }
 
 const COMMANDES: Commande<Liste>[] = [
-  { nom: 'ajouter', description: 'Ajoute un objet à la fin.', parametres: [OBJET], exemple: 'ajouter(objet)', executer: (l, [objet]) => l.ajouter(objet) },
+  { nom: 'ajouter', description: 'Ajoute un objet ou un texte à la fin.', parametres: [OBJET], exemple: 'ajouter(objet)', executer: (l, [objet]) => l.ajouter(objet) },
   { nom: 'modifier', description: 'Remplace l\'objet rangé à cette place.', parametres: [PLACE, OBJET], exemple: 'modifier(2, objet)', executer: (l, [place, objet]) => l.modifier(place, objet) },
   { nom: 'retirer', description: 'Retire un objet, ou ce qui est rangé à une place.', parametres: [OBJET], exemple: 'retirer(objet)', executer: (l, [objet]) => l.retirer(objet) },
   { nom: 'vider', description: 'Retire tout.', parametres: [], exemple: 'vider()', executer: (l) => l.vider() },
@@ -104,7 +105,7 @@ const COMMANDES: Commande<Liste>[] = [
 
 export const CLASSE_LISTE: Classe = {
   nom: 'Liste',
-  description: 'Garde plusieurs objets, dans l\'ordre.',
+  description: 'Garde plusieurs objets ou plusieurs textes, dans l\'ordre.',
   constructeurs: [{ parametres: [], exemple: 'new Liste()' }],
   commandes: COMMANDES,
 }

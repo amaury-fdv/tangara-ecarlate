@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
@@ -163,12 +163,35 @@ function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste
   if (d.genre === 'figure') return <Figure d={d} place={place} />
   if (d.genre === 'image') return <ImageObjet d={d} place={place} agir={agir} />
   if (d.genre === 'dessin') return <Feuille d={d} place={place} agir={agir} />
+  if (d.genre === 'tableau') return <div className="objet rogne tableau" data-nom={d.nom} style={place}><Rangees d={d} /></div>
   if (d.genre === 'saisie') return <Saisie key={d.version} d={d} place={place} agir={agir} />
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={cliquer}>
       {d.image && <Toile image={d.image} transparente={null} masque={false} />}{d.texte}
     </button>
   )
+}
+
+type DessinTableau = Extract<Dessin, { genre: 'tableau' }>
+
+/** Un grand tableau n'est pas refait à chaque image quand un autre objet bouge. */
+const Rangees = memo(function Rangees({ d }: { d: DessinTableau }) {
+  const bord = d.grille ? `1px solid ${d.grille}` : undefined
+  const trait = { borderRight: bord, borderBottom: bord }
+  const rangee = (textes: string[], Case: 'td' | 'th') => textes.map((texte, n) => <Case key={n} style={trait}>{texte}</Case>)
+  return (
+    <table style={{ width: d.largeur, color: d.couleur, fontSize: d.tailleTexte, lineHeight: `${d.hauteurLigne - 1}px` }}>
+      <colgroup>{d.colonnes.map((largeur, n) => <col key={n} style={{ width: largeur }} />)}</colgroup>
+      {d.titres && <thead><tr style={{ height: d.hauteurLigne }}>{rangee(d.titres, 'th')}</tr></thead>}
+      <tbody>{d.lignes.map((l, n) => <tr key={n} style={{ height: d.hauteurLigne }}>{rangee(l, 'td')}</tr>)}</tbody>
+    </table>
+  )
+}, (a, b) => memeTableau(a.d, b.d))
+
+function memeTableau(a: DessinTableau, b: DessinTableau): boolean {
+  const memes = (x: readonly unknown[], y: readonly unknown[]) => x.length === y.length && x.every((v, n) => v === y[n])
+  return a.largeur === b.largeur && a.hauteurLigne === b.hauteurLigne && a.tailleTexte === b.tailleTexte && a.couleur === b.couleur && a.grille === b.grille
+    && memes(a.colonnes, b.colonnes) && memes(a.titres ?? [], b.titres ?? []) && a.lignes.length === b.lignes.length && a.lignes.every((l, n) => memes(l, b.lignes[n]!))
 }
 
 /** Le trait est à l'intérieur : la figure ne dépasse pas de sa largeur et de sa hauteur. */

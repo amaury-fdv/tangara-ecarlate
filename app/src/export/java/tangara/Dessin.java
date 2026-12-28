@@ -90,6 +90,7 @@ abstract class Dessin {
         case "image": dessins.add(new Photo(d)); break;
         case "dessin": dessins.add(new Papier(d)); break;
         case "saisie": dessins.add(new Saisie(d)); break;
+        case "tableau": dessins.add(new Grille(d)); break;
         default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
       }
     }
@@ -336,6 +337,100 @@ abstract class Dessin {
 
     @Override
     void dessiner(Graphics2D g) {}
+  }
+
+  /** Des textes en lignes et en colonnes, sur fond blanc. */
+  static class Grille extends Dessin {
+    private static final Color FOND_TITRES = new Color(0xdbe7eb);
+    private static final int MARGE = 8;
+    /** De combien l'élève a fait descendre chaque tableau avec la molette. */
+    private static final Map<Integer, Double> DESCENTES = new HashMap<>();
+    private final List<String> titres;
+    private final List<List<String>> lignes = new ArrayList<>();
+    private final double[] colonnes;
+    private final double hauteurLigne;
+    private final float taille;
+    private final Color couleur;
+    private final Color trait;
+
+    Grille(Scriptable d) {
+      super(d);
+      titres = ScriptableObject.getProperty(d, "titres") == null ? null : Moteur.textes(d, "titres");
+      for (Object ligne : (NativeArray) ScriptableObject.getProperty(d, "lignes")) {
+        List<String> textes = new ArrayList<>();
+        for (Object texte : (NativeArray) ligne) textes.add(texte.toString());
+        lignes.add(textes);
+      }
+      NativeArray largeurs = (NativeArray) ScriptableObject.getProperty(d, "colonnes");
+      colonnes = new double[largeurs.size()];
+      for (int i = 0; i < colonnes.length; i++) colonnes[i] = Context.toNumber(largeurs.get(i));
+      hauteurLigne = nombre(d, "hauteurLigne");
+      taille = (float) nombre(d, "tailleTexte");
+      couleur = Dessin.couleur(d, Color.BLACK);
+      Object grille = ScriptableObject.getProperty(d, "grille");
+      trait = grille == null ? null : Color.decode(grille.toString());
+    }
+
+    private double descente() {
+      double cachee = (lignes.size() + (titres == null ? 0 : 1)) * hauteurLigne - hauteur;
+      return Math.max(0, Math.min(cachee, DESCENTES.getOrDefault(id, 0.0)));
+    }
+
+    /** Renvoie faux si toutes les lignes se voient déjà. */
+    boolean defiler(double distance) {
+      double avant = descente();
+      DESCENTES.put(id, avant + distance);
+      DESCENTES.put(id, descente());
+      return descente() != avant;
+    }
+
+    @Override
+    void montrer(Graphics2D g) {
+      super.montrer(g);
+      // Le bord est autour de l'objet, donc hors de la partie découpée.
+      g.setColor(ENCRE);
+      g.setStroke(new BasicStroke(1));
+      g.draw(new Rectangle2D.Double(x - 0.5, y - 0.5, largeur + 1, hauteur + 1));
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      g.setColor(Color.WHITE);
+      g.fill(new Rectangle2D.Double(x, y, largeur, hauteur));
+      double haut = y + (titres == null ? 0 : hauteurLigne) - descente();
+      Font police = POLICE.deriveFont(taille);
+      for (int i = 0; i < lignes.size(); i++) {
+        double place = haut + i * hauteurLigne;
+        if (place + hauteurLigne > y && place < y + hauteur) rangee(g, police, lignes.get(i), place);
+      }
+      if (titres == null) return;
+      g.setColor(FOND_TITRES);
+      g.fill(new Rectangle2D.Double(x, y, largeur, hauteurLigne));
+      rangee(g, police, titres, y);
+    }
+
+    private void rangee(Graphics2D g, Font police, List<String> textes, double haut) {
+      g.setFont(police);
+      FontMetrics m = g.getFontMetrics();
+      g.setStroke(new BasicStroke(1));
+      double gauche = x;
+      for (int i = 0; i < colonnes.length; i++) {
+        g.setColor(couleur);
+        g.drawString(couper(textes.get(i), m, colonnes[i] - 2 * MARGE), (float) (gauche + MARGE), (float) (haut + (hauteurLigne - m.getHeight()) / 2 + m.getAscent()));
+        gauche += colonnes[i];
+        if (trait == null) continue;
+        g.setColor(trait);
+        g.draw(new java.awt.geom.Line2D.Double(gauche - 0.5, haut, gauche - 0.5, haut + hauteurLigne));
+      }
+      if (trait != null) g.draw(new java.awt.geom.Line2D.Double(x, haut + hauteurLigne - 0.5, x + largeur, haut + hauteurLigne - 0.5));
+    }
+
+    private static String couper(String texte, FontMetrics m, double place) {
+      if (m.stringWidth(texte) <= place) return texte;
+      int garde = texte.length();
+      while (garde > 0 && m.stringWidth(texte.substring(0, garde) + "…") > place) garde--;
+      return texte.substring(0, garde) + "…";
+    }
   }
 
   private static class Bouton extends Dessin {

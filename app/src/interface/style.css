@@ -243,6 +243,11 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .objet.feuille { outline: 1px solid #000; background: #fff; cursor: crosshair; touch-action: none; }
 .objet.feuille.remplir { cursor: cell; }
 .objet.bouton canvas { vertical-align: middle; }
+/* Si la hauteur choisie ne suffit pas, les lignes défilent sous les titres. */
+.objet.tableau { overflow: hidden auto; scrollbar-width: thin; background: #fff; outline: 1px solid #13232a; user-select: none; }
+.objet.tableau table { table-layout: fixed; border-spacing: 0; font-weight: 600; }
+.objet.tableau :is(th, td) { box-sizing: border-box; padding: 0 8px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.objet.tableau th { position: sticky; top: 0; font-weight: 800; background: #dbe7eb; }
 .objet.figure { overflow: visible; pointer-events: none; }
 .objet.saisie { padding: 0 8px; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 6px; font-family: inherit; font-weight: 600; user-select: text; }
 .objet.saisie:focus { outline: 3px solid #17607a; }

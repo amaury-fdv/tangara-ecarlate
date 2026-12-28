@@ -45,6 +45,7 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
     [/\btémoin\)/, 'témoin = new Témoin();'],
     [/\bobjet\b/, 'objet = new Personnage("chien");'],
     [/\((liste|autres)\)/, '$1 = new Liste();'],
+    [/\btextes\)/, 'textes = new Liste(); textes.ajouter("Tom");'],
   ]
   const preparer = (exemple: string) => avant.flatMap(([mot, code]) => (mot.test(exemple) ? [code.replace('$1', mot.exec(exemple)![1]!)] : [])).join(' ')
   const premier: Record<string, string> = {

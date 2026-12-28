@@ -5,6 +5,7 @@ import java.awt.Frame;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
@@ -75,6 +76,11 @@ public class Cliquer {
         int sens = i == 0 ? MouseEvent.MOUSE_PRESSED : i == points.length ? MouseEvent.MOUSE_RELEASED : MouseEvent.MOUSE_DRAGGED;
         ecran.dispatchEvent(new MouseEvent(ecran, sens, System.currentTimeMillis(), 0, (int) (Integer.parseInt(p[0]) * k), (int) (Integer.parseInt(p[1]) * k), 1, false, MouseEvent.BUTTON1));
       }
+    } else if (genre.equals("molette")) {
+      // « x,y,crans », vers le bas si le nombre est positif.
+      String[] p = valeur.split(",");
+      double k = ecran.getWidth() / 640.0;
+      ecran.dispatchEvent(new MouseWheelEvent(ecran, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0, (int) (Integer.parseInt(p[0]) * k), (int) (Integer.parseInt(p[1]) * k), 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, Integer.parseInt(p[2])));
     } else if (genre.equals("touche")) {
       int code = valeur.equals("droite") ? KeyEvent.VK_RIGHT : KeyEvent.getExtendedKeyCodeForChar(valeur.charAt(0));
       char lettre = valeur.length() > 1 ? KeyEvent.CHAR_UNDEFINED : valeur.charAt(0);

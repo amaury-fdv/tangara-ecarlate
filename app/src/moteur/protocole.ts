@@ -167,6 +167,8 @@ export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet
     }
   /** Une feuille. Chaque geste vaut « outil|couleur|points », « image|source » ou « effacer ». */
   | { genre: 'dessin'; outil: string; couleur: string; gestes: string[] }
+  /** Des textes en lignes et en colonnes, sur fond blanc. Si la hauteur ne suffit pas, la molette fait défiler les lignes et les titres restent en haut. */
+  | { genre: 'tableau'; titres: string[] | null; lignes: string[][]; /** La largeur de chacune. */ colonnes: number[]; hauteurLigne: number; tailleTexte: number; couleur: string; /** La couleur des traits, ou null. */ grille: string | null; rogne: boolean }
   | { genre: 'bouton'; image: FichierImage | null; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
 

@@ -115,6 +115,12 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(await ouvrir('micro', 'v = new Son("ma voix.wav"); v.supprimerAvant(100); tangara.écrire("retrouvé"); w = new Son(); w.enregistrer();', 5, 5)).toContain('MESSAGES retrouvé')
   }, 60_000)
 
+  test('un tableau, et ses lignes qui défilent avec la molette', async () => {
+    const programme = `t = new AffichageTableau(2, 12); t.définirPosition(40, 40); t.définirTitreColonne(1, "Prénom"); t.définirTitreColonne(2, "Points"); for (int i = 1; i <= 12; i++) { t.définirTexte(i, 1, "Élève " + i); t.définirTexte(i, 2, i * 3); } t.définirHauteur(150);
+      g = new AffichageTableau(2, 2); g.définirPosition(300, 40); g.définirTailleTexte(30); g.définirCouleur("bleu"); g.définirCouleurGrille("rouge"); g.définirTexte(1, 1, "un texte trop long pour sa case"); g.définirLargeur(300); tangara.écrire(t.récupérerLargeur());`
+    expect(await ouvrir('tableau', programme, 5, 475, 'molette:60,100,4')).toMatch(/MESSAGES \d+/)
+  }, 60_000)
+
   test('objets qui bougent, tombent sur une image à trous et suivent la souris', async () => {
     const programme = `sol = new Bloc("etoile.gif"); sol.définirPosition(100, 250); sol.afficherMasque(true); p = new Promeneur("etoile.gif"); p.définirPosition(165, 20); p.ajouterBloc(sol); p.peutTomber(true);
       s = new Animation("soleil.png"); s.définirPosition(400, 100); s.suivreSouris(true); s.définirEllipseCollision(50, 50, 90, 60); s.afficherZoneCollision(true); t = new Témoin(); s.siClic("tangara.écrire("clic " + t.récupérerCoordonnéeX())", t); s.siArrêtClic("tangara.écrire(s.récupérerCoordonnéeX() + " " + p.récupérerCoordonnéeY())"); s.siArrêtClic("q.poser()"); q = new Question("Tu continues le jeu avec cette étoile, ou tu préfères t'arrêter là ?"); q.ajouterCommandeNon("tangara.écrire("non")");`
