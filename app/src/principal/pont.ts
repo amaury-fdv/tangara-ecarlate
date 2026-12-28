@@ -116,5 +116,5 @@ export interface Demarrage {
   apresPanne: boolean
 }
 
-export const DISPOSITION_DEPART: Disposition = { mode: 'avance', cote: null, ecran: null, range: false }
+export const DISPOSITION_DEPART: Disposition = { mode: 'simplifie', cote: null, ecran: null, range: false }
 export const REGLAGES_DEPART: Reglages = { theme: 'sombre', taille: 16, numeros: true, aide: true, rouvrir: true }

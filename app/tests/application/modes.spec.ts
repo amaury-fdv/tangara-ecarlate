@@ -1,3 +1,4 @@
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Tangara } from './aide'
 
@@ -176,4 +177,41 @@ test('les boutons du panneau du bas tiennent à toutes les largeurs', async ({ t
     }
   }
   expect(deborde).toEqual([])
+})
+
+test.describe('premier lancement', () => {
+  test.use({ premier: true })
+  test('en mode simplifié, sans programme ; la première commande en crée un', async ({ tangara: t }) => {
+    await expect(t.bouton('Simplifié')).toHaveAttribute('aria-pressed', 'true')
+    await expect(t.page.getByTestId('scene')).toContainText('Bienvenue ! Écris ta première commande en bas.')
+    await expect(t.bouton('Exécuter')).toHaveCount(0)
+    await expect(t.bouton('Mode construction')).toHaveCount(0)
+    await expect(t.onglet('Commandes')).toHaveAttribute('aria-selected', 'true')
+    await photo(t, 'premier')
+    const ligne = t.page.getByLabel('Commande à essayer')
+    // Deux commandes de suite, sans attendre.
+    await ligne.fill('minou = new Personnage("chat")')
+    await ligne.press('Enter')
+    await ligne.fill('minou.avancer(50)')
+    await ligne.press('Enter')
+    await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
+    await expect(t.page.getByTestId('journal').getByRole('button', { name: 'Vers le programme' })).toHaveCount(2)
+    await expect(t.page.getByRole('banner')).toContainText('sans-titre.tgr')
+    await expect(t.bouton('Exécuter')).toBeVisible()
+    await t.page.getByTestId('journal').getByRole('button', { name: 'Vers le programme' }).first().click()
+    await expect.poll(t.programmes).toEqual(['sans-titre.tgr'])
+
+    // Le mode choisi est gardé, puis oublié après 60 jours sans servir. Le programme reste.
+    await t.bouton('Avancé').click()
+    await t.fermer()
+    await t.lancer()
+    await expect(t.bouton('Avancé')).toHaveAttribute('aria-pressed', 'true')
+    await t.fermer()
+    const chemin = join(t.dossier, 'donnees/session.json')
+    const session = JSON.parse(await readFile(chemin, 'utf8'))
+    await writeFile(chemin, JSON.stringify({ ...session, utilise: session.utilise - 61 * 24 * 3600 * 1000 }))
+    await t.lancer()
+    await expect(t.bouton('Simplifié')).toHaveAttribute('aria-pressed', 'true')
+    await expect(t.page.getByRole('banner')).toContainText('sans-titre.tgr')
+  })
 })

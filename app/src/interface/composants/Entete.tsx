@@ -104,11 +104,11 @@ export function EnteteSimple() {
         <strong className="nom-logiciel">Tangara</strong>
         <span className="discret nom">{programme?.nom}</span>
       </div>
-      <Marche />
-      <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
+      {programme && <Marche />}
+      {programme && <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
         <Icone nom="construction" trait={2} />
         <span>Mode construction</span>
-      </button>
+      </button>}
       <div className="entete-droite"><BoutonsFenetre /></div>
     </header>
   )

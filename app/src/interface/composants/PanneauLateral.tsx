@@ -113,6 +113,7 @@ function Reglages() {
       <Case coche={reglages.theme === 'clair'} changer={(clair) => app.regler({ theme: clair ? 'clair' : 'sombre' })}>Thème clair</Case>
       <Case coche={reglages.rouvrir} changer={(rouvrir) => app.regler({ rouvrir })}>Rouvrir mon dernier programme au démarrage</Case>
       <p className="note">Tes programmes s'enregistrent tout seuls pendant que tu écris.</p>
+      <p className="note">Tangara s'ouvre dans ton dernier mode, Simplifié ou Avancé. Après 60 jours sans l'utiliser, il revient au mode simplifié.</p>
     </div>
   )
 }

@@ -19,13 +19,13 @@ export function Centre() {
   return (
     <main className="centre">
       {!simple && <Onglets />}
-      {actif === BIENVENUE && <Accueil />}
-      {!actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
-      {image && <Apercu key={image.chemin} image={image} />}
-      {fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
+      {!simple && actif === BIENVENUE && <Accueil />}
+      {!simple && !actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
+      {!simple && image && <Apercu key={image.chemin} image={image} />}
+      {!simple && fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
       {surProgramme && <Reprise />}
       <ZoneDeCode visible={surProgramme && !simple} />
-      {surProgramme && <Bas />}
+      {(simple || surProgramme) && <Bas />}
     </main>
   )
 }

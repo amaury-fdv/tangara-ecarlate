@@ -7,7 +7,7 @@ import type { Annonce, Demande } from '../../src/moteur/protocole'
 /** Faux ordinateur : un disque en mémoire, qu'on peut mettre en panne. */
 class FauxPont {
   disque = new Map<string, string>()
-  session: Session = sessionVide()
+  session: Session = { ...sessionVide(), disposition: { ...sessionVide().disposition, mode: 'avance' } }
   panne = false
   demarrage: Partial<Demarrage> = {}
   fermeture: (() => Promise<void>) | null = null
@@ -314,11 +314,14 @@ describe('exécution', () => {
     expect(demandes).toHaveLength(avant)
     expect(pont.plein).toEqual([true, false])
   })
-  test('sans programme, le mode simplifié en crée un', async () => {
+  test('sans programme, le mode simplifié attend la première commande', async () => {
     const app = await lancer()
     await app.changerMode('simplifie')
-    expect(app.programmeActif).not.toBeNull()
-    expect(app.etat.mode).toBe('simplifie')
+    expect(app.programmeActif).toBeNull()
+    await Promise.all([app.essayer('a = 1'), app.essayer('b = 2')])
+    expect(app.programmeActif!.nom).toBe('sans-titre.tgr')
+    expect(app.etat).toMatchObject({ mode: 'simplifie', commandes: [{ texte: 'a = 1' }, { texte: 'b = 2' }] })
+    expect(demandes.filter((d) => d.genre === 'commande')).toHaveLength(2)
   })
   test('ce que le mode simplifié ne montre pas ouvre le mode avancé', async () => {
     const app = await lancer()
@@ -339,9 +342,7 @@ describe('exécution', () => {
     await vi.advanceTimersByTimeAsync(2000)
     const suite = await lancer()
     expect(suite.etat).toMatchObject({ mode: 'simplifie', largeurCote: 300, largeurEcran: 500, ecranRange: true })
-    // Sans programme à rouvrir, l'écran seul ne servirait à rien.
-    pont.session = { ...pont.session, ouverts: [], actif: null }
-    expect((await lancer()).etat.mode).toBe('avance')
+    expect(suite.etat).toMatchObject({ plein: true, reprise: null })
   })
   test('une question rouvre l\'écran rangé', async () => {
     const app = await lancer()

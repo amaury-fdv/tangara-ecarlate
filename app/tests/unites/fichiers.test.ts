@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
+import { creerDossier, creerFichier, decoder, ecrireSession, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -127,4 +127,19 @@ test('un fichier tenu par un autre logiciel ne passe pas pour un manque de droit
     await fs.chmod(chemin, 0o644)
   }
   expect(await fs.readdir(dossier)).toEqual(['jeu.tgr'])
+})
+
+test('le mode choisi est oublié après 60 jours sans servir, et rien d\'autre', async () => {
+  const chemin = join(dossier, 'session.json')
+  const jour = 24 * 3600 * 1000
+  const session = { ...sessionVide(), disposition: { mode: 'avance', cote: 300, ecran: null, range: true }, recents: ['/p/a.tgr'] }
+  await ecrireSession(chemin, session, 1000 * jour)
+  expect(await lireSession(chemin, 1060 * jour)).toEqual(session)
+  // Une horloge déréglée ne fait rien oublier.
+  expect((await lireSession(chemin, 10 * jour)).disposition.mode).toBe('avance')
+  expect(await lireSession(chemin, 1061 * jour)).toEqual({ ...session, disposition: { ...session.disposition, mode: 'simplifie' } })
+  await fs.writeFile(chemin, JSON.stringify(session))
+  expect((await lireSession(chemin)).disposition.mode).toBe('avance')
+  await fs.writeFile(chemin, '{"disposition":{"mode":"autre"}}')
+  expect((await lireSession(chemin)).disposition.mode).toBe('simplifie')
 })

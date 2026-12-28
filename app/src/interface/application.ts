@@ -210,6 +210,8 @@ export class Application {
   private intact = false
   /** Le programme tel qu'il a été exécuté. */
   private contenuLance = ''
+  /** Le programme que la première commande est en train de créer. */
+  private premier: Promise<void> | null = null
   private enRetouche = false
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
@@ -274,17 +276,19 @@ export class Application {
     const programmes = Object.fromEntries(rouverts.map((f) => [f.chemin, this.programmeOuvert(f, f.surDisque, f.modifie ? 'attente' : 'enregistre')]))
     const onglets = rouverts.map((f) => f.chemin)
     const actif = onglets.includes(session.actif ?? '') ? session.actif! : (onglets[0] ?? BIENVENUE)
+    const { mode } = session.disposition
     this.changer({
-      pret: true, mac, reglages: session.reglages, largeurCote: session.disposition.cote, largeurEcran: session.disposition.ecran, ecranRange: session.disposition.range, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
-      reprise: onglets.length && !demande ? actif : null, deplies: session.deplies,
+      pret: true, mac, mode, reglages: session.reglages, largeurCote: session.disposition.cote, largeurEcran: session.disposition.ecran, ecranRange: session.disposition.range, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
+      reprise: onglets.length && !demande && mode === 'avance' ? actif : null, deplies: session.deplies,
       avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : dossierPerdu ? 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' : null,
     })
+    if (mode === 'simplifie') this.passerEnPlein(true)
     for (const f of rouverts) if (f.modifie) this.prevoirEnregistrement(f.chemin)
     await this.actualiserListe()
     if (this.programmeActif) this.reveler(this.programmeActif.dossier)
     if (demande) await this.ouvrir(demande)
-    // Sans programme à montrer, l'écran seul ne servirait à rien.
-    if (session.disposition.mode === 'simplifie' && this.programmeActif) await this.changerMode('simplifie')
+    // Note aussi la date : le mode choisi est oublié quand Tangara n'a pas servi pendant longtemps.
+    this.prevoirSession()
   }
 
   private programmeOuvert(f: Fichier, surDisque: boolean, enregistrement: Enregistrement): Programme {
@@ -593,6 +597,10 @@ export class Application {
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
     this.passerEnAvance()
     this.editeur?.retenir()
+    await this.nouveauProgramme(contenu, nom)
+  }
+
+  private async nouveauProgramme(contenu = '', nom = 'sans-titre.tgr') {
     let fiche: Fiche
     try {
       fiche = await this.pont.proposer(await this.endroit(), nom, Object.keys(this.etat.programmes))
@@ -777,9 +785,15 @@ export class Application {
     this.changer({ dit: enPause ? 'Exécution en cours' : 'En pause' })
   }
 
-  essayer(source: string) {
+  async essayer(source: string) {
     const texte = source.trim()
     if (!texte) return
+    // En mode simplifié, on peut commencer sans programme : la première commande en crée un.
+    if (!this.programmeActif && this.etat.mode === 'simplifie') {
+      this.changer({ commande: '' })
+      this.premier ??= this.nouveauProgramme().finally(() => (this.premier = null))
+      await this.premier
+    }
     const numero = ++this.compteur
     this.changer({ commandes: ajouter(this.etat.commandes, [this.commande(numero, texte)]) })
     this.changer({ bas: 'commandes', commande: '' })
@@ -1027,7 +1041,7 @@ export class Application {
       if (dernier) this.montrer(dernier)
     }
     const programme = this.programmeActif
-    if (!programme) return this.nouveau(`${ligne}\n`)
+    if (!programme) return this.etat.mode === 'simplifie' ? this.nouveauProgramme(`${ligne}\n`) : this.nouveau(`${ligne}\n`)
     const fin = programme.contenu.trimEnd().length
     this.editeur?.modifier(programme.chemin, [{ debut: fin, fin: programme.contenu.length, texte: `${fin ? '\n' : ''}${ligne}\n` }])
     if (this.etat.mode === 'simplifie') this.changer({ dit: 'Commande ajoutée au programme' })
@@ -1056,7 +1070,6 @@ export class Application {
     if (!this.programmeActif) {
       const dernier = this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? this.etat.recents[0]
       if (dernier) await this.ouvrir(dernier)
-      if (!this.programmeActif) await this.nouveau()
     }
     this.editeur?.nePlusViser()
     this.changer({ mode, recherche: null, reprise: null })

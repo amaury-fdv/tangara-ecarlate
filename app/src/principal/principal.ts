@@ -6,7 +6,7 @@ import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession, vraiChemin } from './fichiers'
+import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 
 const ADRESSE = 'tangara://app/'
@@ -235,7 +235,7 @@ function installerDemandes() {
     if (!dossierChoisi) mkdirSync(dossierHabituel(), { recursive: true })
     await shell.openPath(dossierOuvert())
   })
-  repondre('garderSession', (session: unknown) => ecrireSurement(cheminSession(), Buffer.from(JSON.stringify(verifierSession(session)))))
+  repondre('garderSession', (session: unknown) => ecrireSession(cheminSession(), session))
   repondre('pleinEcran', (actif: boolean) => {
     if (!fenetre) return
     pleinVoulu = fenetre.isFullScreen() === actif ? null : actif

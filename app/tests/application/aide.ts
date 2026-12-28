@@ -1,5 +1,5 @@
 import { test as base, _electron, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -74,10 +74,16 @@ export class Tangara {
   }
 }
 
-export const test = base.extend<{ tangara: Tangara }>({
-  tangara: async ({}, use) => {
+export const test = base.extend<{ tangara: Tangara; premier: boolean }>({
+  premier: [false, { option: true }],
+  tangara: async ({ premier }, use) => {
     const dossier = await mkdtemp(join(tmpdir(), 'tangara-app-'))
     const tangara = new Tangara(dossier)
+    // Au premier lancement, Tangara est en mode simplifié, en plein écran : presque tous les tests veulent l'éditeur.
+    if (!premier) {
+      await mkdir(join(dossier, 'donnees'))
+      await writeFile(join(dossier, 'donnees/session.json'), '{"disposition":{"mode":"avance"}}')
+    }
     await tangara.lancer()
     await use(tangara)
     await tangara.app.close().catch(() => undefined)

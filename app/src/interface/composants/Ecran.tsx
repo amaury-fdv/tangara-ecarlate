@@ -142,10 +142,12 @@ function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Gest
 }
 
 function SceneVide() {
+  const app = useApplication()
+  const surProgramme = useEtat(() => app.programmeActif !== null)
   return (
     <>
       <svg className="scene-oiseau" viewBox="40 30 840 640" aria-hidden="true"><Oiseau /></svg>
-      <p className="scene-note">L'écran est vide. Appuie sur Exécuter, ou crée un personnage dans Commandes.</p>
+      <p className="scene-note">{surProgramme ? 'L\'écran est vide. Appuie sur Exécuter, ou crée un personnage dans Commandes.' : 'Bienvenue ! Écris ta première commande en bas.'}</p>
     </>
   )
 }

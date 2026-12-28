@@ -252,7 +252,7 @@ export function verifierSession(brut: unknown): Session {
       taille: typeof r.taille === 'number' && r.taille >= 10 && r.taille <= 40 ? r.taille : vide.reglages.taille,
       numeros: vraiOuFaux(r.numeros, true), aide: vraiOuFaux(r.aide, true), rouvrir: vraiOuFaux(r.rouvrir, true),
     },
-    disposition: { mode: d.mode === 'simplifie' ? 'simplifie' : 'avance', cote: largeur(d.cote), ecran: largeur(d.ecran), range: vraiOuFaux(d.range, false) },
+    disposition: { mode: d.mode === 'avance' ? 'avance' : 'simplifie', cote: largeur(d.cote), ecran: largeur(d.ecran), range: vraiOuFaux(d.range, false) },
     ouverts: liste(s.ouverts).flatMap((o) => {
       const { chemin, brouillon, surDisque } = (o ?? {}) as Record<string, unknown>
       return estProgramme(chemin) ? [{ chemin, brouillon: typeof brouillon === 'string' ? brouillon : null, surDisque: vraiOuFaux(surDisque, true) }] : []
@@ -265,13 +265,23 @@ export function verifierSession(brut: unknown): Session {
   }
 }
 
-export async function lireSession(chemin: string): Promise<Session> {
+/** Sur un ordinateur de classe, le mode choisi par un élève ne doit pas rester pour le suivant, des mois après. */
+const MODE_GARDE_MS = 60 * 24 * 3600 * 1000
+
+/** `utilise` : la dernière fois que Tangara a servi. Une date absente ou dans le futur ne fait rien oublier. */
+export async function lireSession(chemin: string, maintenant = Date.now()): Promise<Session> {
   try {
-    return verifierSession(JSON.parse(await fs.readFile(chemin, 'utf8')))
+    const brut = JSON.parse(await fs.readFile(chemin, 'utf8')) as { utilise?: unknown }
+    const session = verifierSession(brut)
+    if (typeof brut.utilise === 'number' && maintenant - brut.utilise > MODE_GARDE_MS) session.disposition.mode = DISPOSITION_DEPART.mode
+    return session
   } catch {
     return sessionVide()
   }
 }
+
+export const ecrireSession = (chemin: string, session: unknown, maintenant = Date.now()) =>
+  ecrireSurement(chemin, Buffer.from(JSON.stringify({ ...verifierSession(session), utilise: maintenant })))
 
 export function messagePourEleve(erreur: unknown): string {
   switch ((erreur as NodeJS.ErrnoException).code) {

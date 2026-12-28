@@ -34,7 +34,7 @@ function Fenetre() {
         {!simple && cote && <Bord colonne="cote" />}
         <Centre />
         {!simple && surProgramme && !range && <Bord colonne="ecran" />}
-        {surProgramme && (simple || !range) && <PanneauEcran />}
+        {(simple || (surProgramme && !range)) && <PanneauEcran />}
         {!simple && surProgramme && range && <EcranRange />}
       </div>
       <Pied />
