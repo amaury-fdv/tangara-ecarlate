@@ -26,6 +26,8 @@ const PAS_ANGLE = 10
 const PAS_ENTRE_RESPIRATIONS = 3
 const AMPLITUDE_RESPIRATION = 3
 
+export type Main = 'gauche' | 'droite'
+
 /** Place à prévoir autour du dessin pour que les bras et la queue puissent tourner. */
 function marges(s: Squelette) {
   const largeur = Math.max(...s.elements.map((e) => e.x + e.largeur))
@@ -151,17 +153,31 @@ export class Personnage implements ObjetRognable {
     return avant !== [this.x, this.y, this.brasGauche, this.brasDroit, this.respiration].join()
   }
 
+  /** Où se trouve cette main sur l'écran. Elle tourne avec le bras, autour de l'épaule. */
+  main(cote: Main): { x: number; y: number } {
+    const { points } = SQUELETTES[this.modele]!
+    const m = marges(SQUELETTES[this.modele]!)
+    const [[mx, my], [ex, ey]] = (cote === 'gauche' ? [points.leftHand, points.leftShoulder] : [points.rightHand, points.rightShoulder]) as [[number, number], [number, number]]
+    const { brasGauche, brasDroit } = this.angles()
+    const angle = ((cote === 'gauche' ? brasGauche : brasDroit) * Math.PI) / 180
+    const [dx, dy] = [mx - ex, my - ey]
+    return { x: this.x + m.gauche + ex + dx * Math.cos(angle) - dy * Math.sin(angle), y: this.y + m.haut + ey + dx * Math.sin(angle) + dy * Math.cos(angle) }
+  }
+
+  /** Les bras d'un enfant bougent un peu quand il respire. Un animal bouge la queue. */
+  private angles() {
+    const animal = SQUELETTES[this.modele]!.elements.some((e) => e.nom === 'tail')
+    const souffle = animal ? 0 : this.respiration
+    return { brasGauche: this.brasGauche + souffle, brasDroit: this.brasDroit - souffle, queue: animal ? this.respiration : 0, torse: souffle }
+  }
+
   dessiner(): Dessin {
     const m = marges(SQUELETTES[this.modele]!)
-    const animal = SQUELETTES[this.modele]!.elements.some((e) => e.nom === 'tail')
     return {
       genre: 'personnage', id: this.id, nom: null, classe: this.classe.nom, modele: this.modele,
       x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, margeGauche: m.gauche, margeHaut: m.haut,
       rogne: this.rogne,
-      brasGauche: this.brasGauche + (animal ? 0 : this.respiration),
-      brasDroit: this.brasDroit - (animal ? 0 : this.respiration),
-      queue: animal ? this.respiration : 0,
-      torse: animal ? 0 : this.respiration,
+      ...this.angles(),
     }
   }
 }

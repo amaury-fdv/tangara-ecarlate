@@ -11,10 +11,10 @@ import { chevauche, type Zone } from './zone'
 // Mêmes réglages que l'ancien Tangara, pour un pas de 50 ms.
 const PAS_MAX = 30
 const PAS_MIN = 0.05
-const EVENEMENTS = ['clic', 'arrêtClic', 'collision', 'horsEcran', 'mouvement', 'arrêt', 'changementDirection', 'changementImage']
+export const EVENEMENTS = ['clic', 'arrêtClic', 'collision', 'horsEcran', 'mouvement', 'arrêt', 'changementDirection', 'changementImage']
 
-type Sens = 'droite' | 'gauche' | 'haut' | 'bas'
-const SENS: Record<Sens, [number, number]> = { droite: [1, 0], gauche: [-1, 0], haut: [0, -1], bas: [0, 1] }
+export type Sens = 'droite' | 'gauche' | 'haut' | 'bas'
+export const SENS: Record<Sens, [number, number]> = { droite: [1, 0], gauche: [-1, 0], haut: [0, -1], bas: [0, 1] }
 
 /** Transforme une vitesse de 0 à 100 en pixels par pas. Plus petite que 1, elle fait attendre plusieurs pas. */
 export function versPas(monde: Monde, vitesse: number): number {
@@ -46,15 +46,15 @@ export class Animation extends ObjetSimple {
   private zone: Zone | null = null
   private zoneVisible = false
   private suitSouris = false
-  private prise: { x: number; y: number } | null = null
+  protected prise: { x: number; y: number } | null = null
   private dehors = false
   /** Ce qu'elle touche en ce moment : une collision n'est annoncée qu'une fois. */
   private readonly contacts = new Set<Animation>()
   private derniere: Details | null = null
 
-  constructor(monde: Monde, image: string | null) {
+  constructor(monde: Monde, image: string | null, evenements = EVENEMENTS) {
     super(monde, 50, 50)
-    this.evenements = new Evenements(monde, EVENEMENTS)
+    this.evenements = new Evenements(monde, evenements)
     this.vitesse = this.elan = versPas(monde, 50)
     if (image === null) return
     try {
@@ -66,7 +66,7 @@ export class Animation extends ObjetSimple {
     }
   }
 
-  private details(plus: Partial<Details> = {}): Details {
+  protected details(plus: Partial<Details> = {}): Details {
     return { objet: this, x: this.x, y: this.y, ...plus }
   }
 
@@ -129,7 +129,7 @@ export class Animation extends ObjetSimple {
     this.dehors = dehors
   }
 
-  private tourner(direction: string) {
+  protected tourner(direction: string) {
     if (direction === this.direction) return
     this.directionAvant = this.direction
     this.direction = direction
@@ -352,7 +352,7 @@ export class Animation extends ObjetSimple {
   siCollisionAvec(avec: Valeur, commande: string, temoin: Temoin | null) {
     const objets = avec instanceof Liste ? avec.objets : [avec]
     for (const o of objets) {
-      if (!(o instanceof Animation)) throw new ErreurTangara('seuls les objets Animation et Promeneur peuvent se toucher', 'Donne un de ces objets, ou une Liste qui en contient.')
+      if (!(o instanceof Animation)) throw new ErreurTangara('seuls les objets Animation, Promeneur et Suiveur peuvent se toucher', 'Donne un de ces objets, ou une Liste qui en contient.')
       this.evenements.ajouter(`collision:${o.id}`, commande, temoin)
     }
   }

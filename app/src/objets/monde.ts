@@ -19,6 +19,8 @@ export interface ObjetVisible extends Objet {
   /** Un pas de mouvement, vingt fois par seconde, tant que `enMarche` répond vrai. */
   bouger?(): void
   enMarche?(): boolean
+  /** Appelée vingt fois par seconde, une fois que tous les autres ont bougé. */
+  suivre?(): void
   /** L'élève a arrêté le programme. */
   immobiliser?(): void
   souris?(etape: EtapeSouris, x: number, y: number): void
@@ -244,6 +246,7 @@ export class Monde {
       if (this.paire && objet.animer?.()) this.change = true
       if (objet.enMarche?.()) objet.bouger?.()
     }
+    for (const objet of this.tous()) objet.suivre?.()
   }
 
   aDesAnimations(): boolean {

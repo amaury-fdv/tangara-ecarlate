@@ -171,6 +171,6 @@ describe('Liste', () => {
   })
   test('elle garde aussi des textes, même deux fois le même', () => {
     expect(ecrit('l = new Liste(); l.ajouter("12"); l.ajouter("12"); l.ajouter("9"); l.retirer("12"); tangara.écrire(l.récupérerTaille()); tangara.écrire(l.récupérer(1) + l.récupérerObjetSuivant()); tangara.écrire(l.contient("9"));')).toEqual(['2', '1212', 'true'])
-    expect(erreur('l = new Liste(); l.ajouter("mur"); a = new Animation("etoile.gif"); a.siCollisionAvec(l, "x = 1");').titre).toBe('seuls les objets Animation et Promeneur peuvent se toucher')
+    expect(erreur('l = new Liste(); l.ajouter("mur"); a = new Animation("etoile.gif"); a.siCollisionAvec(l, "x = 1");').titre).toBe('seuls les objets Animation, Promeneur et Suiveur peuvent se toucher')
   })
 })

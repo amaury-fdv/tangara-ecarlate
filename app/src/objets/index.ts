@@ -7,12 +7,14 @@ import { Cercle, CLASSE_CERCLE, CLASSE_RECTANGLE, CLASSE_TRIANGLE, Rectangle, Tr
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
 import { Animation, CLASSE_ANIMATION } from './animation'
 import { CLASSES_TEMOINS, Temoin } from './evenements'
+import { AEmporter, CLASSE_A_EMPORTER } from './emporter'
 import { CLASSE_LISTE, Liste } from './liste'
 import { Bloc, CLASSE_BLOC, CLASSE_PROMENEUR, Promeneur } from './promeneur'
 import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
 import { CLASSE_SON, Son } from './sons'
+import { Chemin, CLASSE_CHEMIN, CLASSE_SUIVEUR, Suiveur } from './suiveur'
 import { AffichageTableau, CLASSE_AFFICHAGE_TABLEAU, CLASSE_TABLEAU, SerieNombres } from './tableaux'
 import { CLASSE_TEXTE, Texte } from './texte'
 import { CLASSE_PERSONNAGE, Personnage } from './personnage'
@@ -29,6 +31,9 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_ANIMATION, creer: (monde, [nom = null]) => new Animation(monde, nom) },
   { classe: CLASSE_PROMENEUR, creer: (monde, [nom = null]) => new Promeneur(monde, nom) },
   { classe: CLASSE_BLOC, creer: (monde, [nom = null]) => new Bloc(monde, nom) },
+  { classe: CLASSE_SUIVEUR, creer: (monde, [nom = null]) => new Suiveur(monde, nom) },
+  { classe: CLASSE_CHEMIN, creer: (monde, [nom = null]) => new Chemin(monde, nom) },
+  { classe: CLASSE_A_EMPORTER, creer: (monde, [nom = null]) => new AEmporter(monde, nom) },
   { classe: CLASSE_SON, creer: (monde, [nom = null]) => new Son(monde, nom) },
   { classe: CLASSE_CLAVIER, creer: (monde) => new CommandesClavier(monde) },
   { classe: CLASSE_MINUTEUR, creer: (monde) => new Minuteur(monde) },

@@ -142,6 +142,25 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   Information: {
     aSavoir: ['Le message ne s\'affiche pas tout seul : il faut écrire message.montrer();', 'Le programme attend que le message soit fermé, exécute les commandes du message, puis continue.'],
   },
+  Suiveur: {
+    aSavoir: [
+      'Place le suiveur sur le chemin avant de le faire avancer. S\'il est à côté, il rejoint le point le plus proche.',
+      'La première commande choisit de quel côté il part. Ensuite, c\'est le chemin qui décide.',
+      'Au bout du chemin, il s\'arrête. voiture.demiTour(); le fait repartir.',
+      'Il ne connaît pas allerA : il va seulement où passe son chemin.',
+    ],
+    exemple: demo('route = new Chemin("route.png");\nroute.définirPosition(40, 70);\nroute.couleurTransparente("blanc");\n\nvoiture = new Suiveur("voiture.png");\nvoiture.définirChemin(route);\nvoiture.définirPositionCentre(60, 240);\nvoiture.définirVitesse(20);\nvoiture.avancerToujours();'),
+  },
+  Chemin: {
+    aSavoir: ['Ce qui est blanc ou transparent dans l\'image ne fait pas partie du chemin.', 'Dessine une ligne assez fine : le suiveur reste alors bien au milieu.'],
+    exemple: demo('route = new Chemin("route.png");\nroute.définirPosition(40, 70);\nroute.couleurTransparente("blanc");\nsentier = new Chemin("sentier.png");\nsentier.définirPosition(260, 20);\n\nvoiture = new Suiveur("voiture.png");\nvoiture.définirChemin(route);\nvoiture.définirPositionCentre(60, 240);\nvoiture.avancerToujours();'),
+  },
+  TémoinCroisement: {
+    exemple: demo('route = new Chemin("route.png");\nroute.définirPosition(40, 70);\nsentier = new Chemin("sentier.png");\nsentier.définirPosition(260, 20);\n\nvoiture = new Suiveur("voiture.png");\nvoiture.définirChemin(route);\nvoiture.définirPositionCentre(60, 240);\n\ntémoin = new TémoinCroisement();\nvoiture.siCroisement("tangara.écrire(témoin.récupérerNomCheminRencontré())", témoin);\nvoiture.avancerToujours();'),
+  },
+  AEmporter: {
+    exemple: demo('milo = new Personnage("garçon");\nmilo.définirPosition(20, 200);\n\nballe = new AEmporter("balle.png");\nballe.définirPosition(300, 330);\nballe.surveiller(milo, "mainGauche");\nballe.définirMessage("Milo a pris la balle !");\n\nmilo.avancer(300);\ntangara.attendre(2000);\nmilo.leverBrasGauche(90);'),
+  },
   Bloc: {
     aSavoir: ['Un bloc arrête seulement les promeneurs qui le connaissent : heros.ajouterBloc(sol);', 'Un bloc caché n\'arrête plus personne.'],
   },
@@ -193,6 +212,7 @@ const CODES: Record<string, Partial<Commande>> = {
   'etoile.siCollision("etoile.arrêter()");': { texte: 'Quand elle touche une autre animation ou un promeneur.' },
   'etoile.récupérerObjetsChevauchés(liste);': { code: 'liste = new Liste(); etoile.récupérerObjetsChevauchés(liste);' },
   'scores.définirTitresColonnes(titres);': { code: 'titres = new Liste(); titres.ajouter("Nom"); titres.ajouter("Note"); scores.définirTitresColonnes(titres);' },
+  'voiture.siCroisement("voiture.arrêter()", témoin);': { code: 'témoin = new TémoinCroisement(); voiture.siCroisement("voiture.arrêter()", témoin);' },
   'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
 }
 

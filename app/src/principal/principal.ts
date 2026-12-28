@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell, systemPreferences } from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -82,9 +82,21 @@ function demarrer() {
   creerFenetre()
 }
 
+/**
+ * La fenêtre s'ouvre à la taille de l'écran. macOS garde cette taille quand on quitte le plein écran : elle doit donc être la bonne dès le départ.
+ * Ailleurs, la fenêtre est agrandie juste après, et cette taille est celle qu'elle prend si l'élève la réduit.
+ */
+function placeDeDepart(): Electron.Rectangle {
+  const { x, y, width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  if (process.env.TANGARA_TEST) return { x, y, width: 1360, height: 860 }
+  if (process.platform === 'darwin') return { x, y, width, height }
+  const [largeur, hauteur] = [Math.min(1360, Math.round(width * 0.85)), Math.min(860, Math.round(height * 0.85))]
+  return { x: x + Math.round((width - largeur) / 2), y: y + Math.round((height - hauteur) / 2), width: largeur, height: hauteur }
+}
+
 function creerFenetre() {
   const nouvelle = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 800, minHeight: 420, show: false, title: 'Tangara', backgroundColor: '#11191D',
+    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara', backgroundColor: '#11191D',
     ...(process.platform === 'linux' ? { icon: join(INTERFACE, 'tangara.png') } : {}),
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
@@ -96,7 +108,8 @@ function creerFenetre() {
     // Pendant les tests, la fenêtre ne prend pas le clavier de la personne qui travaille.
     if (process.env.TANGARA_TEST) nouvelle.showInactive()
     else {
-      if (!pleinVoulu) nouvelle.maximize()
+      // Agrandie même si elle passe ensuite en plein écran : elle garde ainsi la taille de l'écran quand on le quitte.
+      if (!pleinVoulu || process.platform !== 'darwin') nouvelle.maximize()
       nouvelle.show()
       nouvelle.webContents.focus()
     }

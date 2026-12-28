@@ -234,6 +234,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .objet.image { pointer-events: none; }
 /* Le mouvement avance vingt fois par seconde : l'écran remplit les étapes. */
 .objet.image { transition: transform 0.05s linear; }
+/* Au même rythme que le personnage qui le porte. */
+.objet.image.emporte { transition-duration: 0.1s; }
 .objet.image.clic { pointer-events: auto; cursor: pointer; }
 .objet.image.prise { pointer-events: auto; cursor: grab; touch-action: none; transition: none; }
 .objet.image > div { position: absolute; inset: 0; overflow: hidden; }

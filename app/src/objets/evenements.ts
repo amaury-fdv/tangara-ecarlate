@@ -125,6 +125,10 @@ export const CLASSES_TEMOINS: Classe[] = [
     lecture<Objet | null>('récupérerObjetRencontré', 'Donne l\'objet touché.', (d) => d.rencontre, null),
     lecture('récupérerNomObjetRencontré', 'Donne le nom de l\'objet touché.', (d, t) => t.nom(d.rencontre), ''),
   ]),
+  classeTemoin('TémoinCroisement', 'Un témoin qui sait quel chemin un suiveur a croisé.', [
+    lecture<Objet | null>('récupérerCheminRencontré', 'Donne le chemin croisé.', (d) => d.rencontre, null),
+    lecture('récupérerNomCheminRencontré', 'Donne le nom du chemin croisé.', (d, t) => t.nom(d.rencontre), ''),
+  ]),
   classeTemoin('TémoinChangementDirection', 'Un témoin qui sait dans quelle direction va l\'objet.', [
     lecture('récupérerDirection', 'Donne la nouvelle direction.', (d) => d.direction, ''),
     lecture('récupérerDirectionPrécédente', 'Donne la direction d\'avant.', (d) => d.directionAvant, ''),

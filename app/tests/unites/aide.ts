@@ -1,6 +1,7 @@
 import { Moteur } from '../../src/moteur/moteur'
 import { IMAGES_DEMO } from '../../src/aide/images'
 import { SONS_DEMO } from '../../src/aide/sons'
+import { resumer } from '../../src/objets/masque'
 import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, LectureSon, MessageConsole, SonAEnregistrer } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
@@ -21,6 +22,8 @@ export class Banc {
   reponse: number | null = 0
   /** Ce que l'interface répond quand on lui demande où une image est transparente. */
   masque: string | null = null
+  /** Pour certaines images : vrai aux endroits qui ne sont pas transparents. */
+  formes: Record<string, (x: number, y: number) => boolean> = {}
   private dialogue: number | null = null
   /** Temps simulé qui passe à chaque lecture de l'horloge. */
   usure = 0
@@ -58,7 +61,11 @@ export class Banc {
       if (a.etape === 'commencer') this.moteur.recevoir({ genre: 'microOuvert', numero: a.numero, probleme: this.problemeMicro })
       if (a.etape === 'finir') this.moteur.recevoir({ genre: 'sonPret', numero: a.numero, son: { nom: '', source: 'micro:1', duree: this.dureeVoix }, probleme: null })
     }
-    else if (a.genre === 'masque') this.moteur.recevoir({ genre: 'masqueLu', numero: a.numero, resume: this.masque })
+    else if (a.genre === 'masque') {
+      const { nom, largeur, hauteur } = a.image
+      const plein = this.formes[nom]
+      this.moteur.recevoir({ genre: 'masqueLu', numero: a.numero, resume: plein ? resumer(largeur, hauteur, plein) : this.masque })
+    }
     else if (a.genre === 'image') {
       this.images++
       this.ligne = a.ligne

@@ -43,6 +43,9 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
     [/\bmur\b/, 'mur = new Animation("chateau.png"); mur.définirPosition(400, 300);'],
     [/\bsol\b(?!\.png)/, 'sol = new Bloc("sol.png");'],
     [/\btémoin\)/, 'témoin = new Témoin();'],
+    [/\broute\)/, 'route = new Chemin("route.png");'],
+    [/\bsentier\)/, 'sentier = new Chemin("sentier.png");'],
+    [/\bmilo\b/, 'milo = new Personnage("garçon");'],
     [/\bobjet\b/, 'objet = new Personnage("chien");'],
     [/\((liste|autres)\)/, '$1 = new Liste();'],
     [/\btextes\)/, 'textes = new Liste(); textes.ajouter("Tom");'],
@@ -51,6 +54,7 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
   const premier: Record<string, string> = {
     'Animation.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Animation.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
     'Promeneur.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Promeneur.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
+    'Suiveur.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Suiveur.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
     'Liste.modifier': 'o.ajouter(new Hasard()); o.ajouter(new Hasard());', 'Liste.retirer': 'o.ajouter(objet);', 'Liste.récupérer': 'o.ajouter(new Hasard());', 'Liste.récupérerObjetSuivant': 'o.ajouter(new Hasard());',
   }
   const cas = [

@@ -218,7 +218,7 @@ function ImageObjet({ d, place, agir }: { d: Extract<Dessin, { genre: 'image' }>
   }
   const gestes = d.souris ? { onPointerDown: souris('appui'), onPointerMove: souris('glisse'), onPointerUp: souris('fin'), onPointerCancel: souris('fin') } : {}
   return (
-    <div className={`objet image rogne ${d.souris ?? ''}`} role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? d.classe}`} data-nom={d.nom} style={place} {...gestes}>
+    <div className={`objet image rogne ${d.souris ?? ''} ${d.classe === 'AEmporter' ? 'emporte' : ''}`} role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? d.classe}`} data-nom={d.nom} style={place} {...gestes}>
       <div style={{ opacity: 1 - d.transparence / 100, background: d.couleur && d.couleur !== d.couleurTransparente ? d.couleur : undefined }}>{d.fichier && <Toile image={d.fichier} transparente={d.couleurTransparente} masque={d.masque} />}</div>
       {zone && <div className="zone-collision" style={{ left: zone.x, top: zone.y, width: Math.max(1, zone.largeur), height: Math.max(1, zone.hauteur), borderRadius: zone.forme === 'ovale' ? '50%' : 0 }} />}
       {d.encadre && <div className="cadre-image" />}
