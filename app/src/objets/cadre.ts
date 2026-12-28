@@ -23,6 +23,7 @@ export class Cadre implements ObjetPlace {
     this.monde = monde
     this.id = monde.numero()
     monde.ajouter(this)
+    monde.cadres.add(this)
   }
 
   dimensionner(largeur: number | null, hauteur: number | null) {
@@ -58,7 +59,7 @@ export class Cadre implements ObjetPlace {
 
 export const CLASSE_CADRE: Classe = {
   nom: 'Cadre',
-  description: 'Choisit la partie de l\'écran que montrera le programme exporté.',
+  description: 'Choisit ce que montrera le programme exporté. Il en faut un pour exporter.',
   constructeurs: [{ parametres: [], exemple: 'new Cadre()' }],
   commandes: [
     {

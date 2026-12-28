@@ -1,6 +1,5 @@
 import { lireEntier } from '../langage/bibliotheque'
 import { Attente, ErreurTangara, enTexte, estObjet, sansAccents, type Classe, type Interprete, type Objet } from '../langage'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN } from '../moteur/protocole'
 import type { Monde } from './monde'
 
 /** Objets déjà présents dans chaque programme : tangara, écran et outils. */
@@ -77,8 +76,8 @@ export const CLASSE_ECRAN: Classe = {
   constructeurs: [],
   commandes: [
     { nom: 'effacer', description: 'Enlève tous les objets de l\'écran.', parametres: [], exemple: 'effacer()', executer: (o: ObjetFourni) => o.monde.effacer() },
-    { nom: 'récupérerLargeur', description: 'Donne la largeur de l\'écran.', parametres: [], exemple: 'récupérerLargeur()', executer: () => LARGEUR_ECRAN },
-    { nom: 'récupérerHauteur', description: 'Donne la hauteur de l\'écran.', parametres: [], exemple: 'récupérerHauteur()', executer: () => HAUTEUR_ECRAN },
+    { nom: 'récupérerLargeur', description: 'Donne la largeur de l\'écran.', parametres: [], exemple: 'récupérerLargeur()', executer: (o: ObjetFourni) => o.monde.ecran().largeur },
+    { nom: 'récupérerHauteur', description: 'Donne la hauteur de l\'écran.', parametres: [], exemple: 'récupérerHauteur()', executer: (o: ObjetFourni) => o.monde.ecran().hauteur },
     // Pour les anciens programmes : le plus grand cadre décide maintenant tout seul de la taille.
     { nom: 'ajusterTaille', description: 'Donne au programme exporté la taille du plus grand cadre. C\'est déjà le cas sans cette commande.', parametres: [], exemple: 'ajusterTaille()', executer: () => undefined },
   ],

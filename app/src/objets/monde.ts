@@ -1,5 +1,6 @@
 import { ErreurTangara, type Objet } from '../langage'
-import type { Dessin, DessinAEnregistrer, Dialogue, EtapeSouris, FichierImage, FichierSon, SonAEnregistrer } from '../moteur/protocole'
+import { etendue, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FichierImage, type FichierSon, type SonAEnregistrer } from '../moteur/protocole'
+import type { Cadre } from './cadre'
 import { Ecoutes } from './ecoutes'
 import { Masque } from './masque'
 
@@ -93,6 +94,10 @@ export class Monde {
   readonly ecoutes = new Ecoutes()
   /** L'objet qui enregistre, ou null si le micro est fermé. */
   micro: Enregistreur | null = null
+  /** Les cadres du programme, visibles ou non. */
+  readonly cadres = new Set<Cadre>()
+  /** Ce que l'élève voit du plan de travail. */
+  vue = { largeur: 0, hauteur: 0 }
   private readonly minuteries = new Set<Minuterie>()
   private fenetres: FenetreMonde[] = []
   /** Null tant que la réponse n'est pas arrivée. */
@@ -151,8 +156,14 @@ export class Monde {
     this.change = true
   }
 
+  /** La taille de l'écran, agrandie par un Cadre qui dépasse. */
+  ecran() {
+    return etendue([...this.cadres].filter((c) => c.visible).map((c) => c.dessiner()))
+  }
+
   retirer(objet: ObjetVisible) {
     this.objets.delete(objet.id)
+    this.cadres.delete(objet as Cadre)
     this.change = true
   }
 
@@ -172,6 +183,7 @@ export class Monde {
   /** Enlève ce qui se voit. Les minuteurs et le clavier continuent. */
   effacer() {
     this.objets.clear()
+    this.cadres.clear()
     this.change = true
   }
 

@@ -31,17 +31,6 @@ let apresPanne = false
 let pleinVoulu: boolean | null = null
 let montrerFenetre = () => {}
 
-/** Fenêtre pour laquelle les textes ont leur taille normale. Au-delà, le mode simplifié les agrandit : il sert souvent au tableau. */
-const ORDINAIRE = { largeur: 1500, hauteur: 900 }
-const AGRANDI_MAX = 2.5
-let grossi = false
-
-function grossir() {
-  if (!fenetre || fenetre.isDestroyed()) return
-  const [largeur, hauteur] = fenetre.getContentSize() as [number, number]
-  const place = Math.min(largeur / ORDINAIRE.largeur, hauteur / ORDINAIRE.hauteur, AGRANDI_MAX)
-  fenetre.webContents.setZoomFactor(grossi ? Math.max(1, Math.round(place * 10) / 10) : 1)
-}
 let minuteriePlein: NodeJS.Timeout | undefined
 
 /** Une fenêtre qui vient d'apparaître, ou qui change déjà, peut ignorer la demande sans rien dire : on la refait. */
@@ -125,7 +114,6 @@ function creerFenetre() {
     pleinVoulu = null
     nouvelle.webContents.send('pleinEcran', actif)
   }
-  nouvelle.on('resize', grossir)
   nouvelle.on('enter-full-screen', () => change(true))
   nouvelle.on('leave-full-screen', () => change(false))
 
@@ -285,10 +273,6 @@ function installerDemandes() {
     if (!fenetre) return
     pleinVoulu = fenetre.isFullScreen() === actif ? null : actif
     appliquerPlein()
-  })
-  repondre('grossir', (actif: boolean) => {
-    grossi = actif
-    grossir()
   })
   repondre('pret', () => montrerFenetre())
   repondre('quitter', () => fenetre?.close())

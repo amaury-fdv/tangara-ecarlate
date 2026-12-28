@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
+import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, Oiseau, useApplication, useEtat } from './commun'
-import { Atelier, Prises, Regles, type Glisse } from './Construction'
+import { Atelier, Prises, Regles, type Glisse, type Vue } from './Construction'
 
 const FICHIERS = import.meta.glob<string>('../../ressources/personnages/*/*.gif', { eager: true, query: '?url', import: 'default' })
 const IMAGES = Object.fromEntries(Object.entries(FICHIERS).map(([chemin, adresse]) => [chemin.split('/').slice(-2).join('/'), adresse]))
@@ -20,6 +20,10 @@ export function PanneauEcran() {
   const clavier = useEtat((e) => e.clavier)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
   const zone = useRef<HTMLDivElement>(null)
+  const [vue, setVue] = useState<Vue>({ largeur: LARGEUR_ECRAN, hauteur: HAUTEUR_ECRAN })
+  useEffect(() => app.montrerVue(Math.floor(vue.largeur), Math.floor(vue.hauteur)), [app, vue])
+  // L'écran rangé, ou le mode avancé, ne montre rien de plus que l'écran.
+  useEffect(() => () => app.montrerVue(0, 0), [app])
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
   return (
     <aside className={`droite ${ferme ? 'pale' : ''} ${construction ? 'construit' : ''}`} style={!simple && largeur ? { flexBasis: largeur } : undefined} aria-label="Écran">
@@ -31,9 +35,9 @@ export function PanneauEcran() {
         </div>
       )}
       <div className="plateau">
-        {construction && <Regles />}
-        <Scene scene={scene} agir={app.agir} dialogue={construction ? null : dialogue} clavier={clavier && !construction} jouer fond={!construction && scene.length === 0 && <SceneVide />} zone={zone}>
-          {construction && <Prises scene={scene} zone={zone} glisse={glisse} setGlisse={setGlisse} />}
+        {construction && <Regles vue={vue} />}
+        <Scene scene={scene} agir={app.agir} dialogue={construction ? null : dialogue} clavier={clavier && !construction} jouer fond={!construction && scene.length === 0 && <SceneVide />} zone={zone} plan={simple ? { objets: reelle, tous: construction } : undefined} surVue={setVue}>
+          {construction && <Prises scene={scene} zone={zone} vue={vue} glisse={glisse} setGlisse={setGlisse} />}
         </Scene>
       </div>
       {construction ? <Atelier scene={scene} /> : !simple && <ObjetsPresents />}
@@ -56,8 +60,21 @@ export function EcranRange() {
   )
 }
 
-/** L'écran mesure toujours 640 sur 480, puis il est agrandi pour remplir la place. */
-export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, children }: {
+/** Un objet plus loin est perdu : on ne rapetisse pas tout le reste pour lui. */
+const LOIN = 2000
+
+/** Ce qu'il faut voir au moins : l'écran et ses cadres. En construction, on doit aussi pouvoir attraper les objets à côté. */
+function besoin(objets: Dessin[], tous: boolean): Vue {
+  const { largeur, hauteur } = etendue(objets.filter((d) => d.genre === 'cadre'))
+  const autour = tous ? objets.filter((d) => d.x < LOIN && d.y < LOIN) : []
+  return { largeur: Math.max(largeur, ...autour.map((d) => d.x + 20)), hauteur: Math.max(hauteur, ...autour.map((d) => d.y + 20)) }
+}
+
+/**
+ * Les objets ont leur taille normale. Ils rapetissent seulement si l'écran ne tient pas dans la place.
+ * Avec `plan`, la scène remplit toute la place : on voit aussi ce qui est à côté de l'écran. Le point 0, 0 reste en haut à gauche.
+ */
+export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, plan, surVue, children }: {
   scene: Dessin[]
   agir: (geste: Geste) => void
   dialogue: Dialogue | null
@@ -66,16 +83,24 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, child
   jouer?: boolean
   fond?: ReactNode
   zone?: RefObject<HTMLDivElement | null>
+  /** `objets` : là où ils sont vraiment, sans celui qu'on fait glisser, pour que rien ne change de taille sous la souris. */
+  plan?: { objets: Dessin[]; tous: boolean }
+  surVue?: (vue: Vue) => void
   children?: ReactNode
 }) {
   const propre = useRef<HTMLDivElement>(null)
   const cadre = zone ?? propre
-  const [echelle, setEchelle] = useState(1)
+  const [place, setPlace] = useState<Vue>({ largeur: LARGEUR_ECRAN, hauteur: HAUTEUR_ECRAN })
   useEffect(() => {
-    const mesure = new ResizeObserver(([entree]) => entree && setEchelle(entree.contentRect.width / LARGEUR_ECRAN))
+    const mesure = new ResizeObserver(([entree]) => entree && entree.contentRect.width > 0 && entree.contentRect.height > 0 && setPlace({ largeur: entree.contentRect.width, hauteur: entree.contentRect.height }))
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
   }, [cadre])
+  const ecran = besoin(plan?.objets ?? scene, plan?.tous ?? false)
+  const echelle = Math.min(1, place.largeur / ecran.largeur, plan ? place.hauteur / ecran.hauteur : 1)
+  const [largeur, hauteur] = plan ? [place.largeur / echelle, place.hauteur / echelle] : [ecran.largeur, ecran.hauteur]
+  useEffect(() => surVue?.({ largeur, hauteur }), [surVue, largeur, hauteur])
+  const taille = plan ? {} : { aspectRatio: `${ecran.largeur} / ${ecran.hauteur}`, maxWidth: ecran.largeur }
   const touches = useRef(new Set<string>())
   const relacher = () => {
     for (const touche of touches.current) agir({ genre: 'touche', touche, appuyee: false })
@@ -96,7 +121,7 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, child
   }
   return (
     <div
-      ref={cadre} className="scene" data-testid="scene" tabIndex={clavier ? 0 : undefined} aria-label={clavier ? 'Écran du programme, qui écoute le clavier' : undefined} role={clavier ? 'application' : undefined}
+      ref={cadre} className="scene" data-testid="scene" data-echelle={echelle} style={{ ...taille, ['--horizon' as string]: `${HORIZON * echelle}px` }} tabIndex={clavier ? 0 : undefined} aria-label={clavier ? 'Écran du programme, qui écoute le clavier' : undefined} role={clavier ? 'application' : undefined}
       onKeyDown={(e) => taper(e, true)} onKeyUp={(e) => taper(e, false)} onBlur={relacher}
     >
       {fond}
@@ -153,6 +178,9 @@ function SceneVide() {
     </>
   )
 }
+
+/** Là où le ciel touche le sol, comme dans le .jar. */
+const HORIZON = Math.floor(HAUTEUR_ECRAN * 0.62)
 
 function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste) => void }) {
   const cliquer = () => agir({ genre: 'clic', objet: d.id })

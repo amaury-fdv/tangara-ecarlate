@@ -7,7 +7,7 @@ import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, 
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
 import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
-import { ecrirePlacement, placements, planifier } from './placement'
+import { ajoutCadre, aUnCadre, ecrirePlacement, placements, planifier } from './placement'
 import { lireSonFourni, Sono } from './sono'
 import { estImage, estSon, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 import type { Wav } from '../principal/wav'
@@ -110,6 +110,8 @@ export interface Etat {
   tailleBas: 'normal' | 'replie' | 'grand'
   recherche: null | 'tout' | 'programmes'
   renommage: string | null
+  /** L'élève veut exporter un programme qui n'a pas de Cadre. */
+  cadreManquant: boolean
   avis: string | null
   /** Un son dure depuis un moment, même si le programme est fini. */
   joue: boolean
@@ -146,7 +148,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: b
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', plein: false, largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
   reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
-  recherche: null, renommage: null, avis: null, joue: false, micro: false, etapesFaites: [],
+  recherche: null, renommage: null, cadreManquant: false, avis: null, joue: false, micro: false, etapesFaites: [],
 }
 
 /** Un nom facile à lire pour l'objet qui montre ce fichier, et pas encore utilisé. */
@@ -302,11 +304,6 @@ export class Application {
     if (demande) await this.ouvrir(demande)
     // Note aussi la date : le mode choisi est oublié quand Tangara n'a pas servi pendant longtemps.
     this.prevoirSession()
-  }
-
-  /** Le mode simplifié se regarde souvent de loin. */
-  grossir(actif: boolean) {
-    this.pont.grossir(actif)
   }
 
   /** Appelé quand tout est affiché. */
@@ -715,8 +712,18 @@ export class Application {
       this.montrerConsole({ console: ajouter(this.etat.console, [entree]) })
       return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
     }
+    if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
     const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
     if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
+  }
+
+  /** Écrit un cadre au début du programme : une boucle sans fin l'empêcherait d'être créé s'il était à la fin. */
+  exporterAvecCadre() {
+    const programme = this.programmeActif
+    this.changer({ cadreManquant: false })
+    if (!programme) return
+    this.modifier(programme, ajoutCadre(programme.contenu, this.nomDeCadre()))
+    return this.exporter()
   }
 
   /** Renvoie un message si le nom ne convient pas. */
@@ -993,11 +1000,20 @@ export class Application {
     this.changer({ commandes: ajouter(this.etat.commandes, nouvelles.map((p) => this.commande(++this.compteur, ecrirePlacement(nom, p), true))) })
   }
 
-  ajouterCadre() {
+  private nomDeCadre(): string {
     const pris = (nom: string) => this.etat.scene.some((d) => d.nom === nom) || this.programmeActif?.contenu.includes(nom)
     let nom = 'cadre'
     for (let n = 2; pris(nom); n++) nom = `cadre${n}`
-    this.aChoisir = nom
+    return nom
+  }
+
+  /** Ce que l'élève voit du plan de travail. */
+  montrerVue(largeur: number, hauteur: number) {
+    this.moteur.demander({ genre: 'vue', largeur, hauteur })
+  }
+
+  ajouterCadre() {
+    const nom = this.aChoisir = this.nomDeCadre()
     this.essayer(`${nom} = new Cadre(); ${nom}.définirPosition(50, 50); ${nom}.définirLargeur(540); ${nom}.définirHauteur(390);`)
   }
 
@@ -1008,11 +1024,16 @@ export class Application {
     if (!programme || !dessin) return
     const { modifications } = planifier(programme.contenu, dessin)
     if (modifications.length === 0) return
+    this.modifier(programme, modifications)
+    this.changer({ dit: 'Position écrite dans le programme' })
+  }
+
+  /** Change le programme sans déranger celui qui tourne ou qui attend. */
+  private modifier(programme: Programme, modifications: Modification[]) {
     if (this.cheminLance === programme.chemin) this.retoucher(programme.contenu, modifications)
     this.enRetouche = true
     this.editeur?.modifier(programme.chemin, modifications)
     this.enRetouche = false
-    this.changer({ dit: 'Position écrite dans le programme' })
   }
 
   private retoucher(contenu: string, modifications: Modification[]) {

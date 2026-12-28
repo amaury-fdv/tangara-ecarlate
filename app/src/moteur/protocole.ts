@@ -26,6 +26,8 @@ export type Demande =
   | { genre: 'construire'; actif: boolean }
   | { genre: 'placer'; numero: number; objet: number; x: number; y: number; largeur: number | null; hauteur: number | null }
   | { genre: 'effacerEcran' }
+  /** Ce qu'on voit du plan de travail, qui peut dépasser l'écran. Sert seulement à prévenir quand un objet ne se voit plus. */
+  | { genre: 'vue'; largeur: number; hauteur: number }
   | { genre: 'clic'; objet: number }
   /** Une touche du clavier, avec le nom que l'élève lui donne : « gauche », « espace », « a ». */
   | { genre: 'touche'; touche: string; appuyee: boolean }
@@ -223,6 +225,16 @@ export type Annonce =
   | { genre: 'finProgramme'; numero: number; erreur: ErreurAffichee | null }
   | { genre: 'finCommande'; numero: number; erreur: ErreurAffichee | null }
 
-/** L'écran a toujours cette taille : un programme donne le même résultat sur tous les ordinateurs. */
+/** L'écran a cette taille sur tous les ordinateurs : un programme y donne le même résultat. */
 export const LARGEUR_ECRAN = 640
 export const HAUTEUR_ECRAN = 480
+
+/** Un Cadre qui dépasse agrandit l'écran, pour qu'on voie tout ce que montrera le programme exporté. */
+export function etendue(cadres: Iterable<{ x: number; y: number; largeur: number; hauteur: number }>): { largeur: number; hauteur: number } {
+  let [largeur, hauteur] = [LARGEUR_ECRAN, HAUTEUR_ECRAN]
+  for (const c of cadres) {
+    largeur = Math.max(largeur, Math.ceil(c.x + c.largeur))
+    hauteur = Math.max(hauteur, Math.ceil(c.y + c.hauteur))
+  }
+  return { largeur, hauteur }
+}

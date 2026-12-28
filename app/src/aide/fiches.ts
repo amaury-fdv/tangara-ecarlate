@@ -96,6 +96,14 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     aSavoir: ['Les touches s\'appellent "gauche", "droite", "haut", "bas", "espace" et "entrée". Pour une lettre, écris la lettre : "a".', 'Pour jouer, clique d\'abord sur l\'écran.', 'Si tu gardes une touche appuyée, sa commande recommence dix fois par seconde.'],
     exemple: demo(TEXTES.fiches.CommandesClavier!.exemple!.code, 'Clique dans l\'écran de la démo, puis utilise les flèches.'),
   },
+  Cadre: {
+    intro: 'La fenêtre d\'un programme exporté montre ce qui est dans le cadre. Ce qui est en dehors ne se verra pas.',
+    aSavoir: [
+      'Pour exporter un programme en .jar, il faut un cadre. S\'il manque, Tangara propose de l\'ajouter.',
+      'S\'il y a plusieurs cadres, c\'est le plus grand qui compte.',
+      'Le mode simplifié montre aussi les objets qui sont autour du cadre. Le mode construction permet de le régler à la souris.',
+    ],
+  },
   Image: {
     aSavoir: [
       'Range tes images dans le même dossier que ton programme, ou dans un dossier Images à côté de lui.',

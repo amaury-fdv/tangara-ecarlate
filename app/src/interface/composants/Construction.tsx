@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../../moteur/protocole'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import type { Dessin } from '../../moteur/protocole'
 import { TAILLE_MIN_CADRE } from '../../objets/cadre'
 import type { Place } from '../application'
 import { ecrirePlacement, placements, planifier } from '../placement'
 import { Code, useApplication, useEtat } from './commun'
+
+/** Ce qu'on voit du plan de travail, en pixels de l'écran de Tangara. */
+export interface Vue {
+  largeur: number
+  hauteur: number
+}
 
 /** Bord ou coin d'un cadre : h, b, g, d pour haut, bas, gauche, droite. */
 type Bord = 'hg' | 'h' | 'hd' | 'd' | 'bd' | 'b' | 'bg' | 'g'
@@ -16,10 +22,10 @@ const placeDe = (d: Dessin): Place => ({ x: Math.round(d.x), y: Math.round(d.y),
 const entre = (min: number, valeur: number, max: number) => Math.max(min, Math.min(max, valeur))
 
 /** Nouvelle place quand on tire de (dx, dy), en déplaçant tout l'objet ou un seul bord. L'objet reste toujours attrapable. */
-export function tirer(p: Place, bord: Bord | null, dx: number, dy: number): Place {
+export function tirer(p: Place, bord: Bord | null, dx: number, dy: number, vue: Vue): Place {
   dx = Math.round(dx)
   dy = Math.round(dy)
-  if (!bord) return { ...p, x: entre(20 - p.largeur, p.x + dx, LARGEUR_ECRAN - 20), y: entre(20 - p.hauteur, p.y + dy, HAUTEUR_ECRAN - 20) }
+  if (!bord) return { ...p, x: entre(20 - p.largeur, p.x + dx, Math.floor(vue.largeur) - 20), y: entre(20 - p.hauteur, p.y + dy, Math.floor(vue.hauteur) - 20) }
   const r = { ...p }
   if (bord.includes('d')) r.largeur = Math.max(TAILLE_MIN_CADRE, p.largeur + dx)
   if (bord.includes('g')) {
@@ -43,7 +49,7 @@ export interface Glisse {
 const pour100 = (valeur: number, total: number) => `${(valeur / total) * 100}%`
 
 /** Ce qui se pose sur l'écran en mode construction : les prises des objets, et le repère du point choisi. */
-export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zone: RefObject<HTMLDivElement | null>; glisse: Glisse | null; setGlisse: (g: Glisse | null) => void }) {
+export function Prises({ scene, zone, vue, glisse, setGlisse }: { scene: Dessin[]; zone: RefObject<HTMLDivElement | null>; vue: Vue; glisse: Glisse | null; setGlisse: (g: Glisse | null) => void }) {
   const app = useApplication()
   const choisi = useEtat((e) => e.choisi)
   const point = useEtat((e) => e.point)
@@ -51,7 +57,7 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
 
   const lieu = (e: PointerEvent) => {
     const r = zone.current!.getBoundingClientRect()
-    return { x: ((e.clientX - r.left) / r.width) * LARGEUR_ECRAN, y: ((e.clientY - r.top) / r.height) * HAUTEUR_ECRAN }
+    return { x: ((e.clientX - r.left) / r.width) * vue.largeur, y: ((e.clientY - r.top) / r.height) * vue.hauteur }
   }
   const gestes = (dessin: Dessin, bord: Bord | null) => ({
     onPointerDown: (e: PointerEvent) => {
@@ -65,7 +71,7 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
       const p = prise.current
       if (!p) return
       const ici = lieu(e)
-      setGlisse({ id: p.dessin.id, place: tirer(placeDe(p.dessin), p.bord, ici.x - p.x, ici.y - p.y) })
+      setGlisse({ id: p.dessin.id, place: tirer(placeDe(p.dessin), p.bord, ici.x - p.x, ici.y - p.y, vue) })
     },
     onPointerUp: () => {
       prise.current = null
@@ -81,7 +87,7 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
       if (!sens) return
       e.preventDefault()
       const pas = e.shiftKey ? 10 : 1
-      app.placer(dessin.id, tirer(placeDe(dessin), bord, sens[0] * pas, sens[1] * pas), true)
+      app.placer(dessin.id, tirer(placeDe(dessin), bord, sens[0] * pas, sens[1] * pas, vue), true)
     },
     onFocus: () => prise.current || app.choisir(dessin.id),
   })
@@ -92,7 +98,7 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
     <div className="prises" data-testid="prises" onPointerDown={(e) => { if (!e.button) { const p = lieu(e); app.viserPoint(p.x, p.y) } }}>
       {scene.map((d) => {
         const nom = d.nom ?? 'sans nom'
-        const style = { left: pour100(d.x, LARGEUR_ECRAN), top: pour100(d.y, HAUTEUR_ECRAN), width: pour100(d.largeur, LARGEUR_ECRAN), height: pour100(d.hauteur, HAUTEUR_ECRAN) }
+        const style = { left: pour100(d.x, vue.largeur), top: pour100(d.y, vue.hauteur), width: pour100(d.largeur, vue.largeur), height: pour100(d.hauteur, vue.hauteur) }
         const commun = { 'aria-pressed': !point && d.id === choisi, 'aria-label': `${nom}, ${d.classe}, position ${Math.round(d.x)}, ${Math.round(d.y)}. Les flèches le déplacent.`, title: `${nom} (${d.classe})`, ...gestes(d, null) }
         if (d.genre !== 'cadre') return <button key={d.id} className="prise" style={style} {...commun} />
         return (
@@ -104,15 +110,15 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
           </div>
         )
       })}
-      {repere && <Repere x={repere.x} y={repere.y} />}
+      {repere && <Repere x={repere.x} y={repere.y} vue={vue} />}
     </div>
   )
 }
 
 const dire = (bord: Bord) => [bord.includes('h') && 'haut', bord.startsWith('b') && 'bas', bord.includes('g') && 'gauche', bord.includes('d') && 'droite'].filter(Boolean).join(' ')
 
-function Repere({ x, y }: { x: number; y: number }) {
-  const [px, py] = [entre(0, (x / LARGEUR_ECRAN) * 100, 100), entre(0, (y / HAUTEUR_ECRAN) * 100, 100)]
+function Repere({ x, y, vue }: { x: number; y: number; vue: Vue }) {
+  const [px, py] = [entre(0, (x / vue.largeur) * 100, 100), entre(0, (y / vue.hauteur) * 100, 100)]
   return (
     <>
       <span className="repere-ligne" style={{ left: 0, top: `${py}%`, width: `${px}%`, borderTopWidth: 2, marginTop: -1 }} />
@@ -124,22 +130,22 @@ function Repere({ x, y }: { x: number; y: number }) {
 }
 
 const graduer = (total: number, trait: (position: number, genre: 0 | 1 | 2) => string) =>
-  Array.from({ length: total / 10 }, (_, i) => trait(i * 10, i % 10 === 0 ? 0 : i % 5 === 0 ? 1 : 2)).join('')
-const TRAITS_X = graduer(LARGEUR_ECRAN, (p, genre) => `M${p} 28V${[0, 18, 22][genre]}`)
-const TRAITS_Y = graduer(HAUTEUR_ECRAN, (p, genre) => `M40 ${p}H${[0, 30, 34][genre]}`)
+  Array.from({ length: Math.ceil(total / 10) }, (_, i) => trait(i * 10, i % 10 === 0 ? 0 : i % 5 === 0 ? 1 : 2)).join('')
 const centaines = (total: number) => Array.from({ length: Math.ceil(total / 100) }, (_, i) => i * 100)
 
 /** Les deux règles graduées, en haut et à gauche de l'écran. */
-export function Regles() {
+export function Regles({ vue }: { vue: Vue }) {
+  const traitsX = useMemo(() => graduer(vue.largeur, (p, genre) => `M${p} 28V${[0, 18, 22][genre]}`), [vue.largeur])
+  const traitsY = useMemo(() => graduer(vue.hauteur, (p, genre) => `M40 ${p}H${[0, 30, 34][genre]}`), [vue.hauteur])
   return (
     <>
       <div aria-hidden="true" className="regle regle-x">
-        <svg viewBox={`0 0 ${LARGEUR_ECRAN} 28`} preserveAspectRatio="none"><path d={TRAITS_X} vectorEffect="non-scaling-stroke" /></svg>
-        {centaines(LARGEUR_ECRAN).map((n) => <span key={n} className="mono" style={{ left: pour100(n, LARGEUR_ECRAN) }}>{n}</span>)}
+        <svg viewBox={`0 0 ${vue.largeur} 28`} preserveAspectRatio="none"><path d={traitsX} vectorEffect="non-scaling-stroke" /></svg>
+        {centaines(vue.largeur).map((n) => <span key={n} className="mono" style={{ left: pour100(n, vue.largeur) }}>{n}</span>)}
       </div>
       <div aria-hidden="true" className="regle regle-y">
-        <svg viewBox={`0 0 40 ${HAUTEUR_ECRAN}`} preserveAspectRatio="none"><path d={TRAITS_Y} vectorEffect="non-scaling-stroke" /></svg>
-        {centaines(HAUTEUR_ECRAN).map((n) => <span key={n} className="mono" style={{ top: pour100(n, HAUTEUR_ECRAN) }}>{n}</span>)}
+        <svg viewBox={`0 0 40 ${vue.hauteur}`} preserveAspectRatio="none"><path d={traitsY} vectorEffect="non-scaling-stroke" /></svg>
+        {centaines(vue.hauteur).map((n) => <span key={n} className="mono" style={{ top: pour100(n, vue.hauteur) }}>{n}</span>)}
       </div>
     </>
   )
@@ -171,7 +177,7 @@ export function Atelier({ scene }: { scene: Dessin[] }) {
         <FichePlace dessin={scene.find((d) => d.id === choisi)} />
         {!scene.some((d) => d.genre === 'cadre') && (
           <div className="atelier-cadre">
-            <p>Un Cadre choisit la partie de l'écran que montrera le programme exporté.</p>
+            <p>Un Cadre choisit ce que montrera le programme exporté. Il en faut un pour exporter.</p>
             <button className="borde" onClick={() => app.ajouterCadre()}>Ajouter un Cadre</button>
           </div>
         )}

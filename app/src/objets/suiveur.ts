@@ -1,5 +1,5 @@
 import { ErreurTangara, type Classe, type Commande, type Valeur } from '../langage'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type EtapeSouris, type FichierImage } from '../moteur/protocole'
+import type { Dessin, EtapeSouris, FichierImage } from '../moteur/protocole'
 import { Animation, COMMANDES_ANIMATION, EVENEMENTS, type Sens, SENS } from './animation'
 import { COMMANDES_COMMUNES, ObjetSimple } from './commun'
 import { lireCouleur } from './couleurs'
@@ -236,7 +236,8 @@ export class Suiveur extends Animation {
   /** Le point du chemin le plus proche, en regardant dans huit directions. */
   private pointProche(chemin: Chemin): Point | null {
     const { x, y } = this.centre()
-    const loin = Math.max(x, LARGEUR_ECRAN - x, y, HAUTEUR_ECRAN - y)
+    const { largeur, hauteur } = this.monde.ecran()
+    const loin = Math.max(x, largeur - x, y, hauteur - y)
     for (let d = 0; d < loin; d++) {
       for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, 1], [1, -1]] as const) {
         const p = { x: x + sx * d, y: y + sy * d }

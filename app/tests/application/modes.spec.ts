@@ -14,8 +14,10 @@ test('mode simplifié : l\'écran en grand, la console et les commandes', async 
   // Rien n'a été relancé.
   await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
   await expect(t.page.getByTestId('journal')).toContainText('bonjour')
+  // Le plan de travail prend toute la largeur, et toute la hauteur au-dessus des onglets du bas.
   const scene = (await t.page.getByTestId('scene').boundingBox())!
-  expect(scene.width / scene.height).toBeCloseTo(4 / 3, 1)
+  expect(scene.width).toBe(await t.page.evaluate(() => innerWidth))
+  expect(Math.round(scene.y + scene.height)).toBe(Math.round((await t.page.locator('.bas').boundingBox())!.y))
   await expect(t.page.getByTestId('scene')).toBeInViewport({ ratio: 1 })
   await photo(t, 'simplifie')
   await t.bouton('Changer de thème').click()
@@ -244,24 +246,81 @@ test.describe('premier lancement', () => {
   })
 })
 
-test('grand écran : le mode simplifié agrandit ses textes, et la souris vise juste', async ({ tangara: t }) => {
-  const zoom = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())
-  await t.nouveau('minou = new Personnage("chat");')
+test('grand écran : textes et objets gardent leur taille, et on voit ce qui est autour du cadre', async ({ tangara: t }) => {
+  await t.nouveau(`cadre = new Cadre();
+cadre.définirPosition(60, 40);
+cadre.définirLargeur(500);
+cadre.définirHauteur(340);
+minou = new Personnage("chat");
+minou.définirPosition(200, 200);
+loin = new Bouton("Je suis hors du cadre");
+loin.définirPosition(900, 300);
+loin.ajouterCommande("tangara.écrire("dehors")");
+zone = new ZoneSaisie();
+zone.définirPosition(900, 60);`)
+  await t.bouton('Exécuter').click()
+  const colonne = await t.page.getByTestId('scene').getAttribute('data-echelle')
+  expect(Number(colonne)).toBeLessThanOrEqual(1)
   await t.bouton('Simplifié').click()
   await t.page.waitForTimeout(2500)
   await t.page.keyboard.press('Escape')
   await t.page.waitForTimeout(1500)
-  const [largeur, hauteur] = await t.app.evaluate(({ BrowserWindow }) => {
-    const f = BrowserWindow.getAllWindows()[0]!
-    f.setContentSize(2560, 1440)
-    return f.getContentSize()
-  })
-  // L'ordinateur peut donner une fenêtre moins haute que demandé.
-  const voulu = Math.max(1, Math.round(Math.min(largeur! / 1500, hauteur! / 900) * 10) / 10)
-  await expect.poll(zoom).toBeCloseTo(voulu, 5)
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(2560, 1440))
+  await expect.poll(() => t.page.evaluate(() => innerWidth)).toBeGreaterThan(1300)
+  expect(await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())).toBe(1)
+  await expect(t.page.getByTestId('scene')).toHaveAttribute('data-echelle', '1')
+  const scene = (await t.page.getByTestId('scene').boundingBox())!
+  const loin = t.page.getByRole('button', { name: 'Je suis hors du cadre' })
+  const place = (await loin.boundingBox())!
+  expect([place.x - scene.x, place.y - scene.y]).toEqual([900, 300])
+  await loin.click()
+  await expect(t.page.getByTestId('journal')).toContainText('dehors')
   await photo(t, 'simplifie-grand')
-  await t.onglet('Commandes').click()
-  await expect(t.onglet('Commandes')).toHaveAttribute('aria-selected', 'true')
+
+  // Le mode construction prend de la place : tout reste visible et attrapable.
+  await t.bouton('Mode construction').click()
+  await expect(t.page.getByTestId('prises').getByRole('button', { name: /^loin/ })).toBeInViewport({ ratio: 1 })
+  await photo(t, 'construction-grand')
   await t.bouton('Avancé').click()
-  await expect.poll(zoom).toBe(1)
+  await expect(t.bouton('Mode construction')).toHaveCount(0)
+  await expect(t.page.getByTestId('editeur').getByText('ZoneSaisie')).toBeVisible()
+  await photo(t, 'avance-grand')
+})
+
+test('petite fenêtre : l\'écran entier reste visible', async ({ tangara: t }) => {
+  await t.nouveau('b = new Bouton("En bas");\nb.définirPosition(520, 420);')
+  await t.bouton('Exécuter').click()
+  await t.bouton('Simplifié').click()
+  await t.page.waitForTimeout(2500)
+  await t.page.keyboard.press('Escape')
+  await t.page.waitForTimeout(1500)
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(911, 512))
+  await expect.poll(() => t.page.evaluate(() => innerHeight)).toBeLessThan(620)
+  await expect(t.page.getByRole('button', { name: 'En bas' })).toBeInViewport({ ratio: 1 })
+  await photo(t, 'simplifie-petit')
+})
+
+test('exporter : sans cadre, Tangara propose d\'en écrire un', async ({ tangara: t }) => {
+  await t.nouveau('// Mon jeu\nminou = new Personnage("chat");')
+  // La vraie fenêtre de l'ordinateur ne s'ouvre pas pendant un test : ici, l'élève annule.
+  await t.app.evaluate(({ dialog }) => { Object.assign(dialog, { showSaveDialog: async () => { Object.assign(globalThis, { demande: true }); return { canceled: true, filePath: '' } } }) })
+  const demande = () => t.app.evaluate(() => 'demande' in globalThis)
+  const exporter = async () => {
+    await t.page.keyboard.press('ControlOrMeta+p')
+    await t.page.getByLabel('Rechercher', { exact: true }).last().fill('Exporter')
+    await t.page.keyboard.press('Enter')
+  }
+  await exporter()
+  const boite = t.page.getByRole('dialog', { name: 'Il manque un Cadre' })
+  await expect(boite).toBeVisible()
+  await photo(t, 'cadre-manquant')
+  await boite.getByRole('button', { name: 'Annuler' }).click()
+  await expect(boite).toBeHidden()
+  expect(await demande()).toBe(false)
+  await exporter()
+  await t.page.keyboard.press('Enter')
+  await expect.poll(demande).toBe(true)
+  await expect.poll(t.code).toBe('// Mon jeu\ncadre = new Cadre();\ncadre.définirLargeur(640);\ncadre.définirHauteur(480);\n\nminou = new Personnage("chat");')
+  await exporter()
+  await expect(boite).toBeHidden()
 })

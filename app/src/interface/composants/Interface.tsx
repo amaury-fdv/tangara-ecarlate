@@ -7,7 +7,7 @@ import { ContexteApplication, useApplication, useEtat } from './commun'
 import { Marque, pluriel, viserCommande } from './Console'
 import { EcranRange, PanneauEcran } from './Ecran'
 import { Entete, EnteteSimple } from './Entete'
-import { Avis, Recherche, Renommer } from './Fenetres'
+import { Avis, CadreManquant, Recherche, Renommer } from './Fenetres'
 import { BarreActivites, PanneauLateral } from './PanneauLateral'
 
 export function Interface({ app }: { app: Application }) {
@@ -28,9 +28,6 @@ function Fenetre() {
     if (pret && simple && !app.etat.clavier) viserCommande()
   }, [app, pret, simple, surProgramme])
   useEffect(() => {
-    if (pret) app.grossir(simple)
-  }, [app, pret, simple])
-  useEffect(() => {
     if (pret) app.pret()
   }, [app, pret])
   if (!pret) return null
@@ -50,6 +47,7 @@ function Fenetre() {
       <Pied />
       <Recherche />
       <Renommer />
+      <CadreManquant />
     </div>
   )
 }

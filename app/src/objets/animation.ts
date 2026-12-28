@@ -1,5 +1,5 @@
 import { ErreurTangara, nomProche, type Classe, type Commande, type Valeur } from '../langage'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type EtapeSouris, type FichierImage } from '../moteur/protocole'
+import type { Dessin, EtapeSouris, FichierImage } from '../moteur/protocole'
 import { COMMANDES_COMMUNES, COMMANDES_TAILLE, ObjetSimple } from './commun'
 import { lireCouleur } from './couleurs'
 import { COMMANDES_EVENEMENTS, commandesEvenement, Evenements, lireTemoin, TEMOIN, type Details, type Temoin } from './evenements'
@@ -124,7 +124,8 @@ export class Animation extends ObjetSimple {
     this.x = x
     this.y = y
     this.monde.change = true
-    const dehors = x + this.largeur < 0 || y + this.hauteur < 0 || x > LARGEUR_ECRAN || y > HAUTEUR_ECRAN
+    const ecran = this.monde.ecran()
+    const dehors = x + this.largeur < 0 || y + this.hauteur < 0 || x > ecran.largeur || y > ecran.hauteur
     if (dehors && !this.dehors) this.evenements.declencher('horsEcran', this.details())
     this.dehors = dehors
   }

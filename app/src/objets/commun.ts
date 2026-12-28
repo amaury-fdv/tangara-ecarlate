@@ -1,5 +1,5 @@
 import { ErreurTangara, type Classe, type Commande } from '../langage'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../moteur/protocole'
+import type { Dessin } from '../moteur/protocole'
 import type { Monde, ObjetVisible } from './monde'
 
 export interface ObjetPlace extends ObjetVisible {
@@ -16,15 +16,18 @@ export interface ObjetPlace extends ObjetVisible {
 
 /** Déplace l'objet, et prévient l'élève s'il ne le voit plus. */
 function bouger(o: ObjetPlace, deplacer: () => void) {
+  const { vue } = o.monde
+  const ecran = o.monde.ecran()
+  const [largeur, hauteur] = [Math.max(ecran.largeur, vue.largeur), Math.max(ecran.hauteur, vue.hauteur)]
   const dehors = () => {
     const { x, y } = o.arrivee?.() ?? o as ObjetPlace & { x: number; y: number }
-    return x >= LARGEUR_ECRAN || y >= HAUTEUR_ECRAN || x + o.largeur <= 0 || y + o.hauteur <= 0 ? `${Math.round(x)}, ${Math.round(y)}` : null
+    return x >= largeur || y >= hauteur || x + o.largeur <= 0 || y + o.hauteur <= 0 ? `${Math.round(x)}, ${Math.round(y)}` : null
   }
   const avant = dehors()
   deplacer()
   const place = dehors()
   if (avant || !place || !o.visible) return
-  o.monde.avertir(`${o.monde.nomDe(o) ?? `Un objet ${o.classe.nom}`} est sorti de l'écran.`, `Sa position est ${place}. L'écran va de 0 à ${LARGEUR_ECRAN} en largeur, et de 0 à ${HAUTEUR_ECRAN} en hauteur.`)
+  o.monde.avertir(`${o.monde.nomDe(o) ?? `Un objet ${o.classe.nom}`} est sorti de l'écran.`, `Sa position est ${place}. L'écran va de 0 à ${largeur} en largeur, et de 0 à ${hauteur} en hauteur.`)
 }
 
 const deplacement = (nom: string, description: string, sensX: number, sensY: number): Commande<ObjetPlace> => ({

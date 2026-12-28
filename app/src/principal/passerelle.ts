@@ -25,7 +25,6 @@ const pont: Pont = {
   montrerDossier: demander('montrerDossier'),
   garderSession: demander('garderSession'),
   pret: () => void ipcRenderer.invoke('pret'),
-  grossir: (actif) => void ipcRenderer.invoke('grossir', actif),
   pleinEcran: (actif) => void ipcRenderer.invoke('pleinEcran', actif),
   quitter: () => void ipcRenderer.invoke('quitter'),
   surPleinEcran: (suite) => void ipcRenderer.on('pleinEcran', (_, actif) => suite(actif)),

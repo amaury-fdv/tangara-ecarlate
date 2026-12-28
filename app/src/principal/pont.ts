@@ -34,8 +34,6 @@ export interface Pont {
   garderSession(session: Session): Promise<void>
   /** L'interface est affichée et prend les touches : la fenêtre peut apparaître. */
   pret(): void
-  /** Agrandit tout dans une très grande fenêtre. */
-  grossir(actif: boolean): void
   pleinEcran(actif: boolean): void
   quitter(): void
   surPleinEcran(suite: (actif: boolean) => void): void

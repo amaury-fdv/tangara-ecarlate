@@ -1,6 +1,6 @@
 import { analyser, sansAccents } from '../langage'
 import type { Expression, ExpressionDe, Instruction } from '../langage/arbre'
-import type { Dessin } from '../moteur/protocole'
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../moteur/protocole'
 import type { Modification } from './application'
 
 /** Une commande qui donne à un objet sa place, ou sa taille pour un Cadre. */
@@ -73,6 +73,24 @@ export function planifier(source: string, d: Dessin): Plan {
   }
   for (const [endroit, texte] of ajouts) modifications.push({ debut: endroit, fin: endroit, texte })
   return decrire(source, modifications.sort((a, b) => a.debut - b.debut))
+}
+
+/** Vrai si le programme crée un Cadre quelque part. Le programme doit être bien écrit. */
+export function aUnCadre(source: string): boolean {
+  const chercher = (morceau: unknown): boolean => {
+    if (typeof morceau !== 'object' || morceau === null) return false
+    if ('genre' in morceau && morceau.genre === 'nouveau' && 'classe' in morceau && morceau.classe === 'Cadre') return true
+    return Object.values(morceau).some(chercher)
+  }
+  return chercher(analyser(source).instructions)
+}
+
+/** Un cadre de la taille de l'écran, avant la première commande. */
+export function ajoutCadre(source: string, nom: string): Modification[] {
+  const premiere = analyser(source).instructions[0]?.debut ?? source.length
+  const debut = source.lastIndexOf('\n', premiere - 1) + 1
+  const texte = `${nom} = new Cadre();\n${nom}.définirLargeur(${LARGEUR_ECRAN});\n${nom}.définirHauteur(${HAUTEUR_ECRAN});\n\n`
+  return [{ debut, fin: debut, texte }]
 }
 
 /** Après la commande, ou après son commentaire s'il n'y a rien d'autre sur la ligne. */

@@ -76,7 +76,6 @@ class FauxPont {
   montrerDossier = async () => undefined
   garderSession = async (session: Session) => void (this.session = structuredClone(session))
   pret = () => undefined
-  grossir = () => undefined
   pleinEcran = (actif: boolean) => void this.plein.push(actif)
   quitter = () => undefined
   surPleinEcran = () => undefined
@@ -526,4 +525,15 @@ describe('documentation', () => {
     expect(pont.session.ouverts).toHaveLength(1)
     expect((await lancer()).programmeActif?.contenu).toBe('x = 1;')
   })
+})
+
+test('exporter demande un cadre, et peut l\'écrire', async () => {
+  const app = await lancer()
+  await app.nouveau('x = 1;')
+  app.editeur = { modifier: (chemin, m) => app.modifie(chemin, m.reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, nePlusViser: () => undefined }
+  await app.exporter()
+  expect([app.etat.cadreManquant, pont.exportes]).toEqual([true, []])
+  await app.exporterAvecCadre()
+  expect(app.etat.cadreManquant).toBe(false)
+  expect(pont.exportes).toEqual(['cadre = new Cadre();\ncadre.définirLargeur(640);\ncadre.définirHauteur(480);\n\nx = 1;'])
 })

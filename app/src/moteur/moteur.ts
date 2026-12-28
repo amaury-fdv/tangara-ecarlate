@@ -202,6 +202,9 @@ export class Moteur {
         if (demande.largeur !== null || demande.hauteur !== null) objet?.dimensionner?.(demande.largeur, demande.hauteur)
         return
       }
+      case 'vue':
+        this.monde.vue = { largeur: demande.largeur, hauteur: demande.hauteur }
+        return
       case 'effacerEcran':
         this.toutEffacer()
         return

@@ -20,7 +20,7 @@ tangara.écrire("fini");
 /** Fait glisser une prise d'une distance donnée en coordonnées de l'écran Tangara. */
 async function glisser(page: Page, nom: RegExp, dx: number, dy: number) {
   const prise = (await page.getByTestId('prises').getByRole('button', { name: nom }).boundingBox())!
-  const echelle = (await page.getByTestId('scene').boundingBox())!.width / 640
+  const echelle = Number(await page.getByTestId('scene').getAttribute('data-echelle'))
   const [x, y] = [prise.x + prise.width / 2, prise.y + prise.height / 2]
   await page.mouse.move(x, y)
   await page.mouse.down()
@@ -61,7 +61,8 @@ test('placer les objets à la souris, écrire leur place, et repartir de là', a
 
   // Cliquer à côté donne les coordonnées d'un point.
   const scene = (await t.page.getByTestId('scene').boundingBox())!
-  await t.page.mouse.click(scene.x + scene.width / 2, scene.y + scene.height * 0.98)
+  const echelle = Number(await t.page.getByTestId('scene').getAttribute('data-echelle'))
+  await t.page.mouse.click(scene.x + 320 * echelle, scene.y + 470 * echelle)
   await expect(atelier).toContainText('Point choisi')
   await expect(atelier).toContainText('320, 470')
 

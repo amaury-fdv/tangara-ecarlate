@@ -36,7 +36,7 @@ function Palette({ fermer }: { fermer: () => void }) {
   const fichiers = [...liste, ...Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))]
   const net = (s: string) => sansAccents(s.toLowerCase())
   const resultats = [
-    ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }] : []),
+    ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }, { nom: 'Exporter en .jar', genre: 'Action', faire: () => app.exporter() }] : []),
     { nom: 'Nouveau fichier', genre: 'Action', faire: () => app.nouveau() },
     { nom: 'Nouveau dossier', genre: 'Action', faire: () => app.nommer('dossier') },
     { nom: 'Ouvrir un dossier', genre: 'Action', faire: () => app.ouvrirDossier() },
@@ -95,6 +95,23 @@ function FenetreRenommer({ chemin, nom, fermer }: { chemin: string; nom: string;
         {refus && <p role="alert" className="alerte">{refus}</p>}
         <div className="boite-actions"><button type="button" className="borde" onClick={fermer}>Annuler</button><button type="submit" className="principal">Renommer</button></div>
       </form>
+    </Boite>
+  )
+}
+
+export function CadreManquant() {
+  const app = useApplication()
+  const manque = useEtat((e) => e.cadreManquant)
+  if (!manque) return null
+  const fermer = () => app.changer({ cadreManquant: false })
+  return (
+    <Boite titre="Il manque un Cadre" fermer={fermer}>
+      <div className="boite-texte">
+        <h2>Il manque un Cadre</h2>
+        <p>Le Cadre choisit ce que montrera la fenêtre de ton application. Sans lui, Tangara ne peut pas l'exporter.</p>
+        <p>Tangara peut en écrire un au début de ton programme. Tu pourras ensuite changer sa place et sa taille.</p>
+        <div className="boite-actions"><button className="borde" onClick={fermer}>Annuler</button><button autoFocus className="principal" onClick={() => void app.exporterAvecCadre()}>Ajouter un Cadre et exporter</button></div>
+      </div>
     </Boite>
   )
 }

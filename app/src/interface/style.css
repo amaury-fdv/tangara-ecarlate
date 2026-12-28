@@ -214,11 +214,12 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .titre-ecran { flex: none; height: 49px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 16px; }
 .titre-ecran h2 { flex: 1; }
 .plateau { position: relative; flex: none; align-self: center; width: 100%; }
-.simple .plateau { width: min(100cqw, 100cqh * 4 / 3); margin: auto 0; }
-.scene { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size; color: #000; background: linear-gradient(#e6f5f8 0 62%, #9cc7d5 62%); }
+.simple .plateau { flex: 1; align-self: stretch; min-width: 0; min-height: 0; }
+.simple .scene { height: 100%; }
+.scene { position: relative; width: 100%; margin: 0 auto; overflow: hidden; container-type: inline-size; color: #000; background: linear-gradient(#e6f5f8 0 var(--horizon), #9cc7d5 var(--horizon)); }
 .scene-objets { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.scene-oiseau { position: absolute; left: 57%; top: 33.5%; width: 36%; }
-.scene-note { position: absolute; left: 6%; top: 10%; width: 50%; font-size: clamp(12px, 5.5cqw, max(18px, 2.6cqw)); line-height: 1.4; color: #13232a; }
+.scene-oiseau { position: absolute; left: min(57%, 365px); top: min(33.5%, 160px); width: min(36%, 230px); }
+.scene-note { position: absolute; left: min(6%, 38px); top: min(10%, 48px); width: min(50%, 320px); font-size: clamp(12px, 5.5cqw, 18px); line-height: 1.4; color: #13232a; }
 .objet { position: absolute; left: 0; top: 0; }
 .personnage { transition: transform 0.1s linear; pointer-events: none; }
 .personnage img { position: absolute; transition: transform 0.1s linear; }
@@ -287,7 +288,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .fond-boite { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px; }
 .voile { position: absolute; inset: 0; background: #0b111480; }
 .boite { position: relative; width: 600px; max-width: 100%; padding: 8px; background: var(--pop); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 20px 60px #0008; }
-.boite form { padding: 10px; display: flex; flex-direction: column; gap: 14px; }
+.boite form, .boite-texte { padding: 10px; display: flex; flex-direction: column; gap: 14px; }
 .renommer { display: flex; flex-direction: column; gap: 8px; }
 .boite-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .resultats { max-height: 440px; padding-top: 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
@@ -373,11 +374,10 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara button.bouton-construction[aria-pressed='true'] { background: var(--sel); }
 .droite.construit { flex-direction: row; overflow: hidden; }
 .construit .plateau { padding: 28px 0 0 40px; }
-.construit .plateau { width: min(100cqw - 360px, (100cqh - 28px) * 4 / 3 + 40px); margin: auto; }
 .construit .scene { background: repeating-linear-gradient(135deg, #c4dee7 0 1px, #fff 1px 14.14px); }
 .construit .objet { transition: none; pointer-events: none; }
 /* Ce qui est assombri ne sera pas montré par le programme exporté. */
-.construit .objet.cadre { box-shadow: 0 0 0 2000px #13232a59; }
+.construit .objet.cadre { box-shadow: 0 0 0 9999px #13232a59; }
 .regle { position: absolute; overflow: hidden; color: #13232a; background: #f4fafb; }
 .regle svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #48606a; }
 .regle span { position: absolute; font-size: 13px; line-height: 15px; }

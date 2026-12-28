@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { planifier } from '../../src/interface/placement'
+import { ajoutCadre, aUnCadre, planifier } from '../../src/interface/placement'
 import type { Dessin } from '../../src/moteur/protocole'
 import { Banc, ecrit } from './aide'
 
@@ -71,5 +71,30 @@ describe('mode construction dans le moteur', () => {
     b.temps += 60_000
     b.demander({ genre: 'commande', numero: 2, source: 'tangara.écrire("x")' }).passer(100)
     expect(b.messages).toEqual(['x'])
+  })
+})
+
+describe('cadre obligatoire pour exporter', () => {
+  test('trouvé partout, mais pas dans un commentaire ni dans un texte', () => {
+    expect(['cadre = new Cadre();', 'function a() { while (true) { c = new Cadre(); } }', 'l = new Liste(); l.ajouter(new Cadre());'].map(aUnCadre)).toEqual([true, true, true])
+    expect(['', '// cadre = new Cadre();', 't = new Texte("new Cadre()");'].map(aUnCadre)).toEqual([false, false, false])
+  })
+  test('écrit avant la première commande, sous les commentaires du début', () => {
+    const ajouter = (source: string) => ajoutCadre(source, 'c').reduce((s, m) => s.slice(0, m.debut) + m.texte + s.slice(m.fin), source)
+    const cadre = 'c = new Cadre();\nc.définirLargeur(640);\nc.définirHauteur(480);\n\n'
+    expect(ajouter('// Mon jeu\n\nx = 1;')).toBe(`// Mon jeu\n\n${cadre}x = 1;`)
+    expect(ajouter('x = 1;')).toBe(`${cadre}x = 1;`)
+    expect(ajouter('// rien')).toBe(`${cadre}// rien`)
+    expect(ajouter('')).toBe(cadre)
+  })
+  test('un cadre qui dépasse agrandit l\'écran, sinon il ne change rien', () => {
+    const taille = 'tangara.écrire(écran.récupérerLargeur() + "x" + écran.récupérerHauteur());'
+    const code = `c = new Cadre(); c.définirPosition(50, 50); c.définirLargeur(540); ${taille} c.définirLargeur(1000); c.définirHauteur(700); ${taille} c.cacher(); ${taille} c.montrer(); ${taille} c.supprimer(); ${taille}`
+    expect(new Banc().lancer(code, 100).messages).toEqual(['640x480', '1050x750', '640x480', '1050x750', '640x480'])
+  })
+  test('un objet à côté de l\'écran ne prévient pas s\'il se voit sur le plan de travail', () => {
+    const code = 't = new Texte("a"); t.définirPosition(900, 100);'
+    expect(new Banc().lancer(code, 100).journal.filter((l) => l.genre === 'avertissement')).toHaveLength(1)
+    expect(new Banc().demander({ genre: 'vue', largeur: 1400, hauteur: 600 }).lancer(code, 100).journal.filter((l) => l.genre === 'avertissement')).toEqual([])
   })
 })
