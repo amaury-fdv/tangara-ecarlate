@@ -87,6 +87,7 @@ export function Entete() {
         <Icone nom="recherche" taille={16} trait={2} />
         <span>Rechercher un fichier, un objet, une action</span>
       </button>
+      <Bruits />
       <BoutonsFenetre />
     </header>
   )
@@ -109,8 +110,21 @@ export function EnteteSimple() {
         <Icone nom="construction" trait={2} />
         <span>Mode construction</span>
       </button>}
-      <div className="entete-droite"><BoutonsFenetre /></div>
+      <div className="entete-droite"><Bruits /><BoutonsFenetre /></div>
     </header>
+  )
+}
+
+/** Le micro ouvert se voit toujours. Une musique qui continue après le programme peut être coupée. */
+function Bruits() {
+  const app = useApplication()
+  const joue = useEtat((e) => e.joue)
+  const micro = useEtat((e) => e.micro)
+  return (
+    <>
+      <span role="status" className={micro ? 'micro-ouvert' : ''}>{micro && 'Micro ouvert'}</span>
+      {joue && <button className="borde couper-son" onClick={() => app.couperSons()}><Icone nom="muet" trait={2} /><span>Couper le son</span></button>}
+    </>
   )
 }
 

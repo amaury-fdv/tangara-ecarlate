@@ -4,7 +4,7 @@ import { compter } from '../journal'
 import { Centre } from './Centre'
 import { Bord } from './Colonnes'
 import { ContexteApplication, useApplication, useEtat } from './commun'
-import { Marque, pluriel } from './Console'
+import { Marque, pluriel, viserCommande } from './Console'
 import { EcranRange, PanneauEcran } from './Ecran'
 import { Entete, EnteteSimple } from './Entete'
 import { Avis, Recherche, Renommer } from './Fenetres'
@@ -23,6 +23,16 @@ function Fenetre() {
   const range = useEtat((e) => e.ecranRange)
   const surProgramme = useEtat(() => app.programmeActif !== null)
   useRaccourcis(app)
+  // Sans programme, ou en arrivant en mode simplifié, il n'y a qu'un endroit où écrire.
+  useEffect(() => {
+    if (pret && simple && !app.etat.clavier) viserCommande()
+  }, [app, pret, simple, surProgramme])
+  useEffect(() => {
+    if (pret) app.grossir(simple)
+  }, [app, pret, simple])
+  useEffect(() => {
+    if (pret) app.pret()
+  }, [app, pret])
   if (!pret) return null
   return (
     <div className={`tangara ${theme}`}>
@@ -49,7 +59,7 @@ function useRaccourcis(app: Application) {
     // Avant l'éditeur, qui utilise certaines de ces touches pour autre chose.
     const avant = (e: KeyboardEvent) => {
       const action = raccourci(app, e)
-      if (!action) return
+      if (!action) return ecrireCommande(app, e)
       e.preventDefault()
       e.stopPropagation()
       void action()
@@ -71,6 +81,13 @@ function useRaccourcis(app: Application) {
       window.removeEventListener('blur', depart)
     }
   }, [app])
+}
+
+/** En mode simplifié, une lettre tapée alors que rien n'a le clavier va dans la ligne de commande. */
+function ecrireCommande(app: Application, e: KeyboardEvent) {
+  const lettre = [...e.key].length === 1 || e.key === 'Dead'
+  if (!lettre || e.metaKey || (e.ctrlKey && !e.getModifierState('AltGraph'))) return
+  if (app.etat.mode === 'simplifie' && !app.etat.clavier && (document.activeElement ?? document.body) === document.body) viserCommande()
 }
 
 function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {

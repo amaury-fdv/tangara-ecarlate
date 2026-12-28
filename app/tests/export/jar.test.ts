@@ -10,6 +10,8 @@ import { Moteur } from '../../src/moteur/moteur'
 import type { Annonce } from '../../src/moteur/protocole'
 import { imagesPourJar } from '../../src/principal/images'
 import { contenuDuJar } from '../../src/principal/jar'
+import { sonsPourJar } from '../../src/principal/sons'
+import { ecrireWav, lireWav } from '../../src/principal/wav'
 
 const ici = import.meta.dirname
 const IMAGES = join(ici, '../../src/ressources/images')
@@ -32,7 +34,7 @@ beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
 
 const exporter = async (nom: string, programme: string, images = dossier) => {
   const chemin = join(dossier, `${nom}.jar`)
-  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, await imagesPourJar(images, programme)))
+  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...(await imagesPourJar(images, programme)), ...(await sonsPourJar(dossier, programme))]))
   return chemin
 }
 
@@ -62,7 +64,7 @@ describe.skipIf(!javaPresent)('avec Java', () => {
 
   const ouvrir = async (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
     const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
-    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
+    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-Dtangara.essai=true', '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
     return stdout
   }
 
@@ -95,6 +97,22 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(stdout).toContain('MESSAGES 150')
     // Lancé à nouveau, il retrouve son dessin.
     expect(await ouvrir('retrouve', 'g = new Image("mon dessin.png"); tangara.écrire(g.récupérerHauteur());', 5, 5)).toContain('MESSAGES 150')
+  }, 60_000)
+
+  test('écouter un son, enregistrer sa voix, la garder et la retrouver', async () => {
+    writeFileSync(join(dossier, 'Ma note.wav'), ecrireWav({ frequence: 22_050, canaux: 1, mesures: Int16Array.from({ length: 44_100 }, (_, n) => 8000 * Math.sin(n / 8)) }))
+    // Muet : ce test ne doit pas faire de bruit.
+    const programme = 'm = new Son("ma note"); m.rendreMuet(true); m.écouter(); voix = new Son(); voix.enregistrer(); b = new Bouton("Finir"); b.définirPosition(200, 100); b.ajouterCommande("voix.sauvegarderSon("ma voix"); voix.rendreMuet(true); voix.écouter(); tangara.écrire("gardé")");'
+    const stdout = await ouvrir('sons', programme, 220, 115)
+    expect(stdout).toContain('MESSAGES gardé')
+    const { frequence, mesures } = lireWav(readFileSync(join(dossier, 'ma voix.wav')))!
+    expect(mesures.length / frequence).toBeGreaterThan(1)
+    expect(Math.max(...mesures.subarray(0, 44_100))).toBeGreaterThan(7000)
+    // Sans haut-parleur, le programme marche quand même, mais rien ne se compte.
+    if (!process.env.CI) expect(stdout).toContain('SONS 2')
+    rmSync(join(dossier, 'Ma note.wav'))
+    // Le fichier voyage maintenant à côté du .jar, et le micro ouvert se voit.
+    expect(await ouvrir('micro', 'v = new Son("ma voix.wav"); v.supprimerAvant(100); tangara.écrire("retrouvé"); w = new Son(); w.enregistrer();', 5, 5)).toContain('MESSAGES retrouvé')
   }, 60_000)
 
   test('objets qui bougent, tombent sur une image à trous et suivent la souris', async () => {

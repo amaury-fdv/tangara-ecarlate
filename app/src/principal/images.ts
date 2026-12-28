@@ -2,15 +2,13 @@ import { promises as fs } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
 import type { FichierImage } from '../moteur/protocole'
-import { ecrireSurement, TAILLE_MAX_IMAGE } from './fichiers'
+import { ecrireSurement, listerFichiers, nommesDAbord, POIDS_MAX_JAR, TAILLE_MAX_IMAGE } from './fichiers'
 import type { Entree } from './jar'
 
 /** Les images qu'un programme peut utiliser : Java sait aussi les lire, pour le .jar. */
 const UTILISABLES = ['.png', '.jpg', '.jpeg', '.gif', '.bmp']
-const IMAGES_MAX = 500
 /** Une photo garde parfois une petite copie d'elle-même au début du fichier : sa taille est écrite après. */
 const DEBUT_LU = 512 * 1024
-const POIDS_MAX_JAR = 40_000_000
 
 export interface ImageDuDossier extends FichierImage {
   /** Orientation notée par l'appareil photo, de 1 (à l'endroit) à 8. */
@@ -71,6 +69,31 @@ async function pngEntier(fichier: FileHandle, taille: number): Promise<boolean> 
   return false
 }
 
+/**
+ * Une photo finit par la marque FFD9. On la cherche après les données de l'image : la petite copie rangée au début
+ * a la sienne, et certains appareils écrivent encore des informations derrière.
+ */
+export function photoEntiere(o: Buffer): boolean {
+  for (let place = 2; place + 4 <= o.length;) {
+    if (o[place] !== 0xff) return true // Pas ce qu'on attendait : dans le doute, on ne dit rien.
+    const genre = o[place + 1]!
+    if (genre === 0xff) { place++; continue }
+    if (genre === 0xd9) return true
+    place += 2 + o.readUInt16BE(place + 2)
+    if (genre !== 0xda) continue
+    // Dans les données, FF est suivi de 00 ou d'un repère de D0 à D7. Toute autre marque commence une nouvelle partie.
+    for (; ; place += 2) {
+      place = o.indexOf(0xff, place)
+      if (place < 0 || place + 1 >= o.length) return false
+      const suivant = o[place + 1]!
+      if (suivant === 0xff) place--
+      else if (suivant !== 0 && (suivant < 0xd0 || suivant > 0xd7)) break
+    }
+    if (o[place + 1] === 0xd9) return true
+  }
+  return false
+}
+
 /** Le début du fichier, ou null si l'image est coupée. */
 async function lireDebut(chemin: string): Promise<Buffer | null> {
   const fichier = await fs.open(chemin, 'r')
@@ -85,24 +108,29 @@ async function lireDebut(chemin: string): Promise<Buffer | null> {
 
 /** Les images rangées à côté du programme, ou dans un dossier juste à côté, comme « Images ». */
 export async function imagesDuDossier(dossier: string): Promise<ImageDuDossier[]> {
-  if (typeof dossier !== 'string' || !isAbsolute(dossier)) return []
-  const lister = (chemin: string) => fs.readdir(chemin, { withFileTypes: true }).catch(() => [])
-  const utile = (nom: string) => !nom.startsWith('.') && UTILISABLES.includes(extname(nom).toLowerCase())
-  const contenu = await lister(dossier)
-  const noms = contenu.filter((e) => !e.isDirectory() && utile(e.name)).map((e) => e.name)
-  for (const d of contenu.filter((e) => e.isDirectory() && !/^[.$]/.test(e.name) && e.name !== 'node_modules').slice(0, 50)) {
-    if (noms.length >= IMAGES_MAX) break
-    noms.push(...(await lister(join(dossier, d.name))).filter((e) => !e.isDirectory() && utile(e.name)).map((e) => `${d.name}/${e.name}`))
-  }
-  const lues = await Promise.all(noms.slice(0, IMAGES_MAX).map((nom) => lire(dossier, nom).catch(() => null)))
+  const noms = await listerFichiers(dossier, UTILISABLES)
+  const lues = await Promise.all(noms.map((nom) => lire(dossier, nom).catch(() => null)))
   return lues.filter((i) => i !== null)
+}
+
+/** Presque toutes les photos ont leur marque de fin tout au bout : on ne lit le fichier entier que s'il le faut. */
+async function photoFinie(chemin: string): Promise<boolean> {
+  const fichier = await fs.open(chemin, 'r')
+  try {
+    const { size } = await fichier.stat()
+    const { buffer, bytesRead } = await fichier.read(Buffer.alloc(2), 0, 2, Math.max(0, size - 2))
+    return (bytesRead === 2 && buffer.readUInt16BE(0) === 0xffd9) || photoEntiere(await fichier.readFile())
+  } finally {
+    await fichier.close()
+  }
 }
 
 async function lire(dossier: string, nom: string): Promise<ImageDuDossier> {
   const source = join(dossier, nom)
   const debut = await lireDebut(source)
   const mesure = debut && mesurerImage(debut)
-  return mesure && mesure.largeur > 0 && mesure.hauteur > 0 ? { nom, source, ...mesure } : { nom, source, largeur: 0, hauteur: 0, orientation: 1, abimee: true }
+  const coupee = mesure && debut.readUInt16BE(0) === 0xffd8 && !(await photoFinie(source))
+  return mesure && mesure.largeur > 0 && mesure.hauteur > 0 ? { nom, source, ...mesure, ...(coupee ? { coupee: true as const } : {}) } : { nom, source, largeur: 0, hauteur: 0, orientation: 1, abimee: true }
 }
 
 /** Écrit une image envoyée par la page : un dessin de l'élève, ou une image d'une démo. */
@@ -124,26 +152,23 @@ export async function enregistrerImage(dossier: string, nom: string, adresse: st
  * donc toutes. Si elles sont trop lourdes, celles que le programme nomme passent d'abord.
  */
 export async function imagesPourJar(dossier: string, programme: string): Promise<Entree[]> {
-  const images = await imagesDuDossier(dossier)
-  const texte = programme.normalize().toLowerCase()
-  const nommee = (i: ImageDuDossier) => texte.includes(i.nom.slice(i.nom.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').normalize().toLowerCase())
   const entrees: Entree[] = []
   const liste: FichierImage[] = []
   let poids = 0
-  for (const image of [...images.filter(nommee), ...images.filter((i) => !nommee(i))]) {
+  for (const { fichier: image, nomme } of nommesDAbord(await imagesDuDossier(dossier), programme)) {
     if (image.abimee) {
       const { nom, largeur, hauteur, abimee } = image
       liste.push({ nom, source: '', largeur, hauteur, abimee })
       continue
     }
     const contenu = await fs.readFile(image.source)
-    if (!nommee(image) && poids + contenu.length > POIDS_MAX_JAR) continue
+    if (!nomme && poids + contenu.length > POIDS_MAX_JAR) continue
     poids += contenu.length
-    const { nom, largeur, hauteur, orientation } = image
+    const { nom, largeur, hauteur, orientation, coupee } = image
     // Le nom d'origine peut contenir n'importe quelle lettre : dans le .jar, un numéro suffit.
     const source = `images/${entrees.length}${orientation > 1 ? `-${orientation}` : ''}${extname(nom).toLowerCase()}`
     entrees.push({ nom: source, contenu })
-    liste.push({ nom, source, largeur, hauteur })
+    liste.push({ nom, source, largeur, hauteur, ...(coupee ? { coupee } : {}) })
   }
   return [{ nom: 'images.json', contenu: Buffer.from(JSON.stringify(liste)) }, ...entrees]
 }

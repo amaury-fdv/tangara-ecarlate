@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { ajouter, compter, creerEntree, vieillir, type Entree } from '../../src/interface/journal'
+import { ajouter, compter, creerEntree, suivreLigne, vieillir, type Entree } from '../../src/interface/journal'
 import { Banc } from './aide'
 
 const journal = (source: string, ms = 1000) => new Banc().lancer(source, ms).journal
@@ -94,4 +94,16 @@ describe('journal', () => {
     expect([compter(j, 'erreur'), compter(vieillir(j, 'a'), 'erreur')]).toEqual([3, 1])
     expect(vieillir(j, 'c')).toBe(j)
   })
+})
+
+test('une ligne se retrouve quand le programme change autour d\'elle', () => {
+  const avant = 'a\nb\nc\nb'
+  expect(suivreLigne(avant, 'x\na\nb\nc\nb', 2)).toBe(3)
+  expect(suivreLigne(avant, 'a\nb\nc\nb\nx', 2)).toBe(2)
+  expect(suivreLigne(avant, 'x\na\nb\nc\ny', 3)).toBe(4)
+  // Changée, effacée, ou impossible à reconnaître parmi d'autres.
+  expect(suivreLigne(avant, 'a\nb\nC\nb', 3)).toBeNull()
+  expect(suivreLigne(avant, 'a\nb\nb', 3)).toBeNull()
+  expect(suivreLigne(avant, 'x\na\nb\nc\nb\nx', 2)).toBeNull()
+  expect(suivreLigne(avant, avant, 9)).toBeNull()
 })

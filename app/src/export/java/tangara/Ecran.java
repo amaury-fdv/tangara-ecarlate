@@ -37,6 +37,7 @@ class Ecran extends JPanel {
   private int papier;
   private final List<int[]> geste = new ArrayList<>();
   private Moteur moteur;
+  private boolean micro;
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
   Ecran() {
@@ -260,6 +261,25 @@ class Ecran extends JPanel {
     repaint();
   }
 
+  /** Un signe rouge, tant que le micro écoute. */
+  void montrerMicro(boolean ouvert) {
+    micro = ouvert;
+    repaint();
+  }
+
+  private void peindreMicro(Graphics2D g) {
+    String texte = "Micro ouvert";
+    g.setFont(getFont().deriveFont(java.awt.Font.BOLD, 14f));
+    int large = g.getFontMetrics().stringWidth(texte) + 38;
+    int x = getWidth() - large - 10;
+    g.setColor(new Color(0x11191d));
+    g.fillRoundRect(x, 10, large, 28, 14, 14);
+    g.setColor(new Color(0xe5342c));
+    g.fillOval(x + 10, 18, 12, 12);
+    g.setColor(Color.WHITE);
+    g.drawString(texte, x + 28, 29);
+  }
+
   private double echelle() {
     return Math.min(getWidth() / partie.getWidth(), getHeight() / partie.getHeight());
   }
@@ -301,6 +321,13 @@ class Ecran extends JPanel {
       if (d.id == papier && !geste.isEmpty()) ((Dessin.Papier) d).montrerGeste(g, geste);
     }
     g.dispose();
+    if (micro) {
+      Graphics2D dessus = (Graphics2D) g0.create();
+      dessus.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      dessus.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      peindreMicro(dessus);
+      dessus.dispose();
+    }
     // Sous Linux, l'image ne part à l'écran qu'à ce moment-là.
     java.awt.Toolkit.getDefaultToolkit().sync();
   }

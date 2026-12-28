@@ -39,12 +39,14 @@ class Moteur {
   private final Consumer<String> expliquer;
   private final Consumer<String> nommer;
   private final Consumer<Dialogue> demanderReponse;
+  private final Sons sons;
   private Scriptable portee;
   private Scriptable moteur;
   private Scriptable squelettes;
   private ScheduledFuture<?> suite;
 
-  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse) {
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro) {
+    sons = new Sons(ouvert -> EventQueue.invokeLater(() -> montrerMicro.accept(ouvert)));
     this.montrer = montrer;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
@@ -149,21 +151,23 @@ class Moteur {
     String programme = lire("programme.tgr");
     s.put("source", s, programme);
     s.put("images", s, lire("images.json"));
+    s.put("sons", s, lire("sons.json"));
     c.evaluateString(s, "var globalThis = this, console = { error: function () {} };", "depart", 1, null);
     c.evaluateString(s, lire("moteur.js"), "moteur.js", 1, null);
     moteur = (Scriptable) c.evaluateString(s, "var moteur = creerMoteur(horloge, annoncer); moteur", "depart", 1, null);
     squelettes = (Scriptable) s.get("SQUELETTES", s);
-    c.evaluateString(s, "images = JSON.parse(String(images))", "depart", 1, null);
-    for (String nom : enregistrees(programme)) ajouterImage(c, nom);
-    c.evaluateString(s, "moteur.recevoir({ genre: 'images', numero: 0, images: images })", "depart", 1, null);
+    c.evaluateString(s, "images = JSON.parse(String(images)); sons = JSON.parse(String(sons))", "depart", 1, null);
+    for (String nom : enregistres(programme, "png|jpe?g")) ajouterImage(c, nom);
+    for (String nom : enregistres(programme, "wav")) ajouterSon(c, nom);
+    c.evaluateString(s, "moteur.recevoir({ genre: 'images', numero: 0, images: images, sons: sons })", "depart", 1, null);
     c.evaluateString(s, "moteur.recevoir({ genre: 'executer', source: String(source), numero: 1 })", "depart", 1, null);
     avancer(c);
   }
 
-  /** Les images que ce programme a écrites à côté de lui une autre fois. */
-  private static java.util.Set<String> enregistrees(String programme) {
+  /** Les fichiers que ce programme a écrits à côté de lui une autre fois. */
+  private static java.util.Set<String> enregistres(String programme, String fins) {
     java.util.Set<String> noms = new java.util.TreeSet<>();
-    Matcher m = Pattern.compile("[^\"/\\\\]+?\\.(?:png|jpe?g)(?=\")", Pattern.CASE_INSENSITIVE).matcher(programme);
+    Matcher m = Pattern.compile("[^\"/\\\\]+?\\.(?:" + fins + ")(?=\")", Pattern.CASE_INSENSITIVE).matcher(programme);
     while (m.find()) if (new File(Images.dossier(), m.group()).isFile()) noms.add(m.group());
     return noms;
   }
@@ -177,6 +181,45 @@ class Moteur {
     ScriptableObject.putProperty(portee, "lieu", source);
     c.evaluateString(portee, "images.push({ nom: String(nom), source: String(lieu), largeur: " + image.getWidth() + ", hauteur: " + image.getHeight() + " })", "image", 1, null);
     return true;
+  }
+
+  /** Ajoute à la liste « sons » un son rangé à côté du .jar. Faux s'il ne peut pas être lu. */
+  private boolean ajouterSon(Context c, String nom) {
+    String source = Sons.sourceDe(nom);
+    int duree = sons.duree(source);
+    if (duree == 0) return false;
+    ScriptableObject.putProperty(portee, "nom", nom);
+    ScriptableObject.putProperty(portee, "lieu", source);
+    c.evaluateString(portee, "sons.push({ nom: String(nom), source: String(lieu), duree: " + duree + " })", "son", 1, null);
+    return true;
+  }
+
+  private void enregistrerSon(int numero, Scriptable d) {
+    String nom = texte(d, "nom");
+    String source = texte(d, "source");
+    double debut = nombre(d, "debut");
+    double fin = nombre(d, "fin");
+    dansLeFil(c -> {
+      String probleme = "";
+      try {
+        sons.enregistrer(nom, source, debut, fin);
+        if (!ajouterSon(c, nom)) probleme = nom + " ne peut pas être lu.";
+      } catch (IOException e) {
+        probleme = nom + " n'est pas enregistré : on ne peut pas écrire dans le dossier de ce programme.";
+      }
+      ScriptableObject.putProperty(portee, "valeur", probleme);
+      c.evaluateString(portee, "valeur = String(valeur); moteur.recevoir({ genre: 'sonPret', numero: " + numero + ", son: valeur ? null : sons[sons.length - 1], probleme: valeur || null })", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
+  private void micro(int numero, String etape) {
+    if (etape.equals("commencer")) sons.ouvrirMicro(probleme -> demander("{genre:'microOuvert',numero:" + numero + ",probleme:String(valeur)||null}", probleme == null ? "" : probleme));
+    else if (etape.equals("abandonner")) sons.fermerMicro();
+    else sons.finirMicro((source, duree) -> {
+      if (source == null) demander("{genre:'sonPret',numero:" + numero + ",son:null,probleme:String(valeur)}", "Rien n'a été enregistré. Attends un peu avant d'arrêter l'enregistrement.");
+      else demander("{genre:'sonPret',numero:" + numero + ",son:{nom:'',source:String(valeur),duree:" + duree + "},probleme:null}", source);
+    });
   }
 
   private void enregistrer(int numero, Scriptable d) {
@@ -216,7 +259,15 @@ class Moteur {
   private void recevoir(Scriptable annonce) {
     if (texte(annonce, "genre").equals("enregistrerImage")) enregistrer((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "dessin"));
     if (texte(annonce, "genre").equals("masque")) lireMasque((int) nombre(annonce, "numero"), texte((Scriptable) ScriptableObject.getProperty(annonce, "image"), "source"), ScriptableObject.getProperty(annonce, "couleur"));
+    if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
+    if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
     if (!texte(annonce, "genre").equals("image")) return;
+    Object bruits = ScriptableObject.getProperty(annonce, "sons");
+    if (bruits instanceof NativeArray) {
+      var lectures = new java.util.ArrayList<Sons.Lecture>();
+      for (Object l : (NativeArray) bruits) lectures.add(new Sons.Lecture((Scriptable) l));
+      sons.montrer(lectures);
+    }
     Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");
     List<Dessin> dessins = scene instanceof NativeArray ? Dessin.lire((NativeArray) scene, squelettes) : null;

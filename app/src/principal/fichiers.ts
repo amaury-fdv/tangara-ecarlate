@@ -1,10 +1,15 @@
 import { constants, promises as fs, realpath } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
-import { estImage, IMAGES, DISPOSITION_DEPART, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { ecrireWav, lireWav, type Wav } from './wav'
+import { estImage, estSon, IMAGES, DISPOSITION_DEPART, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
 export const TAILLE_MAX_IMAGE = 30_000_000
+export const TAILLE_MAX_SON = 100_000_000
+/** Images d'un côté, sons de l'autre. */
+export const POIDS_MAX_JAR = 40_000_000
+const FICHIERS_MAX = 500
 const ENTETE = '//<tangara version="1.0" encoding="UTF-8">//\n'
 const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/[^\n]*\r?\n?/
 const OCCUPE = 'Ce fichier est ouvert dans un autre logiciel. Ferme-le dans ce logiciel, puis réessaie.'
@@ -126,10 +131,44 @@ export async function lireProgramme(chemin: string): Promise<string> {
   return decoder(await fs.readFile(chemin))
 }
 
-export async function lireImage(chemin: string): Promise<string> {
-  if (typeof chemin !== 'string' || !isAbsolute(chemin) || !estImage(chemin)) throw new Error('Ce fichier n\'est pas une image que Tangara connaît.')
+/** Les fichiers à côté du programme, ou dans un dossier juste à côté, comme « Images » : « a.png », « Images/b.png ». */
+export async function listerFichiers(dossier: string, fins: string[]): Promise<string[]> {
+  if (typeof dossier !== 'string' || !isAbsolute(dossier)) return []
+  const lister = (chemin: string) => fs.readdir(chemin, { withFileTypes: true }).catch(() => [])
+  const utile = (nom: string) => !nom.startsWith('.') && fins.includes(extname(nom).toLowerCase())
+  const contenu = await lister(dossier)
+  const noms = contenu.filter((e) => !e.isDirectory() && utile(e.name)).map((e) => e.name)
+  for (const d of contenu.filter((e) => e.isDirectory() && !ignore(e.name)).slice(0, 50)) {
+    if (noms.length >= FICHIERS_MAX) break
+    noms.push(...(await lister(join(dossier, d.name))).filter((e) => !e.isDirectory() && utile(e.name)).map((e) => `${d.name}/${e.name}`))
+  }
+  return noms.slice(0, FICHIERS_MAX)
+}
+
+/** Pour le .jar : les fichiers que le programme nomme passent avant les autres, qui peuvent être laissés s'ils sont trop lourds. */
+export function nommesDAbord<F extends { nom: string }>(fichiers: F[], programme: string): { fichier: F; nomme: boolean }[] {
+  const texte = programme.normalize().toLowerCase()
+  const nomme = ({ nom }: F) => texte.includes(nom.slice(nom.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').normalize().toLowerCase())
+  return fichiers.map((fichier) => ({ fichier, nomme: nomme(fichier) })).sort((a, b) => Number(b.nomme) - Number(a.nomme))
+}
+
+/** Une image ou un son, prêt à être montré dans la page. */
+export async function lireMedia(chemin: string): Promise<string> {
+  if (typeof chemin !== 'string' || !isAbsolute(chemin) || !(estImage(chemin) || estSon(chemin))) throw new Error('Tangara ne connaît pas ce genre de fichier.')
+  if (estSon(chemin)) {
+    // Réécrit : la page n'a qu'un seul genre de son à connaître.
+    return `data:audio/wav;base64,${Buffer.from(ecrireWav(await lireSon(chemin))).toString('base64')}`
+  }
   if ((await fs.stat(chemin)).size > TAILLE_MAX_IMAGE) throw new Error('Cette image est trop grosse pour être affichée.')
   return `data:${IMAGES[extname(chemin).toLowerCase()]};base64,${(await fs.readFile(chemin)).toString('base64')}`
+}
+
+export async function lireSon(chemin: string): Promise<Wav> {
+  if (typeof chemin !== 'string' || !isAbsolute(chemin) || !estSon(chemin)) throw new Error('Ce fichier n\'est pas un son que Tangara connaît.')
+  if ((await fs.stat(chemin)).size > TAILLE_MAX_SON) throw new Error('Ce son est trop gros pour Tangara.')
+  const wav = lireWav(await fs.readFile(chemin))
+  if (!wav) throw new Error('Tangara n\'arrive pas à lire ce son.')
+  return wav
 }
 
 const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' })
@@ -150,7 +189,7 @@ export async function explorerDossier(chemin: string, deplies: string[], maximum
     const noms = contenu.filter((e) => !ignore(e.name))
     dossier.lu = true
     dossier.dossiers = noms.filter((e) => e.isDirectory()).map((e) => e.name).sort(parNom).map((nom) => vide(join(dossier.chemin, nom)))
-    dossier.fichiers = noms.filter((e) => !e.isDirectory() && (extname(e.name).toLowerCase() === EXTENSION || estImage(e.name))).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
+    dossier.fichiers = noms.filter((e) => !e.isDirectory() && (extname(e.name).toLowerCase() === EXTENSION || estImage(e.name) || estSon(e.name))).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
   }
   for (let niveau = [racine]; niveau.length > 0; niveau = niveau.flatMap((d) => d.dossiers)) {
     await Promise.all(niveau.filter((d) => d === racine || demandes.has(d.chemin) || restants-- > 0).map(lire))

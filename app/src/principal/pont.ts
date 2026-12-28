@@ -1,4 +1,5 @@
-import type { FichierImage } from '../moteur/protocole'
+import type { FichierImage, FichierSon } from '../moteur/protocole'
+import type { Wav } from './wav'
 
 /** Tout ce que l'interface peut demander à l'ordinateur. Rien d'autre n'est accessible depuis la page. */
 export interface Pont {
@@ -13,12 +14,15 @@ export interface Pont {
   /** Trouve un nom de fichier libre, sans rien écrire. */
   proposer(dans: string, nom: string, pris: string[]): Promise<Fiche>
   lire(chemin: string): Promise<Reponse<Fichier>>
-  /** Donne une image prête à être affichée dans la page. */
-  lireImage(chemin: string): Promise<Reponse<Image>>
+  /** Donne une image ou un son prêt à être montré dans la page. */
+  lireMedia(chemin: string): Promise<Reponse<Media>>
   /** Les images qu'un programme de ce dossier peut utiliser. */
   images(dossier: string): Promise<FichierImage[]>
+  sons(dossier: string): Promise<FichierSon[]>
+  lireSon(chemin: string): Promise<Reponse<Wav>>
   /** `adresse` : l'image elle-même, dans une adresse « data: ». Sans `remplacer`, une image déjà là est gardée. */
   enregistrerImage(dossier: string, nom: string, adresse: string, remplacer: boolean): Promise<Reponse<FichierImage>>
+  enregistrerSon(dossier: string, nom: string, wav: Wav, remplacer: boolean): Promise<Reponse<FichierSon>>
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
@@ -28,6 +32,10 @@ export interface Pont {
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>
+  /** L'interface est affichée et prend les touches : la fenêtre peut apparaître. */
+  pret(): void
+  /** Agrandit tout dans une très grande fenêtre. */
+  grossir(actif: boolean): void
   pleinEcran(actif: boolean): void
   quitter(): void
   surPleinEcran(suite: (actif: boolean) => void): void
@@ -59,7 +67,7 @@ export interface Fichier extends Fiche {
   contenu: string
 }
 
-export interface Image extends Fiche {
+export interface Media extends Fiche {
   /** Adresse « data: », la seule que la page a le droit d'afficher. */
   source: string
 }
@@ -67,6 +75,8 @@ export interface Image extends Fiche {
 /** Images montrées dans l'explorateur, avec leur type pour l'affichage. */
 export const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp', '.svg': 'image/svg+xml' }
 export const estImage = (nom: string) => Object.hasOwn(IMAGES, /\.[^.]*$/.exec(nom)?.[0].toLowerCase() ?? '')
+
+export const estSon = (nom: string) => /\.wav$/i.test(nom)
 
 export type Reponse<T> = { ok: true; valeur: T } | { ok: false; message: string }
 

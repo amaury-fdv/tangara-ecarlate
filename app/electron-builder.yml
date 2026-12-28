@@ -15,6 +15,8 @@ mac:
   # Signature locale : suffisante pour essayer, pas pour distribuer (il faut un compte développeur Apple).
   identity: '-'
   hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Un programme écrit avec Tangara peut enregistrer ta voix.
 win:
   target: [{ target: nsis, arch: [x64] }]
 nsis:

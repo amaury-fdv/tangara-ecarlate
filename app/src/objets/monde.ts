@@ -1,5 +1,6 @@
 import { ErreurTangara, type Objet } from '../langage'
-import type { Dessin, DessinAEnregistrer, Dialogue, EtapeSouris, FichierImage } from '../moteur/protocole'
+import type { Dessin, DessinAEnregistrer, Dialogue, EtapeSouris, FichierImage, FichierSon, SonAEnregistrer } from '../moteur/protocole'
+import { Ecoutes } from './ecoutes'
 import { Masque } from './masque'
 
 /** Un objet visible à l'écran. */
@@ -58,6 +59,11 @@ export interface Services {
   /** Nom donné par l'élève à cet objet. */
   nomDe(objet: Objet): string | null
   lireMasque(image: FichierImage, couleur: string | null, suite: (resume: string | null) => void): void
+  /** Ces trois suites sont appelées même si cela n'a pas marché : l'élève a alors déjà reçu l'explication. */
+  enregistrerSon(son: SonAEnregistrer, suite: (fichier: FichierSon | null) => void): void
+  ouvrirMicro(suite: (ouvert: boolean) => void): void
+  /** Sans suite, ce qui a été enregistré est oublié. */
+  fermerMicro(suite: ((fichier: FichierSon | null) => void) | null): void
 }
 
 /** Tout ce qui se trouve à l'écran, et ce que les objets peuvent demander au moteur. */
@@ -75,6 +81,10 @@ export class Monde {
   readonly claviers = new Set<Clavier>()
   /** Les images du dossier du programme. */
   images: FichierImage[] = []
+  sons: FichierSon[] = []
+  readonly ecoutes = new Ecoutes()
+  /** L'objet qui enregistre, ou null si le micro est fermé. */
+  micro: Objet | null = null
   private readonly minuteries = new Set<Minuterie>()
   private fenetres: FenetreMonde[] = []
   /** Null tant que la réponse n'est pas arrivée. */
@@ -88,6 +98,9 @@ export class Monde {
   readonly enregistrer: Services['enregistrer']
   readonly nomDe: Services['nomDe']
   private readonly lireMasque: Services['lireMasque']
+  readonly enregistrerSon: Services['enregistrerSon']
+  readonly ouvrirMicro: Services['ouvrirMicro']
+  readonly fermerMicro: Services['fermerMicro']
 
   constructor(services: Services) {
     this.ecrire = services.ecrire
@@ -98,6 +111,9 @@ export class Monde {
     this.enregistrer = services.enregistrer
     this.nomDe = services.nomDe
     this.lireMasque = services.lireMasque
+    this.enregistrerSon = services.enregistrerSon
+    this.ouvrirMicro = services.ouvrirMicro
+    this.fermerMicro = services.fermerMicro
   }
 
   /** Où cette image est transparente. Null pendant qu'on la lit. */
@@ -162,6 +178,9 @@ export class Monde {
   /** Plus rien ne se passe tout seul. */
   arreter() {
     this.minuteries.clear()
+    this.ecoutes.vider()
+    if (this.micro) this.fermerMicro(null)
+    this.micro = null
     for (const objet of this.objets.values()) objet.immobiliser?.()
     this.fenetres = []
     this.change = true

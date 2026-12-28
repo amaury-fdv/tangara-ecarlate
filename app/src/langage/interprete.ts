@@ -599,7 +599,11 @@ export class Interprete {
     this.compter(1, e, portee)
     const resultat = this.concernant(cible.classe.nom, () => this.commander(cible, e, valeurs))
     if (resultat instanceof Attente) {
-      yield resultat
+      for (let attente: Attente | void = resultat; attente;) {
+        const suite: Attente['suite'] = attente.suite
+        yield attente
+        attente = suite ? this.a(e, () => this.concernant(cible.classe.nom, suite)) : undefined
+      }
       return undefined
     }
     return resultat as Valeur | undefined

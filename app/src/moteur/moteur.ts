@@ -67,12 +67,13 @@ export class Moteur {
   private dernierEtat: EtatMoteur = 'repos'
   private programme = 0
   private derniereLigne: number | null = null
+  private dernierSilence = false
   private reinitialisationDemandee = false
   private derniereErreur = ''
   private imagesRecues = 0
   private questions = 0
   /** Ce qu'il faut faire quand l'interface répondra. */
-  private readonly suites = new Map<number, (resume: string | null) => void>()
+  private readonly suites = new Map<number, (reponse: any) => void>()
   private readonly monde: Monde
   private readonly interprete: Interprete
   private readonly horloge: () => number
@@ -107,6 +108,9 @@ export class Moteur {
       enregistrer: (dessin, suite) => this.annoncer({ genre: 'enregistrerImage', numero: this.attendre(suite), dessin }),
       nomDe: (objet) => this.interprete.nomDe(objet),
       lireMasque: (image, couleur, suite) => this.annoncer({ genre: 'masque', numero: this.attendre(suite), image, couleur }),
+      enregistrerSon: (son, suite) => this.annoncer({ genre: 'enregistrerSon', numero: this.attendre(suite), son }),
+      ouvrirMicro: (suite) => this.annoncer({ genre: 'micro', numero: this.attendre(suite), etape: 'commencer' }),
+      fermerMicro: (suite) => this.annoncer(suite ? { genre: 'micro', numero: this.attendre(suite), etape: 'finir' } : { genre: 'micro', numero: 0, etape: 'abandonner' }),
     })
     this.interprete = new Interprete({
       classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
@@ -138,6 +142,7 @@ export class Moteur {
         if (demande.numero < this.imagesRecues) return
         this.imagesRecues = demande.numero
         this.monde.images = demande.images
+        this.monde.sons = demande.sons ?? []
         return
       case 'imageEnregistree': {
         const { image, probleme } = demande
@@ -148,6 +153,20 @@ export class Moteur {
         this.repondre(demande.numero, null)
         return
       }
+      case 'microOuvert':
+      case 'sonPret': {
+        if (!this.suites.has(demande.numero)) return
+        if (demande.probleme) this.ajouterMessage({ genre: 'erreur', texte: demande.probleme })
+        if (demande.genre === 'microOuvert') return this.repondre(demande.numero, demande.probleme === null)
+        const { son } = demande
+        // Un son qui vient du micro n'est pas dans le dossier.
+        if (son?.nom) this.monde.sons = [...this.monde.sons.filter((s) => s.nom !== son.nom), son]
+        this.repondre(demande.numero, son)
+        return
+      }
+      case 'couperSons':
+        this.monde.ecoutes.vider()
+        return
       case 'masqueLu':
         this.repondre(demande.numero, demande.resume)
         return
@@ -230,15 +249,15 @@ export class Moteur {
   }
 
   /** Garde ce qu'il faudra faire, et renvoie le numéro de la question à poser à l'interface. */
-  private attendre(suite: (resume: string | null) => void): number {
+  private attendre(suite: (reponse: any) => void): number {
     this.suites.set(++this.questions, suite)
     return this.questions
   }
 
-  private repondre(numero: number, resume: string | null) {
+  private repondre(numero: number, reponse: unknown) {
     const suite = this.suites.get(numero)
     this.suites.delete(numero)
-    suite?.(resume)
+    suite?.(reponse)
   }
 
   private lancer(genre: Tache['genre'], source: string, numero: number, images = 0, avant: (() => void) | null = null, max = TACHES_MAX): Tache | null {
@@ -411,17 +430,22 @@ export class Moteur {
   private envoyerImage() {
     const etat = this.etat()
     const ligne = this.taches.find((t) => t.genre === 'programme')?.ligne ?? null
-    if (this.imageEnAttente || (etat === this.dernierEtat && ligne === this.derniereLigne && this.messages.length === 0 && !this.monde.change)) return
+    const { ecoutes } = this.monde
+    const silence = this.enPause || this.construction || this.monde.fige
+    const sonsChangent = ecoutes.change || (silence !== this.dernierSilence && !ecoutes.vide)
+    if (this.imageEnAttente || (etat === this.dernierEtat && ligne === this.derniereLigne && this.messages.length === 0 && !this.monde.change && !sonsChangent)) return
     const messages = this.messages.map((m) => this.preparer(m))
     if (this.messagesIgnores > 0) messages.unshift({ genre: 'info', texte: `(${this.messagesIgnores} messages plus anciens ne sont pas affichés)` })
     let scene = null
     if (this.monde.change) {
       scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
     }
-    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0 })
+    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0, sons: sonsChangent ? ecoutes.lectures(this.monde.temps, silence) : null })
     this.messages = []
     this.messagesIgnores = this.lettres = 0
     this.monde.change = false
+    ecoutes.change = false
+    this.dernierSilence = silence
     this.dernierEtat = etat
     this.derniereLigne = ligne
     this.imageEnAttente = true

@@ -6,10 +6,16 @@ export type Demande =
   /** `images` : numéro de la liste d'images à attendre avant de commencer. */
   | { genre: 'executer'; source: string; numero: number; images?: number }
   | { genre: 'commande'; source: string; numero: number; images?: number }
-  /** Les images que le programme peut utiliser. Les numéros vont en montant. */
-  | { genre: 'images'; numero: number; images: FichierImage[] }
+  /** Les images et les sons que le programme peut utiliser. Les numéros vont en montant. */
+  | { genre: 'images'; numero: number; images: FichierImage[]; sons?: FichierSon[] }
   /** Réponse à « enregistrerImage ». */
   | { genre: 'imageEnregistree'; numero: number; image: FichierImage | null; probleme: string | null }
+  /** Réponse à « micro » quand il commence. `probleme` : le micro ne marche pas, ou l'élève a refusé. */
+  | { genre: 'microOuvert'; numero: number; probleme: string | null }
+  /** Réponse à « micro » quand il finit, et à « enregistrerSon ». */
+  | { genre: 'sonPret'; numero: number; son: FichierSon | null; probleme: string | null }
+  /** Le programme est fini, mais sa musique continue : l'élève veut le silence. */
+  | { genre: 'couperSons' }
   /** Le moteur répond toujours « arrete » : sans réponse, l'interface le remplace. */
   | { genre: 'arreter' }
   | { genre: 'pause' }
@@ -49,6 +55,39 @@ export interface FichierImage {
   hauteur: number
   /** Le fichier existe, mais ce n'est pas une image, ou il en manque une partie. */
   abimee?: true
+  /** Une photo dont la fin manque : le début s'affiche quand même. */
+  coupee?: true
+}
+
+export interface FichierSon {
+  /** Depuis le dossier du programme : « miaou.wav » ou « Sons/miaou.wav ». Vide si le son vient du micro. */
+  nom: string
+  /** Où le lire. Seul ce qui fait écouter le son sait ce que c'est. */
+  source: string
+  /** En millisecondes. */
+  duree: number
+  /** Le fichier existe, mais Tangara ne sait pas le lire. */
+  abimee?: true
+}
+
+/** Un son qui doit s'entendre en ce moment. */
+export interface LectureSon {
+  /** Change à chaque fois que le son recommence. */
+  numero: number
+  source: string
+  /** Où il en est, et où il s'arrête, en millisecondes depuis le début du fichier. */
+  depuis: number
+  fin: number
+  /** 1 est le volume normal, 0 ne s'entend pas. */
+  volume: number
+}
+
+/** Une partie d'un son, à écrire dans un fichier. */
+export interface SonAEnregistrer {
+  nom: string
+  source: string
+  debut: number
+  fin: number
 }
 
 /** Une feuille à transformer en fichier. */
@@ -150,11 +189,19 @@ export type Annonce =
       clavier: boolean
       /** Null si rien n'a bougé depuis la dernière image. */
       scene: Dessin[] | null
+      /**
+       * Tous les sons qui doivent s'entendre : les autres se taisent, ceux qui sont déjà commencés continuent.
+       * Null si rien n'a changé.
+       */
+      sons: LectureSon[] | null
     }
   | { genre: 'arrete' }
   /** Demande où une image est transparente, une fois cette couleur enlevée. */
   | { genre: 'masque'; numero: number; image: FichierImage; couleur: string | null }
   | { genre: 'enregistrerImage'; numero: number; dessin: DessinAEnregistrer }
+  | { genre: 'enregistrerSon'; numero: number; son: SonAEnregistrer }
+  /** Un seul enregistrement à la fois. « abandonner » n'attend pas de réponse. */
+  | { genre: 'micro'; numero: number; etape: 'commencer' | 'finir' | 'abandonner' }
   | { genre: 'finProgramme'; numero: number; erreur: ErreurAffichee | null }
   | { genre: 'finCommande'; numero: number; erreur: ErreurAffichee | null }
 

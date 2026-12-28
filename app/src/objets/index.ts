@@ -12,6 +12,7 @@ import { Bloc, CLASSE_BLOC, CLASSE_PROMENEUR, Promeneur } from './promeneur'
 import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
+import { CLASSE_SON, Son } from './sons'
 import { CLASSE_TEXTE, Texte } from './texte'
 import { CLASSE_PERSONNAGE, Personnage } from './personnage'
 
@@ -27,6 +28,7 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_ANIMATION, creer: (monde, [nom = null]) => new Animation(monde, nom) },
   { classe: CLASSE_PROMENEUR, creer: (monde, [nom = null]) => new Promeneur(monde, nom) },
   { classe: CLASSE_BLOC, creer: (monde, [nom = null]) => new Bloc(monde, nom) },
+  { classe: CLASSE_SON, creer: (monde, [nom = null]) => new Son(monde, nom) },
   { classe: CLASSE_CLAVIER, creer: (monde) => new CommandesClavier(monde) },
   { classe: CLASSE_MINUTEUR, creer: (monde) => new Minuteur(monde) },
   { classe: CLASSE_HASARD, creer: (monde) => new Hasard(monde) },

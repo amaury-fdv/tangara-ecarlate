@@ -1,6 +1,7 @@
 import { Moteur } from '../../src/moteur/moteur'
 import { IMAGES_DEMO } from '../../src/aide/images'
-import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, MessageConsole } from '../../src/moteur/protocole'
+import { SONS_DEMO } from '../../src/aide/sons'
+import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, LectureSon, MessageConsole, SonAEnregistrer } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
 export class Banc {
@@ -27,9 +28,16 @@ export class Banc {
   readonly moteur = new Moteur(() => (this.temps += this.usure), (a) => this.recevoir(a))
   /** Dessins enregistrés par le programme. */
   ecrits: DessinAEnregistrer[] = []
+  /** Ce qui s'entend. */
+  sons: LectureSon[] = []
+  sonsEcrits: SonAEnregistrer[] = []
+  /** Ce qui est arrivé au micro, et ce qu'il répond. */
+  micro: string[] = []
+  problemeMicro: string | null = null
+  dureeVoix = 3000
 
   constructor() {
-    this.moteur.recevoir({ genre: 'images', numero: 0, images: IMAGES_DEMO })
+    this.moteur.recevoir({ genre: 'images', numero: 0, images: IMAGES_DEMO, sons: SONS_DEMO })
   }
 
   private recevoir(a: Annonce) {
@@ -40,6 +48,16 @@ export class Banc {
       this.ecrits.push(a.dessin)
       this.moteur.recevoir({ genre: 'imageEnregistree', numero: a.numero, image: { nom, source: nom, largeur, hauteur }, probleme: null })
     }
+    else if (a.genre === 'enregistrerSon') {
+      const { nom, debut, fin } = a.son
+      this.sonsEcrits.push(a.son)
+      this.moteur.recevoir({ genre: 'sonPret', numero: a.numero, son: { nom, source: nom, duree: fin - debut }, probleme: null })
+    }
+    else if (a.genre === 'micro') {
+      this.micro.push(a.etape)
+      if (a.etape === 'commencer') this.moteur.recevoir({ genre: 'microOuvert', numero: a.numero, probleme: this.problemeMicro })
+      if (a.etape === 'finir') this.moteur.recevoir({ genre: 'sonPret', numero: a.numero, son: { nom: '', source: 'micro:1', duree: this.dureeVoix }, probleme: null })
+    }
     else if (a.genre === 'masque') this.moteur.recevoir({ genre: 'masqueLu', numero: a.numero, resume: this.masque })
     else if (a.genre === 'image') {
       this.images++
@@ -47,6 +65,7 @@ export class Banc {
       this.journal.push(...a.messages)
       this.messages.push(...a.messages.filter((m) => m.genre !== 'avertissement' && !m.texte.startsWith('Programme terminé')).map((m) => m.texte))
       if (a.scene) this.scene = a.scene
+      if (a.sons) this.sons = a.sons
       if (a.dialogue && a.dialogue.id !== this.dialogue) this.dialogues.push(a.dialogue.texte)
       this.dialogue = a.dialogue?.id ?? null
       this.etat = a.etat

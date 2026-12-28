@@ -49,9 +49,12 @@ export class Attente {
   readonly ms: number
   /** Si elle est donnée, l'attente dure jusqu'à ce que cette condition soit vraie, par exemple une réponse de l'élève. */
   readonly finie: (() => boolean) | null
-  constructor(ms: number, finie: (() => boolean) | null = null) {
+  /** Ce que la commande fait après avoir attendu. */
+  readonly suite: (() => Attente | void) | null
+  constructor(ms: number, finie: (() => boolean) | null = null, suite: (() => Attente | void) | null = null) {
     this.ms = ms
     this.finie = finie
+    this.suite = suite
   }
 }
 

@@ -175,7 +175,6 @@ function Journal({ entrees, vide }: { entrees: Entree[]; vide: string }) {
 }
 
 const Rangee = memo(function Rangee({ app, entree: e, ouverte }: { app: Application; entree: Entree; ouverte: boolean }) {
-  const nom = e.chemin && app.nomDe(e.chemin)
   const texte = <>{NATURES[e.genre] && <strong>{NATURES[e.genre]}</strong>}{e.genre === 'commande' ? <Code>{e.texte}</Code> : e.texte}</>
   return (
     <div className={`rangee r-${e.genre} ${e.passee ? 'passee' : ''}`}>
@@ -187,16 +186,24 @@ const Rangee = memo(function Rangee({ app, entree: e, ouverte }: { app: Applicat
         ) : <span className="dit">{texte}</span>}
         {e.fois > 1 && <span className="fois" title={`${e.fois} fois`} aria-label={`${e.fois} fois`}>{e.fois}</span>}
         {e.reussie && <button className="lieu" onClick={() => app.inserer(e.texte)}>Vers le programme</button>}
-        {nom && e.ligne && <button className="lieu" aria-label={`${nom}:${e.ligne}`} title={`Aller à la ligne ${e.ligne} de ${nom}`} onClick={() => app.allerA(e)}><span>{nom}</span>:{e.ligne}</button>}
+        {e.chemin && e.ligne && <Lieu app={app} entree={e} />}
       </div>
       {ouverte && <Detail app={app} entree={e} />}
     </div>
   )
 })
 
+/** Le fichier et la ligne. Le numéro suit la ligne quand l'élève écrit au-dessus d'elle. */
+function Lieu({ app, entree }: { app: Application; entree: Entree }) {
+  const nom = app.nomDe(entree.chemin!)
+  const ligne = useEtat(() => app.ligneDe(entree) ?? entree.ligne)
+  return <button className="lieu" aria-label={`${nom}:${ligne}`} title={`Aller à la ligne ${ligne} de ${nom}`} onClick={() => app.allerA(entree)}><span>{nom}</span>:{ligne}</button>
+}
+
 function Detail({ app, entree }: { app: Application; entree: Entree }) {
   const { erreur, aide } = entree
-  const correctif = app.peutCorriger(entree) ? erreur!.correctif : null
+  const corrigeable = useEtat(() => app.peutCorriger(entree))
+  const correctif = corrigeable ? erreur!.correctif : null
   const fiche = erreur && ficheParNom(erreur.objet)
   return (
     <div className="detail">
@@ -217,6 +224,9 @@ function Extrait({ texte, debut, fin, passee }: { texte: string; debut: number; 
   if (passee || debut === fin) return <div><Code>{texte}</Code></div>
   return <div><Code>{texte.slice(0, debut)}</Code><span className="faute"><Code>{texte.slice(debut, fin)}</Code></span><Code>{texte.slice(fin)}</Code></div>
 }
+
+/** Met le clavier dans la ligne de commande, si elle est affichée. */
+export const viserCommande = () => document.querySelector<HTMLInputElement>('.ligne-commande input')?.focus()
 
 function LigneDeCommande() {
   const app = useApplication()

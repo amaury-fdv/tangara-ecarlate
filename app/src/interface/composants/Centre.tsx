@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Image } from '../../principal/pont'
+import { estSon, type Media } from '../../principal/pont'
 import { BIENVENUE, FICHE } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
@@ -30,14 +30,14 @@ export function Centre() {
   )
 }
 
-/** Une image du dossier : on la regarde, sans pouvoir la modifier. */
-function Apercu({ image }: { image: Image }) {
+/** Une image ou un son du dossier : on le découvre, sans pouvoir le modifier. */
+function Apercu({ image }: { image: Media }) {
   const app = useApplication()
   const [taille, setTaille] = useState('')
   return (
     <div className="apercu">
-      <div><img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} /></div>
-      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererImage(image)}>Mettre dans le programme</button>}</p>
+      <div>{estSon(image.nom) ? <audio controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
+      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp|wav)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type EtapeSouris, type Fichi
 import { COMMANDES_COMMUNES, COMMANDES_TAILLE, ObjetSimple } from './commun'
 import { lireCouleur } from './couleurs'
 import { COMMANDES_EVENEMENTS, commandesEvenement, Evenements, lireTemoin, TEMOIN, type Details, type Temoin } from './evenements'
-import { chercherImage, lireTransparence, memeNom } from './images'
+import { chercherImage, lireTransparence, memeImage } from './images'
 import { Liste } from './liste'
 import type { Monde } from './monde'
 import { chevauche, type Zone } from './zone'
@@ -219,7 +219,7 @@ export class Animation extends ObjetSimple {
 
   private rang(nom: string): number {
     const exact = this.images.findIndex((i) => i.nom === nom)
-    return exact >= 0 ? exact : this.images.findIndex((i) => memeNom(i.nom, nom))
+    return exact >= 0 ? exact : this.images.findIndex((i) => memeImage(i.nom, nom))
   }
 
   private imageAbsente(nom: string): ErreurTangara {

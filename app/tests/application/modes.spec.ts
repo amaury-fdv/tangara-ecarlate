@@ -84,10 +84,23 @@ test('colonnes : tirer, fermer, retrouver au démarrage', async ({ tangara: t })
   expect(choisie).toBe(Math.round(1360 * 0.32) - 20)
   await photo(t, 'avance')
 
-  // Tiré au bout, l'écran se range en un logo. Exécuter ne le rouvre pas.
+  // Une colonne tirée au bout ne prend rien à l'autre.
+  const largeurs = async () => [await large(cote()), await large(t.page.locator('.centre')), await large(ecran())]
+  await tirer('Largeur de la colonne de gauche', 900)
+  expect(await largeurs()).toEqual([520, 1360 - 92 - 520 - choisie, choisie])
+  await tirer('Largeur de la colonne de gauche', 328 - 520)
+  expect(await largeurs()).toEqual([328, 1360 - 92 - 328 - choisie, choisie])
+  await tirer('Largeur de l\'écran', -900)
+  expect(await largeurs()).toEqual([328, 330, 1360 - 92 - 328 - 330])
+  await tirer('Largeur de l\'écran', 1360 - 92 - 328 - 330 - choisie)
+
+  // Tiré au bout, l'écran se range en un logo. Exécuter le rouvre.
   await tirer('Largeur de l\'écran', 350)
   await expect(ecran()).toBeHidden()
   await t.bouton('Exécuter').click()
+  await expect(ecran()).toBeVisible()
+  expect(await large(ecran())).toBe(choisie)
+  await t.bouton('Ranger l\'écran à droite').click()
   await expect(t.bouton('Rouvrir l\'écran. Le programme tourne.')).toBeVisible()
   await photo(t, 'ecran-range')
 
@@ -189,17 +202,32 @@ test.describe('premier lancement', () => {
     await expect(t.onglet('Commandes')).toHaveAttribute('aria-selected', 'true')
     await photo(t, 'premier')
     const ligne = t.page.getByLabel('Commande à essayer')
-    // Deux commandes de suite, sans attendre.
-    await ligne.fill('minou = new Personnage("chat")')
-    await ligne.press('Enter')
-    await ligne.fill('minou.avancer(50)')
-    await ligne.press('Enter')
+    // Le curseur y est déjà. Deux commandes de suite, sans attendre et sans cliquer.
+    await expect(ligne).toBeFocused()
+    await t.page.keyboard.type('minou = new Personnage("chat")')
+    await t.page.keyboard.press('Enter')
+    await t.page.keyboard.type('minou.avancer(50)')
+    await t.page.keyboard.press('Enter')
     await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
     await expect(t.page.getByTestId('journal').getByRole('button', { name: 'Vers le programme' })).toHaveCount(2)
     await expect(t.page.getByRole('banner')).toContainText('sans-titre.tgr')
     await expect(t.bouton('Exécuter')).toBeVisible()
     await t.page.getByTestId('journal').getByRole('button', { name: 'Vers le programme' }).first().click()
     await expect.poll(t.programmes).toEqual(['sans-titre.tgr'])
+
+    // Après un clic dans le vide, une lettre retourne dans la ligne de commande.
+    await t.page.getByRole('banner').click({ position: { x: 300, y: 5 } })
+    await expect(ligne).not.toBeFocused()
+    await t.page.keyboard.type('ab')
+    await expect(ligne).toHaveValue('ab')
+
+    // Nouveau fichier : le mode reste, l'écran est vide.
+    await t.page.keyboard.press('ControlOrMeta+n')
+    await expect(t.bouton('Simplifié')).toHaveAttribute('aria-pressed', 'true')
+    await expect(t.page.getByTestId('scene')).toContainText('Bienvenue !')
+    await expect(ligne).toBeFocused()
+    await expect(ligne).toHaveValue('')
+    await photo(t, 'simplifie-nouveau')
 
     // Le mode choisi est gardé, puis oublié après 60 jours sans servir. Le programme reste.
     await t.bouton('Avancé').click()
@@ -214,4 +242,26 @@ test.describe('premier lancement', () => {
     await expect(t.bouton('Simplifié')).toHaveAttribute('aria-pressed', 'true')
     await expect(t.page.getByRole('banner')).toContainText('sans-titre.tgr')
   })
+})
+
+test('grand écran : le mode simplifié agrandit ses textes, et la souris vise juste', async ({ tangara: t }) => {
+  const zoom = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())
+  await t.nouveau('minou = new Personnage("chat");')
+  await t.bouton('Simplifié').click()
+  await t.page.waitForTimeout(2500)
+  await t.page.keyboard.press('Escape')
+  await t.page.waitForTimeout(1500)
+  const [largeur, hauteur] = await t.app.evaluate(({ BrowserWindow }) => {
+    const f = BrowserWindow.getAllWindows()[0]!
+    f.setContentSize(2560, 1440)
+    return f.getContentSize()
+  })
+  // L'ordinateur peut donner une fenêtre moins haute que demandé.
+  const voulu = Math.max(1, Math.round(Math.min(largeur! / 1500, hauteur! / 900) * 10) / 10)
+  await expect.poll(zoom).toBeCloseTo(voulu, 5)
+  await photo(t, 'simplifie-grand')
+  await t.onglet('Commandes').click()
+  await expect(t.onglet('Commandes')).toHaveAttribute('aria-selected', 'true')
+  await t.bouton('Avancé').click()
+  await expect.poll(zoom).toBe(1)
 })

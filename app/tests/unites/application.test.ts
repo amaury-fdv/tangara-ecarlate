@@ -62,6 +62,7 @@ class FauxPont {
   }
   enregistrerSous = async () => null
   images = async (dossier: string) => [{ nom: 'a.png', source: `${dossier}/a.png`, largeur: 2, hauteur: 2 }]
+  sons = async (dossier: string) => [{ nom: 'a.wav', source: `${dossier}/a.wav`, duree: 500 }]
   exportes: string[] = []
   exporter = async (nom: string, contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${nom}.jar`, nom: `${nom}.jar`, dossier: '/' } } }
   renommer = async (chemin: string, nom: string, surDisque: boolean) => {
@@ -74,6 +75,8 @@ class FauxPont {
   }
   montrerDossier = async () => undefined
   garderSession = async (session: Session) => void (this.session = structuredClone(session))
+  pret = () => undefined
+  grossir = () => undefined
   pleinEcran = (actif: boolean) => void this.plein.push(actif)
   quitter = () => undefined
   surPleinEcran = () => undefined
@@ -271,7 +274,7 @@ describe('explorateur', () => {
 })
 
 describe('exécution', () => {
-  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [], ligne: null, titre: null, dialogue: null, clavier: false, scene: null, ...reste })
+  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [], ligne: null, titre: null, dialogue: null, clavier: false, scene: null, sons: null, ...reste })
   test('les images d\'un ancien programme sont ignorées', async () => {
     const app = await lancer()
     await app.nouveau('x = 1;')
@@ -326,7 +329,7 @@ describe('exécution', () => {
   test('ce que le mode simplifié ne montre pas ouvre le mode avancé', async () => {
     const app = await lancer()
     await app.nouveau('x = 1;')
-    for (const partir of [() => app.montrerAide(), () => app.ouvrirFiche('Texte'), () => app.nouveau(), () => app.nommer('dossier')]) {
+    for (const partir of [() => app.montrerAide(), () => app.ouvrirFiche('Texte'), () => app.nouveau('y = 2;'), () => app.nommer('dossier')]) {
       await app.changerMode('simplifie')
       await partir()
       expect(app.etat).toMatchObject({ mode: 'avance', plein: false })
@@ -350,7 +353,7 @@ describe('exécution', () => {
     app.executer()
     app.rangerEcran(true)
     const programme = demandes.findLast((d) => d.genre === 'executer')!.numero
-    const image: Annonce = { genre: 'image', programme, placement: 0, etat: 'encours', messages: [], ligne: 1, titre: null, dialogue: null, clavier: false, scene: null }
+    const image: Annonce = { genre: 'image', programme, placement: 0, etat: 'encours', messages: [], ligne: 1, titre: null, dialogue: null, clavier: false, scene: null, sons: null }
     annoncer(image)
     expect(app.etat.ecranRange).toBe(true)
     annoncer({ ...image, dialogue: { id: 1, texte: '?', boutons: ['Oui'] } })
@@ -372,7 +375,7 @@ test('un programme qui s\'arrête de lui-même dit pourquoi', async () => {
 
 describe('mode construction', () => {
   const texte = { genre: 'texte' as const, id: 1, nom: 't', classe: 'Texte', x: 10, y: 20, largeur: 50, hauteur: 30, texte: 'a', tailleTexte: 20, couleur: '#000000', largeurTexte: 100, rogne: false, main: false }
-  const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, titre: null, dialogue: null, clavier: false, scene: [{ ...texte, x }] })
+  const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, titre: null, dialogue: null, clavier: false, sons: null, scene: [{ ...texte, x }] })
   const enConstruction = async (source: string) => {
     const app = await lancer()
     await app.nouveau(source)
@@ -423,19 +426,42 @@ describe('mode construction', () => {
     expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
   })
   test('« Annuler » rend la correction proposée', async () => {
-    const app = await lancer()
-    await app.nouveau('t.avancé(3);')
-    app.executer()
+    const { app } = await enConstruction('t.avancé(3);')
+    app.quitterConstruction()
     const chemin = app.programmeActif!.chemin
     const programme = demandes.findLast((d) => d.genre === 'executer')!.numero
     const erreur = { titre: '', aide: '', ligne: 1, debut: 2, fin: 8, correctif: { debut: 2, fin: 8, texte: 'avancer' }, objet: null, extrait: { texte: '', debut: 0, fin: 0 } }
-    annoncer({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [{ genre: 'erreur', texte: '', ligne: 1, dans: 'programme', erreur }], ligne: null, titre: null, dialogue: null, clavier: false, scene: null } as unknown as Annonce)
+    annoncer({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [{ genre: 'erreur', texte: '', ligne: 1, dans: 'programme', erreur }], ligne: null, titre: null, dialogue: null, clavier: false, scene: null, sons: null } as unknown as Annonce)
     const peut = () => app.peutCorriger(app.etat.console.at(-1)!)
     expect(peut()).toBe(true)
     app.modifie(chemin, 't.avancer(3);')
     expect(peut()).toBe(false)
     app.modifie(chemin, 't.avancé(3);')
     expect(peut()).toBe(true)
+    // Écrire au-dessus ne l'enlève pas : elle suit sa ligne.
+    app.modifie(chemin, '// un\n// deux\nt.avancé(3);')
+    expect([peut(), app.ligneDe(app.etat.console.at(-1)!)]).toEqual([true, 3])
+    await app.corriger(app.etat.console.at(-1)!)
+    expect(app.programmeActif!.contenu).toBe('// un\n// deux\nt.avancer(3);')
+    expect(peut()).toBe(false)
+  })
+  test('Exécuter rouvre l\'écran rangé, en mode avancé', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    app.rangerEcran(true)
+    app.executer()
+    expect(app.etat.ecranRange).toBe(false)
+  })
+  test('nouveau fichier en mode simplifié : on y reste, avec un écran vide', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    const premier = app.programmeActif!.chemin
+    await app.changerMode('simplifie')
+    await app.nouveau()
+    expect([app.etat.mode, app.programmeActif, app.etat.bas]).toEqual(['simplifie', null, 'commandes'])
+    await app.essayer('y = 2')
+    expect([app.etat.mode, app.programmeActif!.chemin === premier, app.programmeActif!.contenu]).toEqual(['simplifie', false, ''])
+    expect(app.etat.programmes[premier]!.contenu).toBe('x = 1;')
   })
   test('« Vers le programme » n\'est proposé que pour ce qu\'un programme accepte', async () => {
     const app = await lancer()
@@ -452,7 +478,7 @@ describe('mode construction', () => {
     expect(app.etat).toMatchObject({ construction: true, tailleBas: 'replie' })
     await app.changerMode('avance')
     expect(app.etat).toMatchObject({ construction: false, tailleBas: 'normal' })
-    expect(demandes.at(-1)).toEqual({ genre: 'construire', actif: false })
+    expect(demandes.findLast((d) => d.genre !== 'images')).toEqual({ genre: 'construire', actif: false })
   })
 })
 

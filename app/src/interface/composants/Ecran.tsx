@@ -144,6 +144,8 @@ function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Gest
 function SceneVide() {
   const app = useApplication()
   const surProgramme = useEtat(() => app.programmeActif !== null)
+  const tourne = useEtat((e) => e.marche !== 'repos')
+  if (tourne) return <p className="scene-note">Ton programme n'a encore rien mis à l'écran.</p>
   return (
     <>
       <svg className="scene-oiseau" viewBox="40 30 840 640" aria-hidden="true"><Oiseau /></svg>

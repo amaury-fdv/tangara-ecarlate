@@ -17,7 +17,9 @@ export class Tangara {
     this.dossier = dossier
   }
 
-  async lancer(...args: string[]) {
+  async lancer(...autres: string[]) {
+    // Aucun son pendant les tests, et un faux micro à la place de celui de la personne qui travaille.
+    const args = [...autres, '--mute-audio', '--use-fake-device-for-media-stream']
     this.app = await _electron.launch({ ...(LOGICIEL ? { executablePath: LOGICIEL, args } : { args: ['.', ...args] }), env: { ...(process.env as Record<string, string>), TANGARA_TEST: '1', TANGARA_DONNEES: join(this.dossier, 'donnees'), TANGARA_DOSSIER: join(this.dossier, 'programmes') } })
     this.page = await this.app.firstWindow()
     this.page.on('pageerror', (e) => this.erreurs.push(String(e)))

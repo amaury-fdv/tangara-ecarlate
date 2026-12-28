@@ -1,13 +1,16 @@
 import { ficheParNom, type PageAide } from '../aide/fiches'
 import { IMAGES_DEMO } from '../aide/images'
+import { SONS_DEMO } from '../aide/sons'
 import { analyser, sansAccents } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
-import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
+import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, FichierSon, MessageConsole, Annonce, Demande, Geste, SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
-import { ajouter, creerEntree, rajeunir, vieillir, type Entree } from './journal'
+import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
 import { ecrirePlacement, placements, planifier } from './placement'
-import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
+import { lireSonFourni, Sono } from './sono'
+import { estImage, estSon, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
+import type { Wav } from '../principal/wav'
 
 export const BIENVENUE = 'Bienvenue'
 /** Une fiche s'ouvre dans un onglet dont l'adresse est ce mot suivi de son nom. */
@@ -57,7 +60,7 @@ export interface Etat {
   ferme: Colonne | null
   programmes: Record<string, Programme>
   /** Images ouvertes dans un onglet, seulement pour les regarder. */
-  images: Record<string, Image>
+  images: Record<string, Media>
   onglets: string[]
   actif: string | null
   /** Le dossier ouvert dans l'explorateur, et tout ce qu'il contient. */
@@ -108,6 +111,9 @@ export interface Etat {
   recherche: null | 'tout' | 'programmes'
   renommage: string | null
   avis: string | null
+  /** Un son dure depuis un moment, même si le programme est fini. */
+  joue: boolean
+  micro: boolean
   etapesFaites: number[]
 }
 
@@ -140,7 +146,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: b
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', plein: false, largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
   reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
-  recherche: null, renommage: null, avis: null, etapesFaites: [],
+  recherche: null, renommage: null, avis: null, joue: false, micro: false, etapesFaites: [],
 }
 
 /** Un nom facile à lire pour l'objet qui montre ce fichier, et pas encore utilisé. */
@@ -210,6 +216,8 @@ export class Application {
   private intact = false
   /** Le programme tel qu'il a été exécuté. */
   private contenuLance = ''
+  /** Où sont maintenant les lignes du programme exécuté : la réponse sert à toutes les lignes de la console. */
+  private suivi: { base: string; contenu: string; places: Map<number, number | null> } | null = null
   /** Le programme que la première commande est en train de créer. */
   private premier: Promise<void> | null = null
   private enRetouche = false
@@ -224,12 +232,17 @@ export class Application {
   private silencieux = false
   private readonly pont: Pont
   private readonly moteur: Moteur
+  private readonly sono: Sono
+  /** Ce qu'on entend, et si le micro est ouvert : pour le programme, et pour la démo d'une fiche. */
+  private readonly bruits = new Map<Sono, { moteur: Moteur; joue: boolean; micro: boolean }>()
   private readonly creerMoteur: CreerMoteur
 
   constructor(pont: Pont, creerMoteur: CreerMoteur) {
     this.pont = pont
     this.creerMoteur = creerMoteur
-    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), (seul) => this.moteurPerdu(seul))
+    const { moteur, sono } = this.creerSonore((annonce) => this.recevoir(annonce), (seul) => this.moteurPerdu(seul), (texte) => this.noter([{ genre: 'erreur', texte }]))
+    this.moteur = moteur
+    this.sono = sono
   }
 
   // ----- État -----
@@ -289,6 +302,16 @@ export class Application {
     if (demande) await this.ouvrir(demande)
     // Note aussi la date : le mode choisi est oublié quand Tangara n'a pas servi pendant longtemps.
     this.prevoirSession()
+  }
+
+  /** Le mode simplifié se regarde souvent de loin. */
+  grossir(actif: boolean) {
+    this.pont.grossir(actif)
+  }
+
+  /** Appelé quand tout est affiché. */
+  pret() {
+    this.pont.pret()
   }
 
   private programmeOuvert(f: Fichier, surDisque: boolean, enregistrement: Enregistrement): Programme {
@@ -530,7 +553,7 @@ export class Application {
 
   async ouvrir(chemin: string) {
     if (chemin === BIENVENUE || ficheDe(chemin) || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
-    if (estImage(chemin)) return this.ouvrirImage(chemin)
+    if (estImage(chemin) || estSon(chemin)) return this.ouvrirMedia(chemin)
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
     else {
@@ -554,34 +577,37 @@ export class Application {
 
   /** Une démo n'a que ses propres images, et n'écrit rien sur le disque. */
   private creerMoteurDeDemo: CreerMoteur = (recevoir, perdu) => {
-    const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO })
-    const moteur = this.creerMoteur((annonce) => {
-      if (annonce.genre === 'masque') return void this.lireMasque(moteur, annonce)
-      if (annonce.genre !== 'enregistrerImage') return recevoir(annonce)
-      moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${annonce.dessin.nom}.` })
+    const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO, sons: SONS_DEMO })
+    const refuser = (nom: string) => `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${nom}.`
+    const { moteur } = this.creerSonore((annonce) => {
+      if (annonce.genre === 'masque') void this.lireMasque(moteur, annonce)
+      else if (annonce.genre === 'enregistrerSon') moteur.demander({ genre: 'sonPret', numero: annonce.numero, son: null, probleme: refuser(annonce.son.nom) })
+      else if (annonce.genre === 'enregistrerImage') moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: refuser(annonce.dessin.nom) })
+      else recevoir(annonce)
     }, (seul) => {
       preparer()
       perdu(seul)
-    })
+    }, (avis) => this.changer({ avis }))
     preparer()
     return moteur
   }
 
-  /** Copie une démo dans un nouveau programme, que l'élève peut garder, avec les images dont elle a besoin. */
+  /** Copie une démo dans un nouveau programme, que l'élève peut garder, avec les images et les sons dont elle a besoin. */
   async ouvrirDemo(fiche: PageAide, code: string) {
-    const utiles = IMAGES_DEMO.filter((i) => code.includes(i.nom))
-    if (utiles.length > 0) {
-      const dossier = await this.endroit()
-      for (const { nom, source } of utiles) {
-        const copie = await this.pont.enregistrerImage(dossier, nom, await enAdresse(source), false)
-        if (!copie.ok) this.changer({ avis: copie.message })
-      }
+    const utile = ({ nom }: { nom: string }) => code.includes(nom)
+    const copies = [
+      ...IMAGES_DEMO.filter(utile).map(({ nom, source }) => async (dossier: string) => this.pont.enregistrerImage(dossier, nom, await enAdresse(source), false)),
+      ...SONS_DEMO.filter(utile).map(({ nom, source }) => async (dossier: string) => this.pont.enregistrerSon(dossier, nom, await lireSonFourni(source), false)),
+    ]
+    for (const copier of copies) {
+      const copie = await copier(await this.endroit())
+      if (!copie.ok) this.changer({ avis: copie.message })
     }
     return this.nouveau(`${code.trimEnd()}\n`, `${sansAccents(fiche.nom.toLowerCase()).replace(/[^a-z0-9]+/g, '-')}.tgr`)
   }
 
-  private async ouvrirImage(chemin: string) {
-    const lue = await this.pont.lireImage(chemin)
+  private async ouvrirMedia(chemin: string) {
+    const lue = await this.pont.lireMedia(chemin)
     if (!lue.ok) return this.changer({ avis: lue.message })
     this.changer({ images: { ...this.etat.images, [lue.valeur.chemin]: lue.valeur } })
     this.montrer(lue.valeur.chemin, { reprise: null })
@@ -595,9 +621,20 @@ export class Application {
   }
 
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
+    // En mode simplifié, on repart d'un écran vide, comme la première fois : la première commande créera le programme.
+    if (this.etat.mode === 'simplifie' && !contenu) return this.repartir()
     this.passerEnAvance()
     this.editeur?.retenir()
     await this.nouveauProgramme(contenu, nom)
+  }
+
+  private repartir() {
+    this.quitterConstruction()
+    if (this.programmeActif) this.viderEcran()
+    this.ecranDe = null
+    this.changer({ actif: BIENVENUE, onglets: this.etat.onglets.includes(BIENVENUE) ? this.etat.onglets : [BIENVENUE, ...this.etat.onglets], recherche: null })
+    this.montrerBas('commandes', { commande: '', commandes: [] })
+    this.prevoirSession()
   }
 
   private async nouveauProgramme(contenu = '', nom = 'sans-titre.tgr') {
@@ -708,10 +745,68 @@ export class Application {
 
   // ----- Exécution -----
 
-  /** Donne au moteur les images du dossier. Il attend cette liste avant de commencer, même si elle est vide. */
+  /** Un moteur avec ses haut-parleurs et son micro. */
+  private creerSonore(recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void, probleme: (texte: string) => void): { moteur: Moteur; sono: Sono } {
+    const signaler = (bruit: { joue?: boolean; micro?: boolean }) => {
+      const avant = this.bruits.get(sono)
+      if (!avant) return
+      Object.assign(avant, bruit)
+      const bruits = [...this.bruits.values()]
+      const [joue, micro] = [bruits.some((b) => b.joue), bruits.some((b) => b.micro)]
+      if (joue !== this.etat.joue || micro !== this.etat.micro) this.changer({ joue, micro })
+    }
+    const sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), probleme })
+    const dedans = this.creerMoteur((annonce) => {
+      if (annonce.genre === 'micro') return void suivreMicro(annonce)
+      if (annonce.genre === 'image' && annonce.sons) sono.montrer(annonce.sons)
+      recevoir(annonce)
+    }, (seul) => {
+      sono.couper()
+      perdu(seul)
+    })
+    const suivreMicro = async ({ numero, etape }: Extract<Annonce, { genre: 'micro' }>) => {
+      if (etape === 'abandonner') return sono.fermerMicro()
+      if (etape === 'finir') return dedans.demander({ genre: 'sonPret', numero, ...(await sono.finirMicro()) })
+      const ouvert = await sono.ouvrirMicro()
+      if (ouvert !== 'abandon') dedans.demander({ genre: 'microOuvert', numero, ...ouvert })
+    }
+    const moteur: Moteur = {
+      demander: (demande) => {
+        // Le moteur peut être remplacé à ce moment-là, et ne plus rien dire de ses anciens sons.
+        if (demande.genre === 'executer') {
+          sono.couper()
+          sono.toutOublier()
+        }
+        dedans.demander(demande)
+      },
+      arreter: () => dedans.arreter(),
+      fermer: () => {
+        sono.couper()
+        signaler({ joue: false, micro: false })
+        this.bruits.delete(sono)
+        dedans.fermer()
+      },
+    }
+    this.bruits.set(sono, { moteur, joue: false, micro: false })
+    return { moteur, sono }
+  }
+
+  private async lireSon(source: string): Promise<Wav> {
+    if (SONS_DEMO.some((s) => s.source === source)) return lireSonFourni(source)
+    const lu = await this.pont.lireSon(source)
+    if (!lu.ok) throw new Error(lu.message)
+    return lu.valeur
+  }
+
+  /** Une musique continue après la fin du programme : l'élève peut l'arrêter. */
+  couperSons() {
+    for (const { moteur } of this.bruits.values()) moteur.demander({ genre: 'couperSons' })
+  }
+
+  /** Donne au moteur les images et les sons du dossier. Il attend cette liste avant de commencer, même si elle est vide. */
   private async envoyerImages(numero: number, dossier: string | null) {
-    const images = dossier === null ? [] : await this.pont.images(dossier).catch(() => [])
-    this.moteur.demander({ genre: 'images', numero, images })
+    const [images, sons] = dossier === null ? [[], []] : await Promise.all([this.pont.images(dossier).catch(() => []), this.pont.sons(dossier).catch(() => [])])
+    this.moteur.demander({ genre: 'images', numero, images, sons })
   }
 
   /** Lit une image une seule fois par exécution : l'élève peut la modifier entre deux. */
@@ -728,7 +823,7 @@ export class Application {
     const image = document.createElement('img')
     if (IMAGES_DEMO.some((i) => i.source === source)) image.src = source
     else {
-      const lue = await this.pont.lireImage(source)
+      const lue = await this.pont.lireMedia(source)
       if (!lue.ok) throw new Error(lue.message)
       image.src = lue.valeur.source
     }
@@ -754,9 +849,25 @@ export class Application {
     if (reponse.ok) await this.actualiserListe()
   }
 
+  private async enregistrerSon(numero: number, son: SonAEnregistrer) {
+    const dossier = this.dossierLance
+    let reponse: Reponse<FichierSon>
+    try {
+      if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
+      reponse = await this.pont.enregistrerSon(dossier, son.nom, await this.sono.extraire(son), true)
+    } catch (erreur) {
+      reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
+    }
+    if (reponse.ok) this.sono.oublier(reponse.valeur.source)
+    this.moteur.demander({ genre: 'sonPret', numero, son: reponse.ok ? reponse.valeur : null, probleme: reponse.ok ? null : `${son.nom} n'est pas enregistré. ${reponse.message}` })
+    if (reponse.ok) await this.actualiserListe()
+  }
+
   executer() {
     const programme = this.programmeActif
     if (!programme) return
+    // Exécuter, c'est vouloir voir le résultat.
+    if (this.etat.mode === 'avance' && this.etat.ecranRange) this.rangerEcran(false)
     this.programmeLance = ++this.compteur
     this.cheminLance = this.cheminConsole = programme.chemin
     this.intact = true
@@ -919,6 +1030,7 @@ export class Application {
       if (messages.length) this.noter(messages)
     } else if (annonce.genre === 'masque') void this.lireMasque(this.moteur, annonce)
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
+    else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
       const erreur = annonce.erreur && this.erreurActuelle(annonce.erreur)
@@ -949,12 +1061,15 @@ export class Application {
 
   /** Range chaque message : les commandes essayées d'un côté, le programme de l'autre. */
   private noter(messages: MessageConsole[]) {
+    // Si l'élève a écrit pendant que le mode construction déplaçait des objets, on ne sait plus où sont les lignes.
+    const base = this.intact ? (this.etat.programmes[this.cheminConsole ?? '']?.contenu ?? null) : this.retouches.length ? null : this.contenuLance
     const entrees = messages.map((m) => {
       const erreur = m.erreur && m.dans === 'programme' ? this.erreurActuelle(m.erreur) : m.erreur
       return creerEntree(++this.compteur, { ...m, ...(erreur ? { erreur } : {}) }, {
         ...(m.ligne ? { chemin: this.cheminConsole, ligne: this.ligneActuelle(m.ligne) } : {}),
         // Le programme a changé pendant qu'il tournait : cette erreur parle de l'ancien.
         passee: m.genre === 'erreur' && m.essai === undefined && !this.intact && this.cheminConsole !== null,
+        base,
       })
     })
     const essais = entrees.filter((e) => e.essai !== null)
@@ -982,14 +1097,40 @@ export class Application {
   }
 
   /** Ouvre le fichier d'une ligne de la console, à l'endroit dont elle parle. */
-  async allerA({ chemin, ligne }: Entree) {
-    if (!chemin || !ligne) return
+  async allerA(entree: Entree) {
+    const { chemin } = entree
+    if (!chemin || !entree.ligne) return
     this.passerEnAvance()
     await this.ouvrir(chemin)
-    if (this.etat.programmes[chemin]) this.editeur?.montrerLigne(chemin, ligne)
+    if (this.etat.programmes[chemin]) this.editeur?.montrerLigne(chemin, this.ligneDe(entree) ?? entree.ligne)
   }
 
-  peutCorriger = (e: Entree) => !!e.erreur?.correctif && !e.passee && (e.dans === 'commande' || (e.dans === 'programme' && !!e.chemin && !!this.etat.programmes[e.chemin]))
+  /** Où est maintenant la ligne dont parle ce message, ou null si elle a changé ou disparu. */
+  ligneDe({ chemin, ligne, base }: Entree): number | null {
+    const contenu = chemin && this.etat.programmes[chemin]?.contenu
+    if (!ligne || base === null || typeof contenu !== 'string') return null
+    if (contenu === base) return ligne
+    if (this.suivi?.base !== base || this.suivi.contenu !== contenu) this.suivi = { base, contenu, places: new Map() }
+    const { places } = this.suivi
+    if (!places.has(ligne)) places.set(ligne, suivreLigne(base, contenu, ligne))
+    return places.get(ligne)!
+  }
+
+  /** La correction proposée, à sa place dans le programme d'aujourd'hui. Null si la ligne fautive a changé. */
+  private correctifActuel(e: Entree) {
+    const correctif = e.erreur?.correctif
+    const ligne = this.ligneDe(e)
+    if (!correctif || !ligne || !e.ligne) return null
+    const contenu = this.etat.programmes[e.chemin!]!.contenu
+    if (contenu === e.base) return correctif
+    const avant = debutDeLigne(e.base!, e.ligne)
+    // Une correction qui dépasse de sa ligne n'est sûre que dans le programme d'origine.
+    if (correctif.debut < avant || correctif.fin > avant + e.base!.split('\n')[e.ligne - 1]!.length) return null
+    const decalage = debutDeLigne(contenu, ligne) - avant
+    return { ...correctif, debut: correctif.debut + decalage, fin: correctif.fin + decalage }
+  }
+
+  peutCorriger = (e: Entree) => !!e.erreur?.correctif && (e.dans === 'commande' || (e.dans === 'programme' && this.correctifActuel(e) !== null))
 
   /** Applique la correction proposée sous l'erreur. */
   async corriger(entree: Entree) {
@@ -1001,7 +1142,9 @@ export class Application {
       return
     }
     await this.ouvrir(entree.chemin!)
-    this.editeur?.modifier(entree.chemin!, [correctif])
+    const actuel = this.correctifActuel(entree)
+    if (!actuel) return
+    this.editeur?.modifier(entree.chemin!, [actuel])
     this.changer({ erreur: null, dit: 'Corrigé : tu peux exécuter à nouveau' })
   }
 
@@ -1022,14 +1165,14 @@ export class Application {
 
   // ----- Aide à l'écriture -----
 
-  /** Écrit la commande qui montre cette image. */
-  async insererImage(image: Fiche) {
+  /** Écrit la commande qui montre cette image, ou qui charge ce son. */
+  async insererMedia(media: Fiche) {
     const programme = this.programmeActif ?? this.etat.programmes[this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? '']
     const dossier = programme?.dossier ?? this.etat.racine?.chemin
-    const suite = dossier && image.chemin.startsWith(dossier) ? image.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
-    // Un programme ne voit que les images de son dossier, et des dossiers juste à côté de lui.
-    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: `Range ${image.nom} dans le même dossier que ton programme pour pouvoir l'utiliser.` })
-    await this.inserer(`${nomDeVariable(image.nom, programme?.contenu ?? '')} = new Image(${JSON.stringify(suite)});`)
+    const suite = dossier && media.chemin.startsWith(dossier) ? media.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
+    // Un programme ne voit que les fichiers de son dossier, et des dossiers juste à côté de lui.
+    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: `Range ${media.nom} dans le même dossier que ton programme pour pouvoir l'utiliser.` })
+    await this.inserer(`${nomDeVariable(media.nom, programme?.contenu ?? '')} = new ${estSon(media.nom) ? 'Son' : 'Image'}(${JSON.stringify(suite)});`)
   }
 
   /** Ajoute une commande à la fin du programme. */

@@ -6,7 +6,7 @@ import { IMAGES_DEMO } from '../../src/aide/images'
 import { nomDeVariable } from '../../src/interface/application'
 import { chercherImage } from '../../src/objets/images'
 import type { Monde } from '../../src/objets/monde'
-import { enregistrerImage, imagesDuDossier, imagesPourJar, mesurerImage } from '../../src/principal/images'
+import { enregistrerImage, imagesDuDossier, imagesPourJar, mesurerImage, photoEntiere } from '../../src/principal/images'
 import { Banc, erreur } from './aide'
 
 const fournie = (nom: string) => join(import.meta.dirname, '../../src/ressources/images', nom)
@@ -126,6 +126,23 @@ describe('fichiers d\'images', () => {
     expect(JSON.parse(liste!.contenu.toString()).filter((i: { abimee?: true }) => i.abimee)).toHaveLength(3)
     const monde = { images } as unknown as Monde
     expect(() => chercherImage(monde, 'coupee')).toThrow('l\'image "coupee.png" est abîmée')
+  })
+  test('une photo coupée s\'affiche, et la console le dit', async () => {
+    const entiere = readFileSync(fournie('foret.jpg'))
+    // Une petite copie au début, des informations à la fin : elle est entière.
+    const copie = Buffer.concat([Buffer.from('ffe1000affd8ffd90000', 'hex'), Buffer.alloc(2)])
+    const bavarde = Buffer.concat([entiere.subarray(0, 2), copie, entiere.subarray(2), Buffer.alloc(5000, 7)])
+    expect([entiere, bavarde, entiere.subarray(0, 4000), bavarde.subarray(0, 4000)].map(photoEntiere)).toEqual([true, true, false, false])
+    await fs.writeFile(join(dossier, 'bavarde.jpg'), bavarde)
+    await fs.writeFile(join(dossier, 'coupee.jpg'), entiere.subarray(0, entiere.length / 2))
+    const images = await imagesDuDossier(dossier)
+    expect(images.map((i) => [i.nom, i.coupee, i.abimee])).toEqual([['bavarde.jpg', undefined, undefined], ['coupee.jpg', true, undefined]])
+    const [liste] = await imagesPourJar(dossier, '')
+    expect(JSON.parse(liste!.contenu.toString()).map((i: { coupee?: true }) => i.coupee)).toEqual([undefined, true])
+    const dits: string[] = []
+    const monde = { images, avertir: (texte: string) => dits.push(texte) } as unknown as Monde
+    expect(chercherImage(monde, 'coupee').largeur).toBe(320)
+    expect(dits).toEqual(['Il manque la fin de l\'image "coupee.jpg".'])
   })
   test('le dossier du programme, et un dossier juste à côté', async () => {
     await fs.mkdir(join(dossier, 'Images/Vieux'), { recursive: true })

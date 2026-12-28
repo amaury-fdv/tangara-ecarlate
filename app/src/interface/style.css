@@ -2,13 +2,13 @@
 .tangara {
   --chrome: #11191d; --side: #162025; --ed: #1b262c; --line: #2c3b43; --tx: #e6eff2; --mu: #a3b6be; --hov: #22313a; --sel: #2e434d;
   --ac: #cd1713; --acx: #ff9285; --sky: #9cc7d5; --k: #ff9a8c; --c: #8fd3e8; --f: #f3d27a; --s: #b7dda0; --n: #e3b8f2; --cm: #93a7b0; --pop: #22313a;
-  --i-oiseau: #f0473f; --i-aile: #8e1410; --i-oeil: #fff; --i-png: #5cc49a; --i-jpg: #f0a544; --i-gif: #bc95f2; --i-svg: #f2c744; --i-bmp: #62b0f0; --i-bmp2: #2c6da6; --i-webp: #4fc3d6; --i-dossier: var(--f); --i-fiche: var(--sky);
+  --i-oiseau: #f0473f; --i-aile: #8e1410; --i-oeil: #fff; --i-png: #5cc49a; --i-jpg: #f0a544; --i-gif: #bc95f2; --i-svg: #f2c744; --i-bmp: #62b0f0; --i-bmp2: #2c6da6; --i-webp: #4fc3d6; --i-wav: #f28bb5; --i-dossier: var(--f); --i-fiche: var(--sky);
   color-scheme: dark;
 }
 .tangara.clair {
   --chrome: #d3e8ee; --side: #eaf5f8; --ed: #ffffff; --line: #bcd6de; --tx: #13232a; --mu: #48606a; --hov: #dcedf2; --sel: #c3e0e9;
   --acx: #b3150f; --sky: #17607a; --k: #b3150f; --c: #0b6481; --f: #7a5200; --s: #2e6b1f; --n: #7a2e93; --cm: #566e78; --pop: #ffffff;
-  --i-oiseau: #cd1713; --i-aile: #6e0b08; --i-png: #1c8560; --i-jpg: #b4640a; --i-gif: #7b47c4; --i-svg: #967000; --i-bmp: #1f74bd; --i-bmp2: #8dbde6; --i-webp: #0f7f94;
+  --i-oiseau: #cd1713; --i-aile: #6e0b08; --i-png: #1c8560; --i-jpg: #b4640a; --i-gif: #7b47c4; --i-svg: #967000; --i-bmp: #1f74bd; --i-bmp2: #8dbde6; --i-webp: #0f7f94; --i-wav: #b8336f;
   color-scheme: light;
 }
 
@@ -66,6 +66,9 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .entete.simple > button { flex: none; height: 40px; }
 .entete-nom, .entete-droite { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .entete-droite { min-width: max-content; justify-content: flex-end; }
+.micro-ouvert { flex: none; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 600; }
+.tangara .couper-son { flex: none; height: 34px; min-height: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.micro-ouvert::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #e5342c; }
 .avis { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 18px; color: #13232a; background: #f3d27a; }
 .avis span { flex: 1; }
 
@@ -112,7 +115,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara .tailles button { flex: 1; padding: 0; text-align: center; }
 
 /* Centre */
-.centre { flex: 1 1 420px; min-width: 330px; display: flex; flex-direction: column; }
+/* 330 px est aussi CENTRE_MIN dans Colonnes.tsx. S'il manque de la place, l'écran rétrécit le premier, puis la colonne de gauche. */
+.centre { flex: 1 1 330px; min-width: 330px; display: flex; flex-direction: column; }
 .onglets { flex: none; min-height: 48px; display: flex; background: var(--side); border-bottom: 1px solid var(--line); }
 .onglets-liste { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
 .onglet { flex: none; display: flex; align-items: center; padding-right: 6px; border-top: 3px solid transparent; color: var(--mu); }
@@ -206,7 +210,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .accueil-bas { margin-top: auto; align-self: center; color: var(--mu); }
 
 /* Écran */
-.droite { container: colonne / inline-size; flex: 0 1 32%; min-width: 180px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); border-left: 1px solid var(--line); }
+.droite { container: colonne / inline-size; flex: 0 10000 32%; min-width: 180px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); border-left: 1px solid var(--line); }
 .titre-ecran { flex: none; height: 49px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 16px; }
 .titre-ecran h2 { flex: 1; }
 .plateau { position: relative; flex: none; align-self: center; width: 100%; }
@@ -214,7 +218,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .scene { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size; color: #000; background: linear-gradient(#e6f5f8 0 62%, #9cc7d5 62%); }
 .scene-objets { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .scene-oiseau { position: absolute; left: 57%; top: 33.5%; width: 36%; }
-.scene-note { position: absolute; left: 6%; top: 10%; width: 50%; font-size: clamp(12px, 5.5cqw, 18px); line-height: 1.4; color: #13232a; }
+.scene-note { position: absolute; left: 6%; top: 10%; width: 50%; font-size: clamp(12px, 5.5cqw, max(18px, 2.6cqw)); line-height: 1.4; color: #13232a; }
 .objet { position: absolute; left: 0; top: 0; }
 .personnage { transition: transform 0.1s linear; pointer-events: none; }
 .personnage img { position: absolute; transition: transform 0.1s linear; }
@@ -298,7 +302,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .apercu { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .apercu > div { flex: 1; min-height: 0; display: grid; place-items: center; padding: 32px; }
 .apercu img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; border: 1px solid var(--line); background: repeating-conic-gradient(#d5dee2 0 25%, #f6f9fa 0 50%) 0 0 / 24px 24px; }
-.apercu p { flex: none; display: flex; gap: 20px; padding: 12px 18px; background: var(--side); border-top: 1px solid var(--line); }
+.apercu audio { width: min(420px, 100%); }
+.apercu p { flex: none; min-height: 60px; display: flex; align-items: center; gap: 20px; padding: 12px 18px; background: var(--side); border-top: 1px solid var(--line); }
 
 /* Documentation */
 .objet-ligne { display: flex; align-items: center; }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, shell, systemPreferences } from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -6,12 +6,14 @@ import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
+import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
+import { enregistrerSon, sonsDuDossier, sonsPourJar } from './sons'
+import type { Wav } from './wav'
 
 const ADRESSE = 'tangara://app/'
 const INTERFACE = join(__dirname, '..', 'interface')
-const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'"
+const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src data:; font-src 'self' data:; connect-src 'self'"
 const ATTENTE_FERMETURE_MS = 3000
 const DELAI_BLOCAGE_MS = 10_000
 const FILTRE = [{ name: 'Programmes Tangara', extensions: ['tgr'] }]
@@ -27,6 +29,19 @@ let pannes: number[] = []
 let apresPanne = false
 /** Le plein écran demandé par la page, tant que l'ordinateur ne l'a pas fait. */
 let pleinVoulu: boolean | null = null
+let montrerFenetre = () => {}
+
+/** Fenêtre pour laquelle les textes ont leur taille normale. Au-delà, le mode simplifié les agrandit : il sert souvent au tableau. */
+const ORDINAIRE = { largeur: 1500, hauteur: 900 }
+const AGRANDI_MAX = 2.5
+let grossi = false
+
+function grossir() {
+  if (!fenetre || fenetre.isDestroyed()) return
+  const [largeur, hauteur] = fenetre.getContentSize() as [number, number]
+  const place = Math.min(largeur / ORDINAIRE.largeur, hauteur / ORDINAIRE.hauteur, AGRANDI_MAX)
+  fenetre.webContents.setZoomFactor(grossi ? Math.max(1, Math.round(place * 10) / 10) : 1)
+}
 let minuteriePlein: NodeJS.Timeout | undefined
 
 /** Une fenêtre qui vient d'apparaître, ou qui change déjà, peut ignorer la demande sans rien dire : on la refait. */
@@ -74,22 +89,30 @@ function creerFenetre() {
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
   fenetre = nouvelle
-  nouvelle.once('ready-to-show', () => {
+  let montree = false
+  const montrer = () => {
+    if (montree || nouvelle.isDestroyed()) return
+    montree = true
     // Pendant les tests, la fenêtre ne prend pas le clavier de la personne qui travaille.
     if (process.env.TANGARA_TEST) nouvelle.showInactive()
     else {
       if (!pleinVoulu) nouvelle.maximize()
       nouvelle.show()
+      nouvelle.webContents.focus()
     }
     // En mode simplifié, la page a déjà demandé le plein écran : une fenêtre cachée ne peut pas le prendre.
     appliquerPlein()
-  })
+  }
+  // La fenêtre attend que l'interface soit prête : une touche tapée trop tôt serait perdue. Jamais plus de trois secondes.
+  montrerFenetre = montrer
+  nouvelle.once('ready-to-show', () => setTimeout(montrer, 3000))
   const change = (actif: boolean) => {
     // macOS met une seconde à changer, et oublie ce qu'on lui demande pendant ce temps.
     if (pleinVoulu === !actif) return appliquerPlein()
     pleinVoulu = null
     nouvelle.webContents.send('pleinEcran', actif)
   }
+  nouvelle.on('resize', grossir)
   nouvelle.on('enter-full-screen', () => change(true))
   nouvelle.on('leave-full-screen', () => change(false))
 
@@ -103,7 +126,13 @@ function creerFenetre() {
 
   nouvelle.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   nouvelle.webContents.on('will-navigate', (evenement) => evenement.preventDefault())
-  nouvelle.webContents.session.setPermissionRequestHandler((_, __, repondre) => repondre(false))
+  // Seul le micro est permis : la page ne le demande que si le programme de l'élève enregistre un son.
+  nouvelle.webContents.session.setPermissionRequestHandler((_, permission, repondre, details) => {
+    const micro = permission === 'media' && details.requestingUrl.startsWith(ADRESSE) && 'mediaTypes' in details && details.mediaTypes?.join() === 'audio'
+    // macOS pose lui-même la question à l'élève la première fois.
+    if (micro && process.platform === 'darwin' && !process.env.TANGARA_TEST) void systemPreferences.askForMediaAccess('microphone').then(repondre, () => repondre(false))
+    else repondre(micro)
+  })
   nouvelle.webContents.on('render-process-gone', () => relancer(nouvelle))
   let blocage: NodeJS.Timeout | undefined
   nouvelle.on('unresponsive', () => (blocage = setTimeout(() => relancer(nouvelle), DELAI_BLOCAGE_MS)))
@@ -206,9 +235,12 @@ function installerDemandes() {
   repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ contenu: await lireProgramme(chemin), ...fiche(await vraiChemin(chemin)) })))
-  repondre('lireImage', (chemin: string) => essayer(async () => ({ source: await lireImage(chemin), ...fiche(await vraiChemin(chemin)) })))
+  repondre('lireMedia', (chemin: string) => essayer(async () => ({ source: await lireMedia(chemin), ...fiche(await vraiChemin(chemin)) })))
   repondre('images', (dossier: string) => imagesDuDossier(dossier))
+  repondre('sons', (dossier: string) => sonsDuDossier(dossier))
+  repondre('lireSon', (chemin: string) => essayer(() => lireSon(chemin)))
   repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(() => enregistrerImage(dossier, nom, adresse, remplacer)))
+  repondre('enregistrerSon', (dossier: string, nom: string, wav: Wav, remplacer: boolean) => essayer(() => enregistrerSon(dossier, nom, wav, remplacer)))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (nom: string, contenu: string) => {
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
@@ -225,7 +257,7 @@ function installerDemandes() {
     return essayer(async () => {
       // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
       if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
-      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, await imagesPourJar(dossier, contenu)))
+      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...(await imagesPourJar(dossier, contenu)), ...(await sonsPourJar(dossier, contenu))]))
       return fiche(chemin)
     })
   })
@@ -241,6 +273,11 @@ function installerDemandes() {
     pleinVoulu = fenetre.isFullScreen() === actif ? null : actif
     appliquerPlein()
   })
+  repondre('grossir', (actif: boolean) => {
+    grossi = actif
+    grossir()
+  })
+  repondre('pret', () => montrerFenetre())
   repondre('quitter', () => fenetre?.close())
   repondre('fermeturePrete', () => fenetre?.destroy())
 }

@@ -2,13 +2,22 @@ import { Attente, ErreurTangara, nomProche, type Classe, type Commande } from '.
 import type { FichierImage } from '../moteur/protocole'
 import { COMMANDES_COMMUNES, COMMANDES_TAILLE, ObjetSimple } from './commun'
 import { lireCouleur } from './couleurs'
-import type { FenetreMonde, Monde } from './monde'
+import { chercherFichier, enregistrerFichier, memeNom, type Sorte } from './fichiers'
+import type { Monde } from './monde'
 
-/** Essayées dans cet ordre quand l'élève n'écrit pas la fin du nom, comme dans l'ancien Tangara. */
-const FINS = ['png', 'bmp', 'gif', 'jpg', 'jpeg']
-const simplifier = (nom: string) => nom.trim().replaceAll('\\', '/').normalize().toLowerCase()
-const finDe = (nom: string) => /[^/]\.([^./]*)$/.exec(nom)?.[1] ?? null
-const nomSeul = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1)
+const IMAGES: Sorte = {
+  fins: ['png', 'bmp', 'gif', 'jpg', 'jpeg'],
+  absent: (nom) => `il n'y a pas d'image "${nom}" dans ton dossier`,
+  ranger: 'Range l\'image dans le même dossier que ton programme.',
+  trouves: 'Images trouvées',
+  abime: (nom) => [`l'image "${nom}" est abîmée`, 'Le fichier est bien là, mais Tangara n\'arrive pas à le lire. Remplace-le par une autre copie de l\'image.'],
+  inconnu: (nom) => [`Tangara ne sait pas afficher "${nom}"`, 'Choisis une image dont le nom finit par .png, .jpg, .gif ou .bmp.'],
+  finsEcrites: ['png', 'jpg', 'jpeg'],
+  nomInterdit: (nom) => [`"${nom}" ne peut pas être un nom d'image`, 'Écris un nom simple, par exemple "dessin.png".'],
+  finInterdite: (fin) => [`Tangara ne sait pas enregistrer un dessin en .${fin}`, 'Choisis un nom qui finit par .png ou .jpg.'],
+  remplacer: (nom) => `L'image ${nom} existe déjà. La remplacer ?`,
+  garder: 'Garder l\'ancienne',
+}
 
 export function lireTransparence(valeur: number): number {
   if (valeur < 0 || valeur > 100) throw new ErreurTangara('la transparence va de 0 à 100', '0 montre toute l\'image, 100 la rend invisible.')
@@ -16,29 +25,12 @@ export function lireTransparence(valeur: number): number {
 }
 
 /** Vrai si l'élève parle de la même image, avec ou sans la fin de son nom. */
-export function memeNom(connu: string, voulu: string): boolean {
-  const [a, b] = [simplifier(connu), simplifier(voulu)]
-  return a === b || (finDe(b) === null && FINS.some((fin) => a === `${b}.${fin}`))
-}
+export const memeImage = (connu: string, voulu: string) => memeNom(connu, voulu, IMAGES)
 
-/** Trouve une image du dossier du programme, ou explique ce qui ne va pas. */
 export function chercherImage(monde: Monde, nom: string): FichierImage {
-  const voulu = simplifier(nom)
-  const essais = finDe(voulu) === null ? FINS.map((fin) => `${voulu}.${fin}`) : [voulu]
-  const connues = monde.images.map((image) => ({ image, nom: simplifier(image.nom) }))
-  for (const essai of essais) {
-    // Un ancien programme peut garder le chemin d'un autre ordinateur : le nom du fichier suffit.
-    const trouvee = connues.find((c) => c.nom === essai) ?? connues.find((c) => nomSeul(c.nom) === nomSeul(essai))
-    if (trouvee?.image.abimee) throw new ErreurTangara(`l'image "${trouvee.image.nom}" est abîmée`, 'Le fichier est bien là, mais Tangara n\'arrive pas à le lire. Remplace-le par une autre copie de l\'image.')
-    if (trouvee) return trouvee.image
-  }
-  const titre = `il n'y a pas d'image "${nom}" dans ton dossier`
-  const fin = finDe(voulu)
-  if (fin !== null && !FINS.includes(fin)) throw new ErreurTangara(`Tangara ne sait pas afficher "${nom}"`, 'Choisis une image dont le nom finit par .png, .jpg, .gif ou .bmp.')
-  if (connues.length === 0) throw new ErreurTangara(titre, 'Range l\'image dans le même dossier que ton programme.')
-  const noms = monde.images.map((i) => i.nom)
-  const proche = nomProche(nom, noms)
-  throw new ErreurTangara(titre, proche ? `Tu voulais peut-être écrire "${proche}".` : `Images trouvées : ${noms.slice(0, 5).join(', ')}${noms.length > 5 ? '…' : '.'}`)
+  const image = chercherFichier(monde.images, nom, IMAGES)
+  if (image.coupee) monde.avertir(`Il manque la fin de l'image "${image.nom}".`, 'Le fichier a été coupé, par exemple pendant une copie. Remplace-le par une autre copie de l\'image.')
+  return image
 }
 
 export class Image extends ObjetSimple {
@@ -167,26 +159,8 @@ export class Feuille extends ObjetSimple {
     this.monde.change = true
   }
 
-  /** Le programme attend que l'image soit écrite : il peut la charger juste après. */
   enregistrer(demande: string): Attente {
-    const fin = finDe(demande.trim())
-    const nom = fin === null ? `${demande.trim()}.png` : demande.trim()
-    if (/[\\/:*?"<>|]/.test(nom) || nom.startsWith('.')) throw new ErreurTangara(`"${demande}" ne peut pas être un nom d'image`, 'Écris un nom simple, par exemple "dessin.png".')
-    if (fin !== null && !['png', 'jpg', 'jpeg'].includes(fin.toLowerCase())) throw new ErreurTangara(`Tangara ne sait pas enregistrer un dessin en .${fin}`, 'Choisis un nom qui finit par .png ou .jpg.')
-    let fini = false
-    const ecrire = () => this.monde.enregistrer({ nom, largeur: this.largeur, hauteur: this.hauteur, gestes: [...this.gestes] }, () => (fini = true))
-    if (!this.monde.images.some((i) => simplifier(i.nom) === simplifier(nom))) {
-      ecrire()
-      return new Attente(0, () => fini)
-    }
-    const fenetre: FenetreMonde = {
-      id: this.monde.numero(),
-      texte: `L'image ${nom} existe déjà. La remplacer ?`,
-      boutons: ['Remplacer', 'Garder l\'ancienne'],
-      repondre: (choix) => (choix === 0 ? ecrire() : (fini = true)),
-    }
-    this.monde.ouvrir(fenetre)
-    return new Attente(0, () => fini)
+    return enregistrerFichier(this.monde, demande, IMAGES, this.monde.images, (nom, suite) => this.monde.enregistrer({ nom, largeur: this.largeur, hauteur: this.hauteur, gestes: [...this.gestes] }, suite))
   }
 
   dessiner() {

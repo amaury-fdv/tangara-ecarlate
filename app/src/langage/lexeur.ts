@@ -182,6 +182,9 @@ const PROGRAMME_AVANT = /^\s*\+\s*[\p{L}\p{N}(]/u
 const PROGRAMME_APRES = /[\p{L}\p{N})]\s*\+\s*$/u
 const MAX_ESSAIS = 500
 
+/** Les guillemets ouvrants d'une lecture, du dernier au premier. */
+type Ouvrants = { place: number; avant: Ouvrants } | null
+
 interface Niveau {
   /** Début du morceau en cours : depuis le guillemet précédent de ce niveau. */
   depuis: number
@@ -202,10 +205,13 @@ function choisirGuillemets(source: string, debut: number): Set<number> | null {
   const fin = finLigne === -1 ? source.length : finLigne
   // L'ancienne écriture dit elle-même où sont les guillemets intérieurs.
   if (source.slice(debut, fin).includes('#"')) return null
+  // Chaque guillemet demande au moins un essai : une ligne qui en a trop serait abandonnée de toute façon.
+  let nombre = 0
+  for (let i = source.indexOf('"', debut); i >= 0 && i < fin; i = source.indexOf('"', i + 1)) if (++nombre > MAX_ESSAIS * 2) return null
   let essais = 0
-  let meilleur: { defauts: number; ouvrants: Set<number> } | null = null
+  let meilleur: { defauts: number; ouvrants: Ouvrants } | null = null
 
-  const chercher = (depart: number, pile: Niveau[], ouvrants: Set<number>, defauts: number): void => {
+  const chercher = (depart: number, pile: Niveau[], ouvrants: Ouvrants, defauts: number): void => {
     if (++essais > MAX_ESSAIS || (meilleur && defauts >= meilleur.defauts)) return
     const niveau = pile.at(-1)!
     let i = depart
@@ -220,7 +226,7 @@ function choisirGuillemets(source: string, debut: number): Set<number> | null {
     }
     const morceau = source.slice(niveau.depuis, i)
     const ouvertes = niveau.ouvertes + parentheses(morceau)
-    const ouvrir = () => chercher(i + 1, [...pile.slice(0, -1), { ...niveau, ouvertes }, { depuis: i + 1, programme: false, ouvertes: 0 }], new Set(ouvrants).add(i), defauts)
+    const ouvrir = () => chercher(i + 1, [...pile.slice(0, -1), { ...niveau, ouvertes }, { depuis: i + 1, programme: false, ouvertes: 0 }], { place: i, avant: ouvrants }, defauts)
     const fermer = () => {
       if (pile.length === 1 || !APRES_TEXTE.test(source.slice(i + 1, fin))) return
       const douteux = niveau.programme ? Number(ouvertes !== 0) : Number(PROGRAMME_AVANT.test(morceau)) + Number(PROGRAMME_APRES.test(morceau))
@@ -237,8 +243,12 @@ function choisirGuillemets(source: string, debut: number): Set<number> | null {
       ouvrir()
     }
   }
-  chercher(debut + 1, [{ depuis: debut, programme: true, ouvertes: 0 }, { depuis: debut + 1, programme: false, ouvertes: 0 }], new Set(), 0)
-  return essais > MAX_ESSAIS ? null : (meilleur as { ouvrants: Set<number> } | null)?.ouvrants ?? null
+  chercher(debut + 1, [{ depuis: debut, programme: true, ouvertes: 0 }, { depuis: debut + 1, programme: false, ouvertes: 0 }], null, 0)
+  const trouve = meilleur as { ouvrants: Ouvrants } | null
+  if (essais > MAX_ESSAIS || !trouve) return null
+  const places = new Set<number>()
+  for (let o = trouve.ouvrants; o; o = o.avant) places.add(o.place)
+  return places
 }
 
 function lireTexteImbrique(source: string, debut: number, ouvrants: Set<number> | null): { contenu: string; fin: number } | null {

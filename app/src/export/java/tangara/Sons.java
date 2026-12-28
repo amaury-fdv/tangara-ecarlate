@@ -1,0 +1,282 @@
+package tangara;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.FloatControl;
+import javax.sound.sampled.LineEvent;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.TargetDataLine;
+import javax.sound.sampled.UnsupportedAudioFileException;
+
+/** Les haut-parleurs et le micro. Suit la liste de sons que le moteur envoie, comme sono.ts dans Tangara. */
+class Sons {
+  /** Début de la source d'un son qui vient du micro. */
+  private static final String MICRO = "micro:";
+  private static final AudioFormat VOIX = new AudioFormat(44100f, 16, 1, true, false);
+  /** Un peu plus que la limite du moteur, qui finit l'enregistrement normalement. */
+  private static final int MICRO_MAX = 125 * 44100 * 2;
+  /** Pendant les tests, une note remplace le micro de la personne qui travaille. */
+  private static final boolean ESSAI = Boolean.getBoolean("tangara.essai");
+  /** Combien de sons ont vraiment commencé : lu par les tests. */
+  static volatile int joues;
+
+  /** Un son lu, prêt à être écouté. */
+  private static class Contenu {
+    final AudioFormat format;
+    final byte[] octets;
+
+    Contenu(AudioFormat format, byte[] octets) {
+      this.format = format;
+      this.octets = octets;
+    }
+
+    int place(double ms) {
+      return (int) Math.max(0, Math.min(octets.length, (long) (ms * format.getFrameRate() / 1000) * format.getFrameSize()));
+    }
+
+    int duree() {
+      return (int) Math.max(1, octets.length / format.getFrameSize() * 1000L / (long) format.getFrameRate());
+    }
+  }
+
+  /** Voir LectureSon dans protocole.ts. */
+  static class Lecture {
+    final int numero;
+    final String source;
+    final double depuis;
+    final double fin;
+    final double volume;
+
+    Lecture(org.mozilla.javascript.Scriptable s) {
+      numero = (int) Moteur.nombre(s, "numero");
+      source = Moteur.texte(s, "source");
+      depuis = Moteur.nombre(s, "depuis");
+      fin = Moteur.nombre(s, "fin");
+      volume = Moteur.nombre(s, "volume");
+    }
+  }
+
+  /** Ouvrir un haut-parleur ou un micro peut prendre du temps : le programme et la fenêtre n'attendent pas. */
+  private final ExecutorService fil = Executors.newSingleThreadExecutor(r -> {
+    Thread t = new Thread(r, "sons");
+    t.setDaemon(true);
+    return t;
+  });
+  /** Les sons connus. Null : fini, ou impossible à écouter. */
+  private final Map<Integer, Clip> lectures = new HashMap<>();
+  private final Map<String, Contenu> lus = new ConcurrentHashMap<>();
+  private final Consumer<Boolean> signe;
+  private Ecouteur micro;
+  private int numeroVoix;
+
+  /** `signe` reçoit vrai quand le micro s'ouvre, faux quand il se ferme. */
+  Sons(Consumer<Boolean> signe) {
+    this.signe = signe;
+  }
+
+  // ----- Écouter -----
+
+  void montrer(List<Lecture> voulues) {
+    fil.execute(() -> {
+      for (Integer numero : List.copyOf(lectures.keySet())) {
+        if (voulues.stream().anyMatch(v -> v.numero == numero)) continue;
+        Clip clip = lectures.remove(numero);
+        if (clip != null) clip.close();
+      }
+      for (Lecture v : voulues) {
+        if (!lectures.containsKey(v.numero)) lectures.put(v.numero, jouer(v));
+        else if (lectures.get(v.numero) != null) regler(lectures.get(v.numero), v.volume);
+      }
+    });
+  }
+
+  /** Null si on ne peut pas l'écouter, par exemple sans haut-parleur : le programme continue sans bruit. */
+  private Clip jouer(Lecture v) {
+    Contenu contenu = lire(v.source);
+    if (contenu == null) return null;
+    int debut = contenu.place(v.depuis);
+    int longueur = contenu.place(v.fin) - debut;
+    if (longueur <= 0) return null;
+    try {
+      Clip clip = AudioSystem.getClip();
+      clip.open(contenu.format, contenu.octets, debut, longueur);
+      regler(clip, v.volume);
+      clip.addLineListener(e -> {
+        // Pas ici : fermer un son depuis son propre fil peut tout bloquer.
+        if (e.getType() == LineEvent.Type.STOP) fil.execute(() -> {
+          clip.close();
+          if (lectures.get(v.numero) == clip) lectures.put(v.numero, null);
+        });
+      });
+      clip.start();
+      joues++;
+      return clip;
+    } catch (LineUnavailableException | IllegalArgumentException | IllegalStateException | SecurityException e) {
+      return null;
+    }
+  }
+
+  private static void regler(Clip clip, double volume) {
+    if (!clip.isOpen() || !clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) return;
+    FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+    double decibels = volume <= 0 ? gain.getMinimum() : 20 * Math.log10(volume);
+    gain.setValue((float) Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), decibels)));
+  }
+
+  /** Null si ce son ne peut pas être lu. */
+  private Contenu lire(String source) {
+    return lus.computeIfAbsent(source, s -> {
+      if (s.startsWith(MICRO)) return null;
+      try (InputStream entree = s.startsWith(Images.FICHIER) ? new java.io.FileInputStream(s.substring(Images.FICHIER.length())) : Sons.class.getResourceAsStream("/" + s)) {
+        if (entree == null) return null;
+        AudioInputStream son = AudioSystem.getAudioInputStream(new BufferedInputStream(entree));
+        AudioFormat f = son.getFormat();
+        // Un fichier posé à côté du .jar peut être écrit autrement : on le ramène au genre que tous les ordinateurs connaissent.
+        AudioFormat simple = new AudioFormat(f.getSampleRate(), 16, f.getChannels(), true, false);
+        if (!f.matches(simple)) son = AudioSystem.getAudioInputStream(simple, son);
+        byte[] octets = son.readAllBytes();
+        return octets.length < simple.getFrameSize() ? null : new Contenu(simple, octets);
+      } catch (IOException | UnsupportedAudioFileException | IllegalArgumentException e) {
+        return null;
+      }
+    });
+  }
+
+  // ----- Enregistrer -----
+
+  /** Le micro, écouté dans son propre fil. */
+  private static class Ecouteur extends Thread {
+    private final TargetDataLine ligne;
+    private final ByteArrayOutputStream entendu = new ByteArrayOutputStream();
+    private volatile boolean ouvert = true;
+
+    Ecouteur() throws LineUnavailableException {
+      super("micro");
+      setDaemon(true);
+      ligne = ESSAI ? null : AudioSystem.getTargetDataLine(VOIX);
+      if (ligne != null) {
+        ligne.open(VOIX);
+        ligne.start();
+      }
+    }
+
+    @Override
+    public void run() {
+      byte[] morceau = new byte[4410];
+      while (ouvert && entendu.size() < MICRO_MAX) {
+        int n = ligne != null ? ligne.read(morceau, 0, morceau.length) : note(morceau);
+        if (n <= 0) break;
+        entendu.write(morceau, 0, n);
+      }
+      if (ligne != null) ligne.close();
+    }
+
+    private int note(byte[] morceau) {
+      for (int n = 0; n < morceau.length; n += 2) {
+        int v = (int) (8000 * Math.sin((entendu.size() + n) / 32.0));
+        morceau[n] = (byte) v;
+        morceau[n + 1] = (byte) (v >> 8);
+      }
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException e) {
+        return 0;
+      }
+      return morceau.length;
+    }
+
+    byte[] finir() {
+      ouvert = false;
+      if (ligne != null) ligne.stop();
+      try {
+        join(1000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return entendu.toByteArray();
+    }
+  }
+
+  /** `suite` reçoit null quand le micro est prêt, sinon ce qui ne va pas. */
+  void ouvrirMicro(Consumer<String> suite) {
+    fil.execute(() -> {
+      fermer();
+      String probleme = null;
+      try {
+        micro = new Ecouteur();
+        micro.start();
+        signe.accept(true);
+      } catch (LineUnavailableException | IllegalArgumentException | SecurityException e) {
+        probleme = "Ce programme ne trouve pas de micro qui marche. Branche un micro, puis réessaie.";
+      }
+      suite.accept(probleme);
+    });
+  }
+
+  /** `suite` reçoit la source du son et sa durée. La source est null s'il n'y a rien. */
+  void finirMicro(BiConsumer<String, Integer> suite) {
+    fil.execute(() -> {
+      byte[] octets = fermer();
+      if (octets.length < 2) {
+        suite.accept(null, 0);
+        return;
+      }
+      String source = MICRO + ++numeroVoix;
+      Contenu voix = new Contenu(VOIX, octets);
+      lus.put(source, voix);
+      suite.accept(source, voix.duree());
+    });
+  }
+
+  void fermerMicro() {
+    fil.execute(this::fermer);
+  }
+
+  private byte[] fermer() {
+    if (micro == null) return new byte[0];
+    byte[] octets = micro.finir();
+    micro = null;
+    signe.accept(false);
+    return octets;
+  }
+
+  // ----- Fichiers -----
+
+  static String sourceDe(String nom) {
+    return Images.FICHIER + new File(Images.dossier(), nom).getPath();
+  }
+
+  /** En millièmes de seconde. 0 si ce son ne peut pas être lu. */
+  int duree(String source) {
+    Contenu contenu = lire(source);
+    return contenu == null ? 0 : contenu.duree();
+  }
+
+  /** Écrit une partie d'un son à côté du .jar. */
+  void enregistrer(String nom, String source, double debut, double fin) throws IOException {
+    Contenu contenu = lire(source);
+    if (contenu == null) throw new IOException("son perdu");
+    int depart = contenu.place(debut);
+    int longueur = Math.max(contenu.format.getFrameSize(), contenu.place(fin) - depart);
+    AudioInputStream partie = new AudioInputStream(new ByteArrayInputStream(contenu.octets, depart, longueur), contenu.format, longueur / contenu.format.getFrameSize());
+    Images.deposer(nom, fichier -> AudioSystem.write(partie, AudioFileFormat.Type.WAVE, fichier));
+    lus.remove(sourceDe(nom));
+  }
+}

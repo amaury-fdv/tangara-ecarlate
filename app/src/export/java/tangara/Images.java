@@ -109,19 +109,28 @@ class Images {
     }
   }
 
-  /** Écrit un dessin à côté du .jar, et renvoie sa source. */
-  static String enregistrer(BufferedImage image, String nom) throws IOException {
+  interface Ecriture {
+    void faire(File fichier) throws IOException;
+  }
+
+  /** Écrit un fichier à côté du .jar. D'abord sous un autre nom : une coupure ne laisse rien à moitié écrit. */
+  static File deposer(String nom, Ecriture ecriture) throws IOException {
     File fichier = new File(dossier(), nom);
-    // D'abord à côté : une coupure ne laisse pas une image à moitié écrite.
     File provisoire = new File(dossier(), "." + nom + ".tmp");
     try {
-      if (!ImageIO.write(image, nom.toLowerCase().endsWith(".png") ? "png" : "jpg", provisoire)) throw new IOException("format inconnu");
+      ecriture.faire(provisoire);
       java.nio.file.Files.move(provisoire.toPath(), fichier.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     } finally {
       provisoire.delete();
     }
-    String source = FICHIER + fichier.getPath();
-    LUES.remove(source);
-    return source;
+    return fichier;
+  }
+
+  /** Écrit un dessin à côté du .jar. */
+  static void enregistrer(BufferedImage image, String nom) throws IOException {
+    File fichier = deposer(nom, f -> {
+      if (!ImageIO.write(image, nom.toLowerCase().endsWith(".png") ? "png" : "jpg", f)) throw new IOException("format inconnu");
+    });
+    LUES.remove(FICHIER + fichier.getPath());
   }
 }

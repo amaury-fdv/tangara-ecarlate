@@ -3897,5 +3897,7 @@
 "e = new Animation(\"étoile\"); e.définirEllipseCollision(50, 50, 90, 60); e.afficherZoneCollision(true); f = new Animation(\"chateau.png\"); f.définirPosition(80, 0); l = new Liste(); e.récupérerObjetsChevauchés(l); tangara.écrire(l.récupérerTaille()); e.afficherImage(\"nuit\");",
 "sol = new Bloc(\"chateau.png\"); sol.définirPosition(0, 250); p = new Promeneur(\"étoile\"); p.ajouterBloc(sol); p.peutTomber(true); tangara.attendre(1000); tangara.écrire(p.récupérerCoordonnéeY()); p.sauter(); p.avancer(40); tangara.attendre(1000); tangara.écrire(p.récupérerCoordonnéeX() + \" \" + p.récupérerCoordonnéeY());",
 "l = new Liste(); l.ajouter(new Hasard()); l.ajouter(l.récupérer(1)); while (l.aEncoreDesObjets()) l.retirer(l.récupérerObjetSuivant()); tangara.écrire(l.récupérerTaille()); l.récupérer(1);",
-"Object[] t = new Object[1000]; int i = 0; while (true) { t[i] = new int[1000000]; i++; }"
+"Object[] t = new Object[1000]; int i = 0; while (true) { t[i] = new int[1000000]; i++; }",
+"s = new Son(\"miaou\"); s.écouter(); tangara.attendre(100); s.pause(); s.pause(); s.définirGain(5); s.rendreMuet(true); s.écouterDepuis(200); s.supprimerAvant(100); s.supprimerAprès(300); s.écouter(); s.écouterDepuis(300);",
+"v = new Son(); v.enregistrer(); tangara.attendre(200); v.sauvegarderSon(\"voix\"); v.écouter(); tangara.écrire(\"fini\"); w = new Son(\"voix.wav\"); w.arrêter(); w.pause(); x = new Son(); x.écouter();"
 ]

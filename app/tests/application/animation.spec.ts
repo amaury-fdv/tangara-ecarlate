@@ -15,6 +15,8 @@ test('les démos d\'Animation et de Promeneur bougent, se touchent et réagissen
   // Elle s'arrête contre le château, et devient un soleil.
   await expect.poll(async () => (await place('etoile'))[0]).toBeGreaterThan(250)
   await expect(t.page.getByRole('img', { name: 'etoile, soleil.png' })).toBeVisible()
+  // Le dernier déplacement glisse encore un vingtième de seconde à l'écran.
+  await expect.poll(() => t.page.locator('[data-nom=etoile]').evaluate((e) => e.getAnimations().length)).toBe(0)
   const arret = await place('etoile')
   await t.page.waitForTimeout(400)
   expect(await place('etoile')).toEqual(arret)

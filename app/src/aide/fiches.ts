@@ -104,6 +104,14 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     ],
     exemple: demo('chateau = new Image("chateau.png");\nchateau.définirPosition(60, 200);\n\netoile = new Image("etoile.gif");\netoile.définirPosition(420, 40);\ntangara.attendre(800);\netoile.descendre(120);\nchateau.encadrer(true);'),
   },
+  Son: {
+    aSavoir: [
+      'Range tes sons dans le même dossier que ton programme, ou dans un dossier Sons à côté de lui.',
+      'Tangara lit les fichiers .wav. Si tu n\'écris pas la fin du nom, il ajoute .wav.',
+      'Pour enregistrer ta voix : voix.enregistrer(); puis tangara.attendre(3000); puis voix.arrêter(); et voix.écouter();. Un enregistrement dure deux minutes au maximum.',
+    ],
+    exemple: demo('miaou = new Son("miaou.wav");\nbouton = new Bouton("Miaou !");\nbouton.définirPosition(60, 60);\nbouton.ajouterCommande("miaou.écouter()");', 'Clique sur le bouton de la démo.'),
+  },
   Dessin: {
     exemple: demo('feuille = new Dessin();\nfeuille.définirPosition(60, 50);\nfeuille.définirLargeur(520);\nfeuille.définirHauteur(370);\nfeuille.définirCouleur("bleu");\nfeuille.définirMode("crayon");', 'Dessine sur la feuille avec la souris ou le doigt.'),
   },
@@ -166,6 +174,10 @@ const AJOUTS: Record<string, Section> = {
 
 /** Des commandes qui ne marcheraient pas telles quelles dans la démo, ou qui parlent d'un objet absent. */
 const CODES: Record<string, Partial<Commande>> = {
+  // Le son de la démo dure moins d'une seconde.
+  'miaou.écouterDepuis(1000);': { code: 'miaou.écouterDepuis(200);', texte: 'Commence un peu après le début. 1000 vaut une seconde.' },
+  'miaou.supprimerAvant(500);': { code: 'miaou.supprimerAvant(200);' },
+  'miaou.supprimerAprès(3000);': { code: 'miaou.supprimerAprès(500);' },
   'feuille.chargerImage("dessin.png");': { code: 'feuille.chargerImage("foret.jpg");' },
   'etoile.siCollision("etoile.arrêter()");': { texte: 'Quand elle touche une autre animation ou un promeneur.' },
   'etoile.récupérerObjetsChevauchés(liste);': { code: 'liste = new Liste(); etoile.récupérerObjetsChevauchés(liste);' },

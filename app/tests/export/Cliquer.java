@@ -49,10 +49,21 @@ public class Cliquer {
         throw new RuntimeException(e);
       }
       System.out.println("TITRE " + f.getTitle());
+      System.out.println("SONS " + sons());
       System.out.println("TAILLE " + ecran.getWidth() + " " + ecran.getHeight());
       System.out.println("MESSAGES " + messages(f.getContentPane()).replace('\n', '|'));
     });
     System.exit(0);
+  }
+
+  private static Object sons() {
+    try {
+      var joues = Class.forName("tangara.Sons").getDeclaredField("joues");
+      joues.setAccessible(true);
+      return joues.get(null);
+    } catch (ReflectiveOperationException e) {
+      return e;
+    }
   }
 
   private static void faire(Component ecran, String genre, String valeur) {
