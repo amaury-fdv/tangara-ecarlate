@@ -1,6 +1,7 @@
 package tangara;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -12,16 +13,24 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.ImageIcon;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 
 /** L'écran de Tangara, de 640 sur 480, ou la partie choisie par un Cadre. Il est agrandi pour remplir la fenêtre. */
 class Ecran extends JPanel {
@@ -31,6 +40,7 @@ class Ecran extends JPanel {
   private static final Color SOL = new Color(0x9cc7d5);
   private List<Dessin> dessins = List.of();
   private final Map<Integer, JTextField> cases = new HashMap<>();
+  private final Map<Integer, JComboBox<String>> listes = new HashMap<>();
   private final Set<String> touches = new HashSet<>();
   private boolean ecritParLeProgramme;
   /** Numéro de la feuille où un geste est commencé, ou 0. */
@@ -51,7 +61,7 @@ class Ecran extends JPanel {
       public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
         enfonce = sous(e);
-        if (enfonce instanceof Dessin.Photo) {
+        if (enfonce != null && enfonce.suitSouris()) {
           if (e.getButton() == MouseEvent.BUTTON1) signaler("appui", e);
           else enfonce = null;
           return;
@@ -71,7 +81,7 @@ class Ecran extends JPanel {
       /** Comme dans Tangara, un clic compte si on relâche sur le même objet. */
       @Override
       public void mouseReleased(MouseEvent e) {
-        if (enfonce instanceof Dessin.Photo) {
+        if (enfonce != null && enfonce.suitSouris()) {
           if (e.getButton() != MouseEvent.BUTTON1) return;
           signaler("fin", e);
           enfonce = null;
@@ -89,7 +99,7 @@ class Ecran extends JPanel {
 
       @Override
       public void mouseDragged(MouseEvent e) {
-        if (enfonce instanceof Dessin.Photo) {
+        if (enfonce != null && enfonce.suitSouris()) {
           signaler("glisse", e);
           return;
         }
@@ -230,7 +240,61 @@ class Ecran extends JPanel {
       cases.put(d.id, champ);
     }
     for (JTextField champ : avant.values()) remove(champ);
+  }
+
+  /** Pose une vraie liste sur chaque BoutonCouleur. */
+  private void poserListes() {
+    Map<Integer, JComboBox<String>> avant = new HashMap<>(listes);
+    listes.clear();
+    for (Dessin d : dessins) {
+      if (!(d instanceof Dessin.Couleurs)) continue;
+      Dessin.Couleurs c = (Dessin.Couleurs) d;
+      JComboBox<String> liste = avant.remove(d.id);
+      if (liste == null) {
+        JComboBox<String> nouvelle = new JComboBox<>(c.couleurs.keySet().toArray(new String[0]));
+        // La liste du Mac garde toujours la même hauteur : celle-ci remplit la place demandée.
+        nouvelle.setUI(new BasicComboBoxUI());
+        nouvelle.setBackground(Color.WHITE);
+        nouvelle.setBorder(BorderFactory.createLineBorder(new Color(0x13232a), 2));
+        nouvelle.setMaximumRowCount(c.couleurs.size());
+        nouvelle.setRenderer(new Pastilles(c.couleurs));
+        nouvelle.setSelectedItem(c.choisie);
+        nouvelle.addActionListener(e -> {
+          if (!ecritParLeProgramme) moteur.saisir(d.id, (String) nouvelle.getSelectedItem(), true);
+        });
+        add(nouvelle);
+        liste = nouvelle;
+      } else if (!liste.isPopupVisible() && !c.choisie.equals(liste.getSelectedItem())) {
+        ecritParLeProgramme = true;
+        liste.setSelectedItem(c.choisie);
+        ecritParLeProgramme = false;
+      }
+      listes.put(d.id, liste);
+    }
+    for (JComboBox<String> liste : avant.values()) remove(liste);
     doLayout();
+  }
+
+  /** Le nom de chaque couleur, avec un petit carré de cette couleur. */
+  private static class Pastilles extends DefaultListCellRenderer {
+    private final Map<String, Color> couleurs;
+
+    Pastilles(Map<String, Color> couleurs) {
+      this.couleurs = couleurs;
+    }
+
+    @Override
+    public Component getListCellRendererComponent(JList<?> liste, Object nom, int rang, boolean choisi, boolean actif) {
+      super.getListCellRendererComponent(liste, nom, rang, choisi, actif);
+      int cote = Math.max(10, getFont().getSize());
+      BufferedImage carre = new BufferedImage(cote, cote, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = carre.createGraphics();
+      g.setColor(couleurs.getOrDefault(String.valueOf(nom), Color.BLACK));
+      g.fillRect(1, 1, cote - 2, cote - 2);
+      g.dispose();
+      setIcon(new ImageIcon(carre));
+      return this;
+    }
   }
 
   @Override
@@ -239,7 +303,7 @@ class Ecran extends JPanel {
     double gauche = (getWidth() - partie.getWidth() * k) / 2 - partie.getX() * k;
     double haut = (getHeight() - partie.getHeight() * k) / 2 - partie.getY() * k;
     for (Dessin d : dessins) {
-      JTextField champ = cases.get(d.id);
+      JComponent champ = cases.containsKey(d.id) ? cases.get(d.id) : listes.get(d.id);
       if (champ == null) continue;
       champ.setBounds((int) Math.round(gauche + d.x * k), (int) Math.round(haut + d.y * k), (int) Math.round(d.largeur * k), (int) Math.round(d.hauteur * k));
       champ.setFont(champ.getFont().deriveFont((float) (Math.max(8, Math.min(40, d.hauteur * 0.55)) * k)));
@@ -262,6 +326,7 @@ class Ecran extends JPanel {
       partie = new Rectangle2D.Double(d.x, d.y, d.largeur, d.hauteur);
     }
     poserCases();
+    poserListes();
     repaint();
   }
 

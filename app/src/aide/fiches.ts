@@ -142,6 +142,23 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   Information: {
     aSavoir: ['Le message ne s\'affiche pas tout seul : il faut écrire message.montrer();', 'Le programme attend que le message soit fermé, exécute les commandes du message, puis continue.'],
   },
+  Variateur: {
+    aSavoir: [
+      'Il faut une image pour chaque état. Ici, la poignée est plus loin dans chaque image.',
+      'Place l\'origine à l\'endroit de la poignée dans la première image. afficherOrigine(true) la montre.',
+      'Pour un bouton qui tourne, 0 est à droite, 90 en haut, 180 à gauche et 270 en bas.',
+    ],
+    exemple: demo('rond = new Cercle(420, 240, 40);\n\nvolume = new Variateur();\nvolume.définirPosition(40, 220);\nvolume.définirOrigine(20, 20);\nvolume.ajouterEtat(0, "curseur-0.png");\nvolume.ajouterEtat(50, "curseur-50.png");\nvolume.ajouterEtat(100, "curseur-100.png");\nvolume.ajouterCommande(0, "rond.définirRayon(40)");\nvolume.ajouterCommande(50, "rond.définirRayon(80)");\nvolume.ajouterCommande(100, "rond.définirRayon(120)");', 'Tire la poignée rouge avec la souris.'),
+  },
+  AffichageSon: {
+    exemple: demo('miaou = new Son("miaou.wav");\nvague = new AffichageSon(miaou);\nvague.définirPosition(40, 100);\nvague.définirLargeur(560);\nfor (i = 0; i < 29; i++) {\n    vague.zoomer();\n}\nmiaou.écouter();'),
+    inserer: 'miaou = new Son("miaou.wav");\nvague = new AffichageSon(miaou);',
+    creer: [
+      { code: 'vague = new AffichageSon();', texte: 'Un affichage encore vide.' },
+      { code: 'miaou = new Son("miaou.wav"); vague = new AffichageSon(miaou);', texte: 'Montre tout de suite ce son.' },
+    ],
+    aSavoir: ['Clique sur le son pour choisir un endroit. miaou.écouterDepuis(vague.récupérerPositionCurseur()); l\'écoute à partir de là.'],
+  },
   Suiveur: {
     aSavoir: [
       'Place le suiveur sur le chemin avant de le faire avancer. S\'il est à côté, il rejoint le point le plus proche.',
@@ -213,6 +230,8 @@ const CODES: Record<string, Partial<Commande>> = {
   'etoile.récupérerObjetsChevauchés(liste);': { code: 'liste = new Liste(); etoile.récupérerObjetsChevauchés(liste);' },
   'scores.définirTitresColonnes(titres);': { code: 'titres = new Liste(); titres.ajouter("Nom"); titres.ajouter("Note"); scores.définirTitresColonnes(titres);' },
   'voiture.siCroisement("voiture.arrêter()", témoin);': { code: 'témoin = new TémoinCroisement(); voiture.siCroisement("voiture.arrêter()", témoin);' },
+  'volume.ajouterEtat(50, "curseur.png");': { code: 'volume.ajouterEtat(150, "curseur-150.png");' },
+  'volume.définirOrientation(90);': { texte: 'Choisit la direction du curseur, en degrés. 0 va vers la droite, 90 vers le haut.' },
   'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
 }
 

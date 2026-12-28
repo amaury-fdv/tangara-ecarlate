@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -62,6 +62,8 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     )
   }, 120_000)
 
+  /** Le son de la démo, à côté des autres. */
+  beforeAll(() => copyFileSync(join(ici, '../../src/ressources/sons/miaou.wav'), join(dossier, 'miaou.wav')))
   const ouvrir = async (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
     const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
     const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-Dtangara.essai=true', '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
@@ -127,6 +129,19 @@ describe.skipIf(!javaPresent)('avec Java', () => {
       milo = new Personnage("garçon"); milo.définirPosition(20, 200); b = new AEmporter("balle.png"); b.définirPosition(300, 330); b.surveiller(milo, "mainGauche"); b.définirMessage("pris"); milo.avancer(200); milo.leverBrasGauche(90);`
     const messages = /MESSAGES (.*)/.exec(await ouvrir('suiveur', programme, 5, 475, 'touche:a', 'touche:a', 'touche:a'))![1]!.split('|')
     expect(messages.sort()).toEqual(['pris', 's'])
+  }, 60_000)
+
+  test('variateur, liste de couleurs, forme d\'un son et courbe', async () => {
+    const programme = `v = new Variateur(); v.définirPosition(20, 20); v.définirOrigine(20, 20); v.afficherOrigine(true); for (i = 0; i <= 100; i += 50) { v.ajouterEtat(i, "curseur-" + i + ".png"); v.ajouterCommande(i, "tangara.écrire(" + i + ")"); }
+      b = new BoutonCouleur("rouge"); b.définirPosition(20, 80); r = new Rectangle(20, 140, 170, 60); b.ajouterCommande("r.définirCouleur("%"); tangara.écrire("%")");
+      m = new Son("miaou.wav"); a = new AffichageSon(m); a.définirPosition(20, 330); for (i = 0; i < 16; i++) a.zoomer();
+      c = new Courbe(); c.définirPosition(300, 20); c.définirLargeur(320); c.définirHauteur(280); c.définirStyle("lignes et points"); for (x = -5; x <= 5; x++) { if (x == 0) c.définirCouleur("bleu"); c.ajouterPoint(x, x * x - 10); }
+      k = new CommandesClavier(); k.ajouterCommande("a", "tangara.écrire(a.récupérerPositionCurseur()); m.écouterDepuis(400)");`
+    const messages = /MESSAGES (.*)/.exec(await ouvrir('reglages', programme, 95, 40, 'trait:95,40 300,60', 'couleur:orange', 'trait:210,380 211,380', 'touche:a'))![1]!.split('|')
+    expect(messages.slice(0, 3)).toEqual(['50', '100', 'orange'])
+    // 191 points sur 381 par seconde.
+    expect(Number(messages[3])).toBeGreaterThan(490)
+    expect(Number(messages[3])).toBeLessThan(510)
   }, 60_000)
 
   test('objets qui bougent, tombent sur une image à trous et suivent la souris', async () => {

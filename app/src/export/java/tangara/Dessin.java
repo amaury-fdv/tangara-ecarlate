@@ -14,6 +14,7 @@ import java.awt.Image;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
@@ -73,6 +74,11 @@ abstract class Dessin {
     return false;
   }
 
+  /** L'objet suit la souris tant que le bouton est appuyé, au lieu d'attendre un clic. */
+  boolean suitSouris() {
+    return false;
+  }
+
   boolean cliquable(double px, double py) {
     return px >= x && px < x + largeur && py >= y && py < y + hauteur;
   }
@@ -90,6 +96,9 @@ abstract class Dessin {
         case "image": dessins.add(new Photo(d)); break;
         case "dessin": dessins.add(new Papier(d)); break;
         case "saisie": dessins.add(new Saisie(d)); break;
+        case "couleurs": dessins.add(new Couleurs(d)); break;
+        case "onde": dessins.add(new Onde(d)); break;
+        case "courbe": dessins.add(new Courbe(d)); break;
         case "tableau": dessins.add(new Grille(d)); break;
         default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
       }
@@ -212,6 +221,7 @@ abstract class Dessin {
     private final boolean encadre;
     private final boolean masque;
     private final Shape zone;
+    private final Scriptable repere;
     /** « clic », « prise », ou null si la souris ne fait rien. */
     private final Object souris;
 
@@ -224,6 +234,8 @@ abstract class Dessin {
       encadre = Context.toBoolean(ScriptableObject.getProperty(d, "encadre"));
       masque = Context.toBoolean(ScriptableObject.getProperty(d, "masque"));
       souris = ScriptableObject.getProperty(d, "souris");
+      Object r = ScriptableObject.getProperty(d, "repere");
+      repere = r instanceof Scriptable && r != Scriptable.NOT_FOUND ? (Scriptable) r : null;
       Object z = ScriptableObject.getProperty(d, "zone");
       zone = z instanceof Scriptable ? contour((Scriptable) z) : null;
       BufferedImage entiere = image(d, "fichier");
@@ -238,6 +250,11 @@ abstract class Dessin {
 
     @Override
     boolean montreMain() {
+      return true;
+    }
+
+    @Override
+    boolean suitSouris() {
       return true;
     }
 
@@ -279,6 +296,14 @@ abstract class Dessin {
         g.setColor(Color.RED);
         g.setStroke(new BasicStroke(1));
         g.draw(zone);
+      }
+      if (repere != null) {
+        double cx = x + nombre(repere, "x");
+        double cy = y + nombre(repere, "y");
+        g.setColor(Color.RED);
+        g.setStroke(new BasicStroke(1));
+        g.draw(new Line2D.Double(cx - 5, cy - 5, cx + 5, cy + 5));
+        g.draw(new Line2D.Double(cx - 5, cy + 5, cx + 5, cy - 5));
       }
       if (!encadre) return;
       g.setColor(Color.BLACK);
@@ -337,6 +362,160 @@ abstract class Dessin {
 
     @Override
     void dessiner(Graphics2D g) {}
+  }
+
+  /** Une liste de couleurs. L'écran pose une vraie liste à cet endroit : ici, rien à dessiner. */
+  static class Couleurs extends Dessin {
+    final String choisie;
+    /** Le nom de chaque couleur, dans l'ordre de la liste. */
+    final Map<String, Color> couleurs = new java.util.LinkedHashMap<>();
+
+    Couleurs(Scriptable d) {
+      super(d);
+      choisie = texte(d, "choisie");
+      for (Object c : (NativeArray) ScriptableObject.getProperty(d, "couleurs")) couleurs.put(texte((Scriptable) c, "nom"), Color.decode(texte((Scriptable) c, "couleur")));
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {}
+  }
+
+  /** La forme d'un son : pour chaque colonne de pixels, du plus bas au plus haut. */
+  private static class Onde extends Dessin {
+    private final double zoom;
+    private final double curseur;
+    private final double lecture;
+    private final double debut;
+    private final double fin;
+    /** Null si le son ne peut pas être lu. */
+    private final Sons.Contenu son;
+
+    Onde(Scriptable d) {
+      super(d);
+      zoom = nombre(d, "zoom");
+      curseur = place(d, "curseur");
+      lecture = place(d, "lecture");
+      Object s = ScriptableObject.getProperty(d, "son");
+      boolean plein = s instanceof Scriptable;
+      debut = plein ? nombre((Scriptable) s, "debut") : 0;
+      fin = plein ? nombre((Scriptable) s, "fin") : 0;
+      son = plein ? Sons.lire(texte((Scriptable) s, "source")) : null;
+    }
+
+    private static double place(Scriptable d, String cle) {
+      return ScriptableObject.getProperty(d, cle) == null ? -1 : nombre(d, cle);
+    }
+
+    @Override
+    boolean suitSouris() {
+      return true;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      Shape avant = g.getClip();
+      Rectangle2D fond = new Rectangle2D.Double(x, y, largeur, hauteur);
+      g.clip(fond);
+      g.setColor(Color.BLACK);
+      g.fill(fond);
+      g.setColor(Color.GREEN);
+      if (son != null) tracer(g);
+      if (lecture >= 0) {
+        g.setColor(Color.RED);
+        g.fill(new Rectangle2D.Double(x + lecture, y, 2, hauteur));
+      }
+      if (curseur >= 0) {
+        g.setColor(Color.WHITE);
+        g.fill(new Rectangle2D.Double(x + curseur, y, 1, hauteur));
+      }
+      g.setClip(avant);
+    }
+
+    private void tracer(Graphics2D g) {
+      // Une seule forme, le haut puis le bas : des colonnes séparées laisseraient des rayures.
+      List<double[]> bords = new ArrayList<>();
+      int pas = son.format.getFrameSize();
+      int dernier = son.place(fin);
+      for (int colonne = 0; colonne < largeur; colonne++) {
+        int de = son.place(debut + colonne * 1000 / zoom);
+        if (de >= dernier) break;
+        // Une mesure de plus, pour que les colonnes se touchent.
+        int a = Math.min(dernier - pas, Math.max(de, son.place(debut + (colonne + 1) * 1000 / zoom)));
+        int bas = Short.MAX_VALUE;
+        int haut = Short.MIN_VALUE;
+        for (int n = de; n <= a; n += pas) {
+          int mesure = son.mesure(n);
+          bas = Math.min(bas, mesure);
+          haut = Math.max(haut, mesure);
+        }
+        bords.add(new double[] {y + hauteurDe(haut), y + hauteurDe(bas) + 1});
+      }
+      if (bords.isEmpty()) return;
+      Path2D forme = new Path2D.Double();
+      forme.moveTo(x, bords.get(0)[0]);
+      for (int i = 0; i < bords.size(); i++) forme.lineTo(x + i + 0.5, bords.get(i)[0]);
+      for (int i = bords.size() - 1; i >= 0; i--) forme.lineTo(x + i + 0.5, bords.get(i)[1]);
+      forme.lineTo(x, bords.get(0)[1]);
+      forme.closePath();
+      g.fill(forme);
+    }
+
+    private double hauteurDe(int mesure) {
+      return (32767 - mesure) * (hauteur - 1) / 65535;
+    }
+  }
+
+  /** Des traits et des ronds déjà placés par le moteur. */
+  private static class Courbe extends Dessin {
+    private final boolean axes;
+    private final Map<Shape, Color> traits = new java.util.LinkedHashMap<>();
+    private final Map<Shape, Color> ronds = new java.util.LinkedHashMap<>();
+
+    Courbe(Scriptable d) {
+      super(d);
+      axes = Context.toBoolean(ScriptableObject.getProperty(d, "axes"));
+      double rayon = nombre(d, "rayon");
+      for (Object o : (NativeArray) ScriptableObject.getProperty(d, "traits")) {
+        Path2D trace = new Path2D.Double();
+        for (String point : texte((Scriptable) o, "points").split(" ")) {
+          String[] p = point.split(",");
+          double px = x + Double.parseDouble(p[0]);
+          double py = y + Double.parseDouble(p[1]);
+          if (trace.getCurrentPoint() == null) trace.moveTo(px, py);
+          else trace.lineTo(px, py);
+        }
+        traits.put(trace, Dessin.couleur((Scriptable) o, Color.RED));
+      }
+      // Un tracé pour chaque rond : deux ronds au même endroit resteraient sinon une seule clé.
+      for (Object o : (NativeArray) ScriptableObject.getProperty(d, "ronds")) {
+        Scriptable r = (Scriptable) o;
+        ronds.put(new Path2D.Double(new Ellipse2D.Double(x + nombre(r, "x") - rayon, y + nombre(r, "y") - rayon, 2 * rayon, 2 * rayon)), Dessin.couleur(r, Color.RED));
+      }
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      if (axes) {
+        g.setColor(Color.BLACK);
+        g.setStroke(new BasicStroke(1));
+        g.draw(new Line2D.Double(x + largeur / 2, y, x + largeur / 2, y + hauteur));
+        g.draw(new Line2D.Double(x, y + hauteur / 2, x + largeur, y + hauteur / 2));
+      }
+      g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      traits.forEach((trace, couleur) -> {
+        g.setColor(couleur);
+        g.draw(trace);
+      });
+      ronds.forEach((rond, couleur) -> {
+        g.setColor(couleur);
+        g.fill(rond);
+      });
+    }
   }
 
   /** Des textes en lignes et en colonnes, sur fond blanc. */
@@ -420,9 +599,9 @@ abstract class Dessin {
         gauche += colonnes[i];
         if (trait == null) continue;
         g.setColor(trait);
-        g.draw(new java.awt.geom.Line2D.Double(gauche - 0.5, haut, gauche - 0.5, haut + hauteurLigne));
+        g.draw(new Line2D.Double(gauche - 0.5, haut, gauche - 0.5, haut + hauteurLigne));
       }
-      if (trait != null) g.draw(new java.awt.geom.Line2D.Double(x, haut + hauteurLigne - 0.5, x + largeur, haut + hauteurLigne - 0.5));
+      if (trait != null) g.draw(new Line2D.Double(x, haut + hauteurLigne - 0.5, x + largeur, haut + hauteurLigne - 0.5));
     }
 
     private static String couper(String texte, FontMetrics m, double place) {

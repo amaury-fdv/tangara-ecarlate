@@ -164,11 +164,19 @@ export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet
       zone: Zone | null
       /** Ce que la souris peut faire : cliquer, ou prendre l'objet pour le déplacer. */
       souris: 'clic' | 'prise' | null
+      /** Une croix rouge, depuis le coin de l'objet. */
+      repere?: { x: number; y: number }
     }
   /** Une feuille. Chaque geste vaut « outil|couleur|points », « image|source » ou « effacer ». */
   | { genre: 'dessin'; outil: string; couleur: string; gestes: string[] }
   /** Des textes en lignes et en colonnes, sur fond blanc. Si la hauteur ne suffit pas, la molette fait défiler les lignes et les titres restent en haut. */
   | { genre: 'tableau'; titres: string[] | null; lignes: string[][]; /** La largeur de chacune. */ colonnes: number[]; hauteurLigne: number; tailleTexte: number; couleur: string; /** La couleur des traits, ou null. */ grille: string | null; rogne: boolean }
+  /** Une liste de couleurs. Le choix de l'élève revient comme le texte d'une saisie. */
+  | { genre: 'couleurs'; choisie: string; couleurs: { nom: string; couleur: string }[] }
+  /** La forme d'un son. `zoom` : le nombre de pixels pour une seconde. `curseur` et `lecture` : en pixels depuis la gauche. */
+  | { genre: 'onde'; son: { source: string; debut: number; fin: number } | null; zoom: number; curseur: number | null; lecture: number | null }
+  /** Des traits (des points « x,y » séparés par des espaces) et des ronds, depuis le coin de l'objet. */
+  | { genre: 'courbe'; axes: boolean; rayon: number; traits: { couleur: string; points: string }[]; ronds: { x: number; y: number; couleur: string }[] }
   | { genre: 'bouton'; image: FichierImage | null; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
 

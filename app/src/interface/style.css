@@ -250,6 +250,19 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .objet.tableau table { table-layout: fixed; border-spacing: 0; font-weight: 600; }
 .objet.tableau :is(th, td) { box-sizing: border-box; padding: 0 8px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .objet.tableau th { position: sticky; top: 0; font-weight: 800; background: #dbe7eb; }
+.objet.image > .repere { position: absolute; }
+.objet.couleurs > button { width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 10px; overflow: hidden; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.nom-couleur { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.pastille { flex: none; width: 16px; height: 16px; border: 1px solid #13232a; border-radius: 4px; }
+.objet .liste-couleurs { position: fixed; inset: auto; margin: 0; max-height: calc(100vh - 8px); overflow: auto; padding: 4px; list-style: none; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 8px; font-size: 16px; font-weight: 600; }
+.objet .liste-couleurs li { display: flex; align-items: center; gap: 8px; min-width: 150px; margin: 0; padding: 4px 10px; border-radius: 5px; cursor: pointer; }
+.liste-couleurs li:is(:hover, :focus) { background: #dbe7eb; outline: none; }
+.liste-couleurs li:focus-visible { outline: 2px solid #17607a; outline-offset: -2px; }
+.objet.onde { background: #000; cursor: text; touch-action: none; }
+.objet.onde canvas { display: block; }
+.objet.onde > div { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: #fff; }
+.objet.onde > .lecture { width: 2px; background: #f00; transition: transform 0.05s linear; }
+.objet.courbe { overflow: visible; pointer-events: none; }
 .objet.figure { overflow: visible; pointer-events: none; }
 .objet.saisie { padding: 0 8px; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 6px; font-family: inherit; font-weight: 600; user-select: text; }
 .objet.saisie:focus { outline: 3px solid #17607a; }

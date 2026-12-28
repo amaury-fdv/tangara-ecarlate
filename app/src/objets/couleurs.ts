@@ -6,9 +6,14 @@ const COULEURS: Record<string, string> = {
   orange: '#ffc800', magenta: '#ff00ff', 'gris clair': '#c0c0c0', vert: '#00ff00', gris: '#808080', 'gris sombre': '#404040',
 }
 
-export function lireCouleur(nom: string): string {
+export const NOMS_COULEURS = Object.keys(COULEURS)
+
+export const lireCouleur = (nom: string): string => COULEURS[nomDeCouleur(nom)]!
+
+/** Le nom de cette couleur, écrit comme dans la liste. */
+export function nomDeCouleur(nom: string): string {
   const cle = sansAccents(nom.trim().toLowerCase())
-  if (Object.hasOwn(COULEURS, cle)) return COULEURS[cle]!
-  const proche = nomProche(nom, Object.keys(COULEURS))
-  throw new ErreurTangara(`la couleur "${nom}" n'existe pas`, proche ? `Tu voulais peut-être écrire "${proche}".` : `Choisis parmi ${Object.keys(COULEURS).join(', ')}.`)
+  if (Object.hasOwn(COULEURS, cle)) return cle
+  const proche = nomProche(nom, NOMS_COULEURS)
+  throw new ErreurTangara(`la couleur "${nom}" n'existe pas`, proche ? `Tu voulais peut-être écrire "${proche}".` : `Choisis parmi ${NOMS_COULEURS.join(', ')}.`)
 }

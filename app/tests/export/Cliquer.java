@@ -98,6 +98,8 @@ public class Cliquer {
           throw new RuntimeException(e);
         }
       }
+    } else if (genre.equals("couleur")) {
+      trouver((Container) ecran, javax.swing.JComboBox.class, null).setSelectedItem(valeur);
     } else if (genre.equals("case")) {
       JTextField champ = trouver((Container) ecran, JTextField.class, null);
       champ.setText(valeur);

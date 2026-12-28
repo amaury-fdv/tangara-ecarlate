@@ -38,7 +38,7 @@ class Sons {
   static volatile int joues;
 
   /** Un son lu, prêt à être écouté. */
-  private static class Contenu {
+  static class Contenu {
     final AudioFormat format;
     final byte[] octets;
 
@@ -49,6 +49,11 @@ class Sons {
 
     int place(double ms) {
       return (int) Math.max(0, Math.min(octets.length, (long) (ms * format.getFrameRate() / 1000) * format.getFrameSize()));
+    }
+
+    /** Une mesure du premier canal, de -32768 à 32767. */
+    int mesure(int place) {
+      return format.isBigEndian() ? octets[place] << 8 | octets[place + 1] & 0xff : octets[place + 1] << 8 | octets[place] & 0xff;
     }
 
     int duree() {
@@ -81,7 +86,7 @@ class Sons {
   });
   /** Les sons connus. Null : fini, ou impossible à écouter. */
   private final Map<Integer, Clip> lectures = new HashMap<>();
-  private final Map<String, Contenu> lus = new ConcurrentHashMap<>();
+  private static final Map<String, Contenu> LUS = new ConcurrentHashMap<>();
   private final Consumer<Boolean> signe;
   private Ecouteur micro;
   private int numeroVoix;
@@ -141,8 +146,8 @@ class Sons {
   }
 
   /** Null si ce son ne peut pas être lu. */
-  private Contenu lire(String source) {
-    return lus.computeIfAbsent(source, s -> {
+  static Contenu lire(String source) {
+    return LUS.computeIfAbsent(source, s -> {
       if (s.startsWith(MICRO)) return null;
       try (InputStream entree = s.startsWith(Images.FICHIER) ? new java.io.FileInputStream(s.substring(Images.FICHIER.length())) : Sons.class.getResourceAsStream("/" + s)) {
         if (entree == null) return null;
@@ -240,7 +245,7 @@ class Sons {
       }
       String source = MICRO + ++numeroVoix;
       Contenu voix = new Contenu(VOIX, octets);
-      lus.put(source, voix);
+      LUS.put(source, voix);
       suite.accept(source, voix.duree());
     });
   }
@@ -277,6 +282,6 @@ class Sons {
     int longueur = Math.max(contenu.format.getFrameSize(), contenu.place(fin) - depart);
     AudioInputStream partie = new AudioInputStream(new ByteArrayInputStream(contenu.octets, depart, longueur), contenu.format, longueur / contenu.format.getFrameSize());
     Images.deposer(nom, fichier -> AudioSystem.write(partie, AudioFileFormat.Type.WAVE, fichier));
-    lus.remove(sourceDe(nom));
+    LUS.remove(sourceDe(nom));
   }
 }

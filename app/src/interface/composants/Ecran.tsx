@@ -164,6 +164,9 @@ function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste
   if (d.genre === 'image') return <ImageObjet d={d} place={place} agir={agir} />
   if (d.genre === 'dessin') return <Feuille d={d} place={place} agir={agir} />
   if (d.genre === 'tableau') return <div className="objet rogne tableau" data-nom={d.nom} style={place}><Rangees d={d} /></div>
+  if (d.genre === 'couleurs') return <Couleurs d={d} place={place} agir={agir} />
+  if (d.genre === 'onde') return <Onde d={d} place={place} agir={agir} />
+  if (d.genre === 'courbe') return <Courbe d={d} place={place} />
   if (d.genre === 'saisie') return <Saisie key={d.version} d={d} place={place} agir={agir} />
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={cliquer}>
@@ -205,23 +208,27 @@ function Figure({ d, place }: { d: Extract<Dessin, { genre: 'figure' }>; place: 
   )
 }
 
-function ImageObjet({ d, place, agir }: { d: Extract<Dessin, { genre: 'image' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
-  const { zone } = d
-  // La souris est suivie même hors de l'image, jusqu'à ce que le bouton soit relâché.
+/** La souris est suivie même hors de l'objet, jusqu'à ce que le bouton soit relâché. */
+function gestesSouris(objet: number, agir: (geste: Geste) => void) {
   const souris = (etape: EtapeSouris) => (e: ReactPointerEvent<HTMLElement>) => {
     if (etape === 'appui' && e.button !== 0) return
     if (etape === 'appui') e.currentTarget.setPointerCapture(e.pointerId)
     else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
     const ecran = e.currentTarget.parentElement!.getBoundingClientRect()
-    agir({ genre: 'souris', objet: d.id, etape, x: ((e.clientX - ecran.left) / ecran.width) * LARGEUR_ECRAN, y: ((e.clientY - ecran.top) / ecran.height) * HAUTEUR_ECRAN })
+    agir({ genre: 'souris', objet, etape, x: ((e.clientX - ecran.left) / ecran.width) * LARGEUR_ECRAN, y: ((e.clientY - ecran.top) / ecran.height) * HAUTEUR_ECRAN })
     if (etape === 'fin') e.currentTarget.releasePointerCapture(e.pointerId)
   }
-  const gestes = d.souris ? { onPointerDown: souris('appui'), onPointerMove: souris('glisse'), onPointerUp: souris('fin'), onPointerCancel: souris('fin') } : {}
+  return { onPointerDown: souris('appui'), onPointerMove: souris('glisse'), onPointerUp: souris('fin'), onPointerCancel: souris('fin') }
+}
+
+function ImageObjet({ d, place, agir }: { d: Extract<Dessin, { genre: 'image' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  const { zone } = d
   return (
-    <div className={`objet image rogne ${d.souris ?? ''} ${d.classe === 'AEmporter' ? 'emporte' : ''}`} role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? d.classe}`} data-nom={d.nom} style={place} {...gestes}>
+    <div className={`objet image rogne ${d.souris ?? ''} ${d.classe === 'AEmporter' ? 'emporte' : ''}`} role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? d.classe}`} data-nom={d.nom} style={place} {...(d.souris ? gestesSouris(d.id, agir) : {})}>
       <div style={{ opacity: 1 - d.transparence / 100, background: d.couleur && d.couleur !== d.couleurTransparente ? d.couleur : undefined }}>{d.fichier && <Toile image={d.fichier} transparente={d.couleurTransparente} masque={d.masque} />}</div>
       {zone && <div className="zone-collision" style={{ left: zone.x, top: zone.y, width: Math.max(1, zone.largeur), height: Math.max(1, zone.hauteur), borderRadius: zone.forme === 'ovale' ? '50%' : 0 }} />}
       {d.encadre && <div className="cadre-image" />}
+      {d.repere && <svg className="repere" width={11} height={11} style={{ left: d.repere.x - 5.5, top: d.repere.y - 5.5 }}><path d="M.5.5l10 10M.5 10.5l10-10" stroke="#f00" /></svg>}
     </div>
   )
 }
@@ -336,6 +343,130 @@ function Saisie({ d, place, agir }: { d: Extract<Dessin, { genre: 'saisie' }>; p
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) agir({ genre: 'saisie', objet: d.id, texte: e.currentTarget.value, valide: true })
       }}
     />
+  )
+}
+
+/** La liste s'ouvre par-dessus tout. Reprendre la même couleur compte aussi comme un choix. */
+function Couleurs({ d, place, agir }: { d: Extract<Dessin, { genre: 'couleurs' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  const [ouverte, setOuverte] = useState(false)
+  const bouton = useRef<HTMLButtonElement>(null)
+  const liste = useRef<HTMLUListElement>(null)
+  /** Appuyer sur le bouton ferme déjà la liste : le clic ne doit pas la rouvrir. */
+  const etaitOuverte = useRef(false)
+  useEffect(() => {
+    const ul = liste.current
+    if (!ouverte || !ul) return
+    ul.showPopover()
+    const zone = bouton.current!.getBoundingClientRect()
+    const taille = ul.getBoundingClientRect()
+    ul.style.left = `${Math.max(4, Math.min(zone.left, innerWidth - taille.width - 4))}px`
+    // Sous le bouton si elle y tient, sinon du côté le plus grand : la liste ne cache jamais le bouton.
+    const [dessous, dessus] = [innerHeight - zone.bottom - 8, zone.top - 8]
+    const enBas = taille.height <= dessous || dessous >= dessus
+    const hauteur = Math.min(taille.height, enBas ? dessous : dessus)
+    ul.style.maxHeight = `${hauteur}px`
+    ul.style.top = `${enBas ? zone.bottom + 4 : zone.top - 4 - hauteur}px`
+    ul.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
+  }, [ouverte])
+  const fermer = () => {
+    setOuverte(false)
+    bouton.current?.focus({ preventScroll: true })
+  }
+  const choisir = (nom: string) => {
+    fermer()
+    agir({ genre: 'saisie', objet: d.id, texte: nom, valide: true })
+  }
+  const pastille = (couleur: string | undefined) => <span className="pastille" style={{ background: couleur }} />
+  return (
+    <div className="objet couleurs" data-nom={d.nom} style={place}>
+      <button
+        ref={bouton} aria-haspopup="listbox" aria-expanded={ouverte} aria-label={`${d.nom ?? 'couleurs'} : ${d.choisie}`}
+        onPointerDown={() => void (etaitOuverte.current = ouverte)}
+        onClick={() => {
+          setOuverte(!etaitOuverte.current)
+          etaitOuverte.current = false
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+          e.preventDefault()
+          e.stopPropagation()
+          setOuverte(true)
+        }}
+      >
+        {pastille(d.couleurs.find((c) => c.nom === d.choisie)?.couleur)}<span className="nom-couleur">{d.choisie}</span><Icone nom="bas" taille={16} trait={2.4} />
+      </button>
+      {ouverte && (
+        <ul
+          ref={liste} popover="auto" role="listbox" aria-label="Couleurs" className="liste-couleurs" onToggle={(e) => { if (e.newState === 'closed') setOuverte(false) }}
+          onKeyDown={(e) => {
+            // Une touche ne va ni au programme, ni au plein écran.
+            e.stopPropagation()
+            const choix = [...e.currentTarget.children] as HTMLElement[]
+            const n = choix.indexOf(document.activeElement as HTMLElement)
+            const vers = { ArrowDown: Math.min(n + 1, choix.length - 1), ArrowUp: Math.max(n - 1, 0), Home: 0, End: choix.length - 1 }[e.key]
+            if (vers !== undefined) choix[vers]!.focus()
+            else if ((e.key === 'Enter' || e.key === ' ') && n >= 0) choisir(d.couleurs[n]!.nom)
+            else if (e.key === 'Escape' || e.key === 'Tab') fermer()
+            else return
+            e.preventDefault()
+          }}
+        >
+          {d.couleurs.map(({ nom, couleur }) => <li key={nom} role="option" tabIndex={-1} aria-selected={nom === d.choisie} onClick={() => choisir(nom)}>{pastille(couleur)}{nom}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** La forme d'un son : pour chaque colonne de pixels, du plus bas au plus haut. */
+function Onde({ d, place, agir }: { d: Extract<Dessin, { genre: 'onde' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  const app = useApplication()
+  const toile = useRef<HTMLCanvasElement>(null)
+  const { largeur, hauteur, zoom } = d
+  const { source, debut, fin } = d.son ?? { source: null, debut: 0, fin: 0 }
+  useEffect(() => {
+    let actuelle = true
+    const g = toile.current?.getContext('2d')
+    if (!g) return
+    g.clearRect(0, 0, largeur, hauteur)
+    if (source !== null) app.chercherSon(source).then(({ frequence, canaux, mesures }) => {
+      if (!actuelle) return
+      g.fillStyle = '#0f0'
+      const y = (mesure: number) => ((32767 - mesure) * (hauteur - 1)) / 65535
+      const place = (ms: number) => Math.min(mesures.length / canaux, Math.floor((ms * frequence) / 1000))
+      const dernier = place(fin)
+      for (let x = 0; x < largeur; x++) {
+        const de = place(debut + (x * 1000) / zoom)
+        if (de >= dernier) break
+        // Une mesure de plus, pour que les colonnes se touchent.
+        const a = Math.min(dernier - 1, Math.max(de, place(debut + ((x + 1) * 1000) / zoom)))
+        let [bas, haut] = [32767, -32768]
+        for (let n = de; n <= a; n++) {
+          const mesure = mesures[n * canaux]!
+          if (mesure < bas) bas = mesure
+          if (mesure > haut) haut = mesure
+        }
+        g.fillRect(x, y(haut), 1, y(bas) - y(haut) + 1)
+      }
+    }).catch(() => undefined)
+    return () => void (actuelle = false)
+  }, [app, source, debut, fin, zoom, largeur, hauteur])
+  const trait = (genre: string, x: number | null) => x !== null && x <= largeur && <div className={genre} style={{ transform: `translateX(${x}px)` }} />
+  return (
+    <div className="objet rogne onde" role="img" aria-label={`${d.nom ?? 'son'}, forme du son`} data-nom={d.nom} style={place} {...gestesSouris(d.id, agir)}>
+      <canvas ref={toile} width={largeur} height={hauteur} />
+      {trait('lecture', d.lecture)}{trait('curseur', d.curseur)}
+    </div>
+  )
+}
+
+function Courbe({ d, place }: { d: Extract<Dessin, { genre: 'courbe' }>; place: CSSProperties }) {
+  return (
+    <svg className="objet courbe" role="img" aria-label={`${d.nom ?? 'courbe'}, courbe`} data-nom={d.nom} style={place}>
+      {d.axes && <path d={`M${d.largeur / 2} 0V${d.hauteur}M0 ${d.hauteur / 2}H${d.largeur}`} stroke="#000" />}
+      {d.traits.map((t, n) => <polyline key={n} points={t.points} fill="none" stroke={t.couleur} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
+      {d.ronds.map((r, n) => <circle key={n} cx={r.x} cy={r.y} r={d.rayon} fill={r.couleur} />)}
+    </svg>
   )
 }
 

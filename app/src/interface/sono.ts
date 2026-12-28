@@ -37,7 +37,8 @@ export class Sono {
   private readonly lectures = new Map<number, Lecture>()
   private readonly sons = new Map<string, Promise<AudioBuffer>>()
   private readonly voix = new Map<string, Wav>()
-  private numeroVoix = 0
+  /** Compté pour toutes les fenêtres : une voix se retrouve par sa source seule. */
+  private static numeroVoix = 0
   /** Change à chaque ouverture et à chaque fermeture : une réponse tardive du système est alors ignorée. */
   private ouverture = 0
   private micro: { flux: MediaStream; appareil: MediaRecorder; morceaux: Blob[]; limite: ReturnType<typeof setTimeout> } | null = null
@@ -104,6 +105,11 @@ export class Sono {
       this.sons.set(source, son)
     }
     return son
+  }
+
+  /** Les mesures d'un son, pour montrer sa forme. Null si cet enregistrement vient d'ailleurs. */
+  mesures(source: string): Promise<Wav> | null {
+    return source.startsWith(MICRO) && !this.voix.has(source) ? null : this.lire(source)
   }
 
   private lire(source: string): Promise<Wav> {
@@ -187,7 +193,7 @@ export class Sono {
       const octets = await new Blob(micro.morceaux).arrayBuffer()
       const lu = await new OfflineAudioContext(1, 1, FREQUENCE_MICRO).decodeAudioData(octets)
       const mesures = Int16Array.from(lu.getChannelData(0), (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))))
-      const source = `${MICRO}${++this.numeroVoix}`
+      const source = `${MICRO}${++Sono.numeroVoix}`
       this.voix.set(source, { frequence: FREQUENCE_MICRO, canaux: 1, mesures })
       return { son: { nom: '', source, duree: Math.max(1, Math.floor((mesures.length * 1000) / FREQUENCE_MICRO)) }, probleme: null }
     } catch {

@@ -46,6 +46,7 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
     [/\broute\)/, 'route = new Chemin("route.png");'],
     [/\bsentier\)/, 'sentier = new Chemin("sentier.png");'],
     [/\bmilo\b/, 'milo = new Personnage("garçon");'],
+    [/\bmiaou\)/, 'miaou = new Son("miaou.wav");'],
     [/\bobjet\b/, 'objet = new Personnage("chien");'],
     [/\((liste|autres)\)/, '$1 = new Liste();'],
     [/\btextes\)/, 'textes = new Liste(); textes.ajouter("Tom");'],
@@ -55,12 +56,15 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
     'Animation.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Animation.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
     'Promeneur.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Promeneur.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
     'Suiveur.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Suiveur.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
+    'Variateur.définirEtat': 'o.ajouterEtat(50, "curseur-50.png");', 'Variateur.supprimerEtat': 'o.ajouterEtat(50, "curseur-50.png");',
+    'Variateur.ajouterCommande': 'o.ajouterEtat(50, "curseur-50.png");', 'Variateur.supprimerCommandes': 'o.ajouterEtat(50, "curseur-50.png");',
+    'Courbe.récupérerCoordonnéeX': 'o.ajouterPoint(1, 2);', 'Courbe.récupérerCoordonnéeY': 'o.ajouterPoint(1, 2);',
     'Liste.modifier': 'o.ajouter(new Hasard()); o.ajouter(new Hasard());', 'Liste.retirer': 'o.ajouter(objet);', 'Liste.récupérer': 'o.ajouter(new Hasard());', 'Liste.récupérerObjetSuivant': 'o.ajouter(new Hasard());',
   }
   const cas = [
     ...OBJETS.flatMap(({ classe }) => [
-      ...classe.constructeurs.map((c) => [`${classe.nom} : ${c.exemple}`, `${c.exemple};`]),
-      ...classe.commandes.map((c) => [`${classe.nom}.${c.nom}`, `${preparer(c.exemple)} o = ${classe.constructeurs[0]!.exemple}; ${premier[`${classe.nom}.${c.nom}`] ?? ''} o.${c.exemple};`]),
+      ...classe.constructeurs.map((c) => [`${classe.nom} : ${c.exemple}`, `${preparer(c.exemple)} ${c.exemple};`]),
+      ...classe.commandes.map((c) => [`${classe.nom}.${c.nom}`, `${preparer(`${c.exemple} ${classe.constructeurs[0]!.exemple}`)} o = ${classe.constructeurs[0]!.exemple}; ${premier[`${classe.nom}.${c.nom}`] ?? ''} o.${c.exemple};`]),
     ]),
     ...FOURNIS.flatMap((f) => f.classe.commandes.map((c) => [`${f.nom}.${c.nom}`, `chat = new Personnage("chat"); ${f.nom}.${c.exemple};`])),
   ] as [string, string][]

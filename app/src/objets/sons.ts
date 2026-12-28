@@ -52,6 +52,22 @@ export class Son implements Objet, Minuterie {
     this.fichier = fichier
     this.debut = 0
     this.fin = fichier.duree
+    this.monde.change = true
+  }
+
+  /** Ce qu'AffichageSon montre, ou null si le son est vide. */
+  partie(): { source: string; debut: number; fin: number } | null {
+    return this.fichier && { source: this.fichier.source, debut: this.debut, fin: this.fin }
+  }
+
+  joue(): boolean {
+    return this.ecoute !== null && !this.monde.ecoutes.finie(this.ecoute, this.monde.temps)
+  }
+
+  /** L'endroit qu'on écoute, ou celui de la pause, depuis le début de la partie gardée. */
+  lecture(): number | null {
+    if (this.pauseA !== null) return this.pauseA - this.debut
+    return this.joue() ? this.monde.ecoutes.place(this.ecoute!, this.monde.temps) - this.debut : null
   }
 
   private nom() {
@@ -83,6 +99,7 @@ export class Son implements Objet, Minuterie {
   private taire() {
     if (this.ecoute) this.monde.ecoutes.arreter(this.ecoute)
     this.ecoute = this.pauseA = null
+    this.monde.change = true
   }
 
   /** De 0 (rien) à 2. Le gain 0 donne 1, et 10 est la limite des ordinateurs. */
@@ -192,6 +209,7 @@ export class Son implements Objet, Minuterie {
       faire()
       // Il doit toujours rester quelque chose à écouter.
       this.fin = Math.max(this.fin, this.debut + 1)
+      this.monde.change = true
     })
   }
 

@@ -819,6 +819,15 @@ export class Application {
     return lecture
   }
 
+  /** Les mesures d'un son, pour montrer sa forme. */
+  chercherSon = async (source: string): Promise<Wav> => {
+    for (const sono of this.bruits.keys()) {
+      const wav = sono.mesures(source)
+      if (wav) return wav
+    }
+    return this.lireSon(source)
+  }
+
   private async ouvrirImageDe(source: string): Promise<HTMLImageElement> {
     const image = document.createElement('img')
     if (IMAGES_DEMO.some((i) => i.source === source)) image.src = source

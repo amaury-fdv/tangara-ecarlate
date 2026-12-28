@@ -14,6 +14,7 @@ export const estMac = navigator.userAgent.includes('Mac')
 export const touche = (nom: string) => `${estMac ? 'Cmd' : 'Ctrl'} ${nom}`
 
 const ICONES = {
+  bas: 'M6 9l6 6 6-6',
   programmes: 'M6 3h8l4 4v14H6zM14 3v4h4', objets: 'M4 13h7v7H4zM13 13h7v7h-7zM8.5 4h7v7h-7z', historique: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4',
   aide: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01', reglages: 'M4 7h10M18 7h2M16 5v4M4 17h2M10 17h10M8 15v4',
   dossier: 'M3 6h6l2 3h10v11H3z', nouveau: 'M12 21H6V3h8l4 4v5M14 3v4h4M18 15v6M15 18h6', nouveauDossier: 'M12 19H3V5h6l2 3h10v4M18 15v6M15 18h6', replier: 'M8 4h12v12M4 8h12v12H4zM7 14h6', ouvrir: 'M3 19V5h6l2 3h9v3M3 19l3-8h16l-3 8z', plein: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
