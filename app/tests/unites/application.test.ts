@@ -61,6 +61,7 @@ class FauxPont {
     return { ok: true as const, valeur: this.fiche(cible) }
   }
   enregistrerSous = async () => null
+  images = async (dossier: string) => [{ nom: 'a.png', source: `${dossier}/a.png`, largeur: 2, hauteur: 2 }]
   exportes: string[] = []
   exporter = async (nom: string, contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${nom}.jar`, nom: `${nom}.jar`, dossier: '/' } } }
   renommer = async (chemin: string, nom: string, surDisque: boolean) => {

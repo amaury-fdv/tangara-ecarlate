@@ -1,18 +1,24 @@
 /** Fait passer des programmes dans un moteur et note tout ce qui en sort. Lu par Node et par Rhino : JavaScript ancien seulement. */
 function passer(creerMoteur, programmes) {
   return programmes.map(function (source) {
-    var temps = 0, image = false, sorties = [], scene = null
+    var temps = 0, image = false, sorties = [], scene = null, aEcrire = []
     try {
       var moteur = creerMoteur(function () { return (temps += 0.02) }, function (a) {
         if (a.genre === 'image') {
           image = true
           a.messages.forEach(function (m) { sorties.push(m.genre + ' ' + m.texte) })
           if (a.scene) scene = a.scene
-        } else sorties.push(a)
+        } else {
+          sorties.push(a)
+          if (a.genre === 'enregistrerImage') aEcrire.push(a)
+        }
       })
+      moteur.recevoir({ genre: 'images', numero: 0, images: [{ nom: 'chateau.png', source: 'c', largeur: 240, hauteur: 230 }, { nom: 'Images/Étoile.gif', source: 'e', largeur: 100, hauteur: 100 }] })
       moteur.recevoir({ genre: 'executer', source: source, numero: 1 })
       for (var tour = 0; tour < 400 && temps < 4000; tour++) {
         var delai = moteur.avancer()
+        var ecrit = aEcrire.shift()
+        if (ecrit) moteur.recevoir({ genre: 'imageEnregistree', numero: ecrit.numero, image: { nom: ecrit.dessin.nom, source: 'n', largeur: ecrit.dessin.largeur, hauteur: ecrit.dessin.hauteur }, probleme: null })
         if (image) {
           image = false
           moteur.recevoir({ genre: 'imageAffichee' })

@@ -56,7 +56,15 @@ public class Cliquer {
   }
 
   private static void faire(Component ecran, String genre, String valeur) {
-    if (genre.equals("touche")) {
+    if (genre.equals("trait") || genre.equals("clic")) {
+      String[] points = valeur.split(" ");
+      double k = ecran.getWidth() / 640.0;
+      for (int i = 0; i <= points.length; i++) {
+        String[] p = points[Math.min(i, points.length - 1)].split(",");
+        int sens = i == 0 ? MouseEvent.MOUSE_PRESSED : i == points.length ? MouseEvent.MOUSE_RELEASED : MouseEvent.MOUSE_DRAGGED;
+        ecran.dispatchEvent(new MouseEvent(ecran, sens, System.currentTimeMillis(), 0, (int) (Integer.parseInt(p[0]) * k), (int) (Integer.parseInt(p[1]) * k), 1, false, MouseEvent.BUTTON1));
+      }
+    } else if (genre.equals("touche")) {
       int code = valeur.equals("droite") ? KeyEvent.VK_RIGHT : KeyEvent.getExtendedKeyCodeForChar(valeur.charAt(0));
       char lettre = valeur.length() > 1 ? KeyEvent.CHAR_UNDEFINED : valeur.charAt(0);
       for (int sens : new int[] {KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED}) ecran.dispatchEvent(new KeyEvent(ecran, sens, System.currentTimeMillis(), 0, code, lettre));

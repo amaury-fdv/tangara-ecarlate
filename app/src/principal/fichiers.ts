@@ -4,7 +4,7 @@ import { estImage, IMAGES, REGLAGES_DEPART, type Dossier, type Fiche, type Sessi
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
-const TAILLE_MAX_IMAGE = 30_000_000
+export const TAILLE_MAX_IMAGE = 30_000_000
 const ENTETE = '//<tangara version="1.0" encoding="UTF-8">//\n'
 const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/[^\n]*\r?\n?/
 const OCCUPE = 'Ce fichier est ouvert dans un autre logiciel. Ferme-le dans ce logiciel, puis réessaie.'

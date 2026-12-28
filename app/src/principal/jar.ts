@@ -47,9 +47,9 @@ export function ajouterAuJar(jar: Buffer | null, entrees: Entree[]): Buffer {
   return Buffer.concat([...morceaux, nouvelleTable, fin])
 }
 
-/** Le .jar que reçoit l'élève : le lecteur préparé par construire-export.mjs, et son programme. */
-export function contenuDuJar(lecteur: Buffer, titre: string, programme: string): Buffer {
-  return ajouterAuJar(lecteur, [{ nom: 'titre.txt', contenu: Buffer.from(titre) }, { nom: 'programme.tgr', contenu: Buffer.from(programme) }])
+/** Le .jar que reçoit l'élève : le lecteur préparé par construire-export.mjs, son programme, et les images de son dossier (voir imagesPourJar). */
+export function contenuDuJar(lecteur: Buffer, titre: string, programme: string, images: Entree[]): Buffer {
+  return ajouterAuJar(lecteur, [{ nom: 'titre.txt', contenu: Buffer.from(titre) }, { nom: 'programme.tgr', contenu: Buffer.from(programme) }, ...images])
 }
 
 function ouvrir(jar: Buffer) {

@@ -26,6 +26,7 @@ src/moteur/      Fait vivre le programme : tranches de temps, attentes, clics, a
 src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.json.
 src/export/      Le programme exporté en .jar : le même moteur, et une petite fenêtre en Java.
 src/interface/   La fenêtre (React). Toute la logique est dans application.ts.
+src/ressources/  Exemples, personnages, icônes, et les images des démos.
 src/principal/   Fichiers, fenêtre du système, reprise après une panne (Electron).
 tests/unites/        Tests rapides, sans fenêtre.
 tests/export/        Tests des programmes exportés (il faut Java).
@@ -70,7 +71,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Animation, Dessin, Image, Liste, Promeneur, Son, Tableau, les objets 3D…) ; les langues autres que le français.
+`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Animation, Liste, Promeneur, Son, Tableau, les objets 3D…) ; les langues autres que le français.
 
 ## Distribuer
 

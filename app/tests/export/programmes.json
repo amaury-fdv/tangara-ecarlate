@@ -3886,5 +3886,10 @@
 "t = new Texte(\"un\\ndeux\"); t.définirLargeur(12); t.définirHauteur(300); tangara.écrire(t.récupérerLargeur()); t.définirCurseur(\"main\"); t.définirTexte(\"trois\"); tangara.écrire(t.récupérerHauteur()); p = new Personnage(\"fille\"); p.définirHauteur(20); p.changer(\"chat\"); p.définirLargeur(9); t.définirCurseur(\"rond\");",
 "m = new Minuteur(); n = 0; m.définirDélai(150); m.ajouterCommande(\"n = n + 1; tangara.écrire(n)\"); m.démarrer(); r = new Triangle(320, 60, 160, 220, 480, 221); c = new Cercle(200, 240, 81); c.définirCouleur(\"vert\"); b = new Rectangle(5, 5, 1, 1);",
 "c = new Calculatrice(); tangara.écrire(c.cosinus(60)); tangara.écrire(c.tangente(45)); tangara.écrire(c.éleverALaPuissance(2, 0.5)); tangara.écrire(c.arrondir(-2.5)); k = new Chronomètre(); k.démarrer(); tangara.attendre(1500); k.arrêter(); tangara.écrire(k.récupérerTexteTemps().length());",
-"q = new Question(\"Prêt ?\"); z = new ZoneSaisie(); z.définirTexte(12.5); tangara.écrire(z.récupérerTexte()); q.poser(); tangara.écrire(\"jamais\");"
+"q = new Question(\"Prêt ?\"); z = new ZoneSaisie(); z.définirTexte(12.5); tangara.écrire(z.récupérerTexte()); q.poser(); tangara.écrire(\"jamais\");",
+"i = new Image(\"CHATEAU\"); i.couleurTransparente(\"blanc\"); i.définirTransparence(30); j = new Image(\"Images\\\\étoile.gif\"); j.remplirCouleur(\"rouge\"); b = new Bouton(\"\"); b.définirImage(\"étoile\"); tangara.écrire(b.récupérerLargeur()); k = new Image(\"chato.png\");",
+"d = new Dessin(); d.définirMode(\"gomme\"); d.annulerAction(); d.effacer(); d.chargerImage(\"chateau.png\"); d.annulerAction(); d.annulerAction(); d.annulerAction(); d.rétablirAction(); d.enregistrerDessin(\"a\"); i = new Image(\"a.png\"); tangara.écrire(i.récupérerLargeur()); d.enregistrerDessin(\"a.png\");",
+"d = new Dessin(); d.définirMode(\"pinceau\");",
+"i = new Image(\"photo.webp\");",
+"i = new Image(); i.définirTransparence(101);"
 ]

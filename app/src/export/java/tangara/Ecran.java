@@ -12,6 +12,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +33,9 @@ class Ecran extends JPanel {
   private final Map<Integer, JTextField> cases = new HashMap<>();
   private final Set<String> touches = new HashSet<>();
   private boolean ecritParLeProgramme;
+  /** Numéro de la feuille où un geste est commencé, ou 0. */
+  private int papier;
+  private final List<int[]> geste = new ArrayList<>();
   private Moteur moteur;
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
@@ -46,14 +50,40 @@ class Ecran extends JPanel {
       public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
         enfonce = sous(e);
+        if (!(enfonce instanceof Dessin.Papier) || e.getButton() != MouseEvent.BUTTON1) return;
+        papier = enfonce.id;
+        geste.clear();
+        geste.add(lieu(e, enfonce));
+        repaint();
       }
 
       /** Comme dans Tangara, un clic compte si on relâche sur le même objet. */
       @Override
       public void mouseReleased(MouseEvent e) {
+        if (papier != 0) {
+          finirGeste();
+          enfonce = null;
+          return;
+        }
         Dessin d = sous(e);
         if (d != null && enfonce != null && d.id == enfonce.id && moteur != null) moteur.cliquer(d.id);
         enfonce = null;
+      }
+
+      @Override
+      public void mouseDragged(MouseEvent e) {
+        Dessin.Papier p = papier();
+        if (p == null || geste.isEmpty()) return;
+        // Une forme ne garde que son dernier coin. Un trait trop long est coupé en deux.
+        if (!p.outil.equals("crayon") && !p.outil.equals("gomme")) while (geste.size() > 1) geste.remove(1);
+        geste.add(lieu(e, p));
+        if (geste.size() >= 2000) {
+          int feuille = papier;
+          finirGeste();
+          papier = feuille;
+          geste.add(lieu(e, p));
+        }
+        repaint();
       }
 
       @Override
@@ -86,6 +116,25 @@ class Ecran extends JPanel {
   void demarrer(Moteur moteur) {
     this.moteur = moteur;
     requestFocusInWindow();
+  }
+
+  /** La feuille sur laquelle l'élève dessine en ce moment, ou null. */
+  private Dessin.Papier papier() {
+    for (Dessin d : dessins) if (d.id == papier && d instanceof Dessin.Papier) return (Dessin.Papier) d;
+    return null;
+  }
+
+  private void finirGeste() {
+    List<String> points = new ArrayList<>();
+    for (int[] p : geste) points.add(p[0] + "," + p[1]);
+    if (moteur != null && !points.isEmpty()) moteur.tracer(papier, String.join(" ", points));
+    papier = 0;
+    geste.clear();
+  }
+
+  private int[] lieu(MouseEvent e, Dessin d) {
+    double[] p = position(e);
+    return new int[] {(int) Math.round(p[0] - d.x), (int) Math.round(p[1] - d.y)};
   }
 
   Moteur moteur() {
@@ -195,10 +244,15 @@ class Ecran extends JPanel {
     return Math.min(getWidth() / partie.getWidth(), getHeight() / partie.getHeight());
   }
 
-  private Dessin sous(MouseEvent e) {
+  /** L'endroit de la souris, dans les coordonnées du programme. */
+  private double[] position(MouseEvent e) {
     double k = echelle();
-    double x = partie.getX() + (e.getX() - (getWidth() - partie.getWidth() * k) / 2) / k;
-    double y = partie.getY() + (e.getY() - (getHeight() - partie.getHeight() * k) / 2) / k;
+    return new double[] {partie.getX() + (e.getX() - (getWidth() - partie.getWidth() * k) / 2) / k, partie.getY() + (e.getY() - (getHeight() - partie.getHeight() * k) / 2) / k};
+  }
+
+  private Dessin sous(MouseEvent e) {
+    double x = position(e)[0];
+    double y = position(e)[1];
     if (!partie.contains(x, y)) return null;
     for (int i = dessins.size() - 1; i >= 0; i--) if (dessins.get(i).cliquable(x, y)) return dessins.get(i);
     return null;
@@ -222,7 +276,10 @@ class Ecran extends JPanel {
     g.fill(partie);
     g.setColor(SOL);
     g.fill(new Rectangle2D.Double(partie.getX(), horizon, partie.getWidth(), Math.max(0, partie.getMaxY() - horizon)));
-    for (Dessin d : dessins) d.montrer(g);
+    for (Dessin d : dessins) {
+      d.montrer(g);
+      if (d.id == papier && !geste.isEmpty()) ((Dessin.Papier) d).montrerGeste(g, geste);
+    }
     g.dispose();
     // Sous Linux, l'image ne part à l'écran qu'à ce moment-là.
     java.awt.Toolkit.getDefaultToolkit().sync();

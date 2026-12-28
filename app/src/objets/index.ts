@@ -5,6 +5,7 @@ import { CLASSE_CLAVIER, CommandesClavier } from './clavier'
 import { CLASSE_INFORMATION, CLASSE_QUESTION, CLASSE_ZONE_SAISIE, Information, Question, ZoneSaisie } from './dialogues'
 import { Cercle, CLASSE_CERCLE, CLASSE_RECTANGLE, CLASSE_TRIANGLE, Rectangle, Triangle } from './figures'
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
+import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
 import { CLASSE_TEXTE, Texte } from './texte'
@@ -18,6 +19,7 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_PERSONNAGE, creer: (monde, [type = 'garçon']) => new Personnage(monde, type) },
   { classe: CLASSE_TEXTE, creer: (monde, [texte = '']) => new Texte(monde, texte) },
   { classe: CLASSE_BOUTON, creer: (monde, [texte = '']) => new Bouton(monde, texte) },
+  { classe: CLASSE_IMAGE, creer: (monde, [nom = null]) => new Image(monde, nom) },
   { classe: CLASSE_CLAVIER, creer: (monde) => new CommandesClavier(monde) },
   { classe: CLASSE_MINUTEUR, creer: (monde) => new Minuteur(monde) },
   { classe: CLASSE_HASARD, creer: (monde) => new Hasard(monde) },
@@ -27,6 +29,7 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_CERCLE, creer: (monde, valeurs) => new Cercle(monde, valeurs) },
   { classe: CLASSE_RECTANGLE, creer: (monde, valeurs) => new Rectangle(monde, valeurs) },
   { classe: CLASSE_TRIANGLE, creer: (monde, valeurs) => new Triangle(monde, valeurs) },
+  { classe: CLASSE_DESSIN, creer: (monde) => new Feuille(monde) },
   { classe: CLASSE_CHRONOMETRE, creer: (monde) => new Chronometre(monde) },
   { classe: CLASSE_CALCULATRICE, creer: () => ({ classe: CLASSE_CALCULATRICE }) },
   { classe: CLASSE_POSITION, creer: (_, [x = 0, y = 0]) => new Position(x, y) },

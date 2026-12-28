@@ -74,7 +74,7 @@ export function Case({ coche, changer, children }: { coche: boolean; changer: (c
   )
 }
 
-const JETON = /(\/\/.*$)|("[^"]*"?)|\b(for|new|if|else|while|int|double|boolean|void|return|true|false)\b|(\d+(?:\.\d+)?)|(\.\s*)([\p{L}_][\p{L}\d_]*)|(\p{Lu}[\p{L}\d_]*)/gu
+const JETON = /(\/\/.*$)|("[^"]*"?)|\b(for|new|if|else|while|int|double|boolean|void|return|true|false)\b|(\d+(?:\.\d+)?)|(\.\s*)([\p{L}_][\p{L}\d_]*)|(?<![\p{L}\d_])(\p{Lu}[\p{L}\d_]*)/gu
 
 /** Colorie une ligne de code comme dans l'éditeur. */
 export function Code({ children }: { children: string }) {

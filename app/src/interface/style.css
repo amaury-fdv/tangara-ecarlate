@@ -173,6 +173,13 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara .objet.bouton { padding: 0; text-align: center; white-space: nowrap; overflow: hidden; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 8px; }
 .tangara .objet.bouton:hover:not(:disabled) { filter: brightness(0.94); }
 .tangara .objet.bouton:active:not(:disabled) { filter: brightness(0.85); }
+.objet.image { pointer-events: none; }
+.objet.image > div { position: absolute; inset: 0; overflow: hidden; }
+.objet.image canvas { display: block; }
+.objet.image .cadre-image { border: 1px solid #000; }
+.objet.feuille { outline: 1px solid #000; background: #fff; cursor: crosshair; touch-action: none; }
+.objet.feuille.remplir { cursor: cell; }
+.objet.bouton canvas { vertical-align: middle; }
 .objet.figure { overflow: visible; pointer-events: none; }
 .objet.saisie { padding: 0 8px; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 6px; font-family: inherit; font-weight: 600; user-select: text; }
 .objet.saisie:focus { outline: 3px solid #17607a; }

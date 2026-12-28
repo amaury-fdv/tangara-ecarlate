@@ -1,6 +1,8 @@
 package tangara;
 
 import java.awt.EventQueue;
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +12,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.mozilla.javascript.BaseFunction;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.NativeArray;
@@ -84,6 +88,10 @@ class Moteur {
     demander("{genre:'saisie',objet:" + objet + ",texte:String(valeur),valide:" + valide + "}", texte);
   }
 
+  void tracer(int objet, String points) {
+    demander("{genre:'tracer',objet:" + objet + ",points:String(valeur)}", points);
+  }
+
   void repondre(int dialogue, int choix) {
     demander("{genre:'repondre',dialogue:" + dialogue + ",choix:" + choix + "}");
   }
@@ -133,13 +141,54 @@ class Moteur {
       recevoir((Scriptable) valeurs[0]);
       return Undefined.instance;
     }));
-    s.put("source", s, lire("programme.tgr"));
+    String programme = lire("programme.tgr");
+    s.put("source", s, programme);
+    s.put("images", s, lire("images.json"));
     c.evaluateString(s, "var globalThis = this, console = { error: function () {} };", "depart", 1, null);
     c.evaluateString(s, lire("moteur.js"), "moteur.js", 1, null);
     moteur = (Scriptable) c.evaluateString(s, "var moteur = creerMoteur(horloge, annoncer); moteur", "depart", 1, null);
     squelettes = (Scriptable) s.get("SQUELETTES", s);
+    c.evaluateString(s, "images = JSON.parse(String(images))", "depart", 1, null);
+    for (String nom : enregistrees(programme)) ajouterImage(c, nom);
+    c.evaluateString(s, "moteur.recevoir({ genre: 'images', numero: 0, images: images })", "depart", 1, null);
     c.evaluateString(s, "moteur.recevoir({ genre: 'executer', source: String(source), numero: 1 })", "depart", 1, null);
     avancer(c);
+  }
+
+  /** Les images que ce programme a écrites à côté de lui une autre fois. */
+  private static java.util.Set<String> enregistrees(String programme) {
+    java.util.Set<String> noms = new java.util.TreeSet<>();
+    Matcher m = Pattern.compile("[^\"/\\\\]+?\\.(?:png|jpe?g)(?=\")", Pattern.CASE_INSENSITIVE).matcher(programme);
+    while (m.find()) if (new File(Images.dossier(), m.group()).isFile()) noms.add(m.group());
+    return noms;
+  }
+
+  /** Ajoute à la liste « images » une image rangée à côté du .jar. Faux si elle ne peut pas être lue. */
+  private boolean ajouterImage(Context c, String nom) {
+    String source = Images.FICHIER + new File(Images.dossier(), nom).getPath();
+    BufferedImage image = Images.lire(source);
+    if (image == null) return false;
+    ScriptableObject.putProperty(portee, "nom", nom);
+    ScriptableObject.putProperty(portee, "lieu", source);
+    c.evaluateString(portee, "images.push({ nom: String(nom), source: String(lieu), largeur: " + image.getWidth() + ", hauteur: " + image.getHeight() + " })", "image", 1, null);
+    return true;
+  }
+
+  private void enregistrer(int numero, Scriptable d) {
+    String nom = texte(d, "nom");
+    BufferedImage image = new Feuille().peindre((int) nombre(d, "largeur"), (int) nombre(d, "hauteur"), textes(d, "gestes"));
+    dansLeFil(c -> {
+      String probleme = "";
+      try {
+        Images.enregistrer(image, nom);
+        if (!ajouterImage(c, nom)) probleme = nom + " ne peut pas être lue.";
+      } catch (IOException e) {
+        probleme = nom + " n'est pas enregistré : on ne peut pas écrire dans le dossier de ce programme.";
+      }
+      ScriptableObject.putProperty(portee, "valeur", probleme);
+      c.evaluateString(portee, "valeur = String(valeur); moteur.recevoir({ genre: 'imageEnregistree', numero: " + numero + ", image: valeur ? null : images[images.length - 1], probleme: valeur || null })", "demande", 1, null);
+      avancer(c);
+    });
   }
 
   private void avancer(Context c) {
@@ -149,6 +198,7 @@ class Moteur {
   }
 
   private void recevoir(Scriptable annonce) {
+    if (texte(annonce, "genre").equals("enregistrerImage")) enregistrer((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "dessin"));
     if (!texte(annonce, "genre").equals("image")) return;
     Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");
@@ -176,6 +226,12 @@ class Moteur {
 
   static double nombre(Scriptable objet, String cle) {
     return Context.toNumber(ScriptableObject.getProperty(objet, cle));
+  }
+
+  static List<String> textes(Scriptable objet, String cle) {
+    List<String> liste = new java.util.ArrayList<>();
+    for (Object o : (NativeArray) ScriptableObject.getProperty(objet, cle)) liste.add(Context.toString(o));
+    return liste;
   }
 
   private interface Corps {

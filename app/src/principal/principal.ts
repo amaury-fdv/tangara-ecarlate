@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
 import { contenuDuJar } from './jar'
 import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
@@ -185,6 +186,8 @@ function installerDemandes() {
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ contenu: await lireProgramme(chemin), ...fiche(await vraiChemin(chemin)) })))
   repondre('lireImage', (chemin: string) => essayer(async () => ({ source: await lireImage(chemin), ...fiche(await vraiChemin(chemin)) })))
+  repondre('images', (dossier: string) => imagesDuDossier(dossier))
+  repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(() => enregistrerImage(dossier, nom, adresse, remplacer)))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (nom: string, contenu: string) => {
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
@@ -192,7 +195,7 @@ function installerDemandes() {
     const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
     return essayer(async () => enregistrerProgramme(await vraiChemin(chemin), contenu, false))
   })
-  repondre('exporter', async (nom: string, contenu: string) => {
+  repondre('exporter', async (nom: string, contenu: string, dossier: string) => {
     const titre = nom.replace(/\.tgr$/i, '')
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Exporter en .jar', buttonLabel: 'Exporter', defaultPath: join(dossierOuvert(), `${titre}.jar`), filters: [{ name: 'Application Java', extensions: ['jar'] }] })
     if (!choix.filePath) return null
@@ -201,7 +204,7 @@ function installerDemandes() {
     return essayer(async () => {
       // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
       if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
-      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu))
+      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, await imagesPourJar(dossier, contenu)))
       return fiche(chemin)
     })
   })

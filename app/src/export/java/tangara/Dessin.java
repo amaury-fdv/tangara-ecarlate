@@ -17,6 +17,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -86,6 +87,8 @@ abstract class Dessin {
         case "texte": dessins.add(new Texte(d)); break;
         case "bouton": dessins.add(new Bouton(d)); break;
         case "figure": dessins.add(new Figure(d)); break;
+        case "image": dessins.add(new Photo(d)); break;
+        case "dessin": dessins.add(new Papier(d)); break;
         case "saisie": dessins.add(new Saisie(d)); break;
         default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
       }
@@ -194,6 +197,94 @@ abstract class Dessin {
     }
   }
 
+  /** L'image d'un objet, ou null : { source, largeur, hauteur }. */
+  private static BufferedImage image(Scriptable d, String cle) {
+    Object fichier = ScriptableObject.getProperty(d, cle);
+    return fichier instanceof Scriptable ? Images.lire(texte((Scriptable) fichier, "source")) : null;
+  }
+
+  private static class Photo extends Dessin {
+    private static final Map<String, BufferedImage> SANS_COULEUR = new HashMap<>();
+    private final BufferedImage image;
+    private final Color fond;
+    private final float visible;
+    private final boolean encadre;
+
+    Photo(Scriptable d) {
+      super(d);
+      Object enlevee = ScriptableObject.getProperty(d, "couleurTransparente");
+      Color choisie = Dessin.couleur(d, null);
+      fond = choisie != null && enlevee != null && Color.decode(enlevee.toString()).equals(choisie) ? null : choisie;
+      visible = (float) (1 - nombre(d, "transparence") / 100);
+      encadre = Context.toBoolean(ScriptableObject.getProperty(d, "encadre"));
+      BufferedImage entiere = image(d, "fichier");
+      if (entiere == null || enlevee == null) image = entiere;
+      else image = SANS_COULEUR.computeIfAbsent(System.identityHashCode(entiere) + enlevee.toString(), c -> Images.enlever(entiere, Color.decode(enlevee.toString()).getRGB()));
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      Shape avant = g.getClip();
+      Composite melange = g.getComposite();
+      Rectangle2D place = new Rectangle2D.Double(x, y, largeur, hauteur);
+      g.clip(place);
+      g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, visible));
+      if (fond != null) {
+        g.setColor(fond);
+        g.fill(place);
+      }
+      if (image != null) g.drawImage(image, (int) x, (int) y, null);
+      g.setComposite(melange);
+      g.setClip(avant);
+      if (!encadre) return;
+      g.setColor(Color.BLACK);
+      g.setStroke(new BasicStroke(1));
+      g.draw(new Rectangle2D.Double(x + 0.5, y + 0.5, largeur - 1, hauteur - 1));
+    }
+  }
+
+  /** Une feuille où l'on dessine à la souris. */
+  static class Papier extends Dessin {
+    /** Une feuille déjà peinte n'est pas recommencée à chaque image. */
+    private static final Map<Integer, Feuille> FEUILLES = new HashMap<>();
+    final String outil;
+    final Color couleur;
+    private final BufferedImage feuille;
+
+    Papier(Scriptable d) {
+      super(d);
+      outil = texte(d, "outil");
+      couleur = Dessin.couleur(d, Color.BLACK);
+      BufferedImage peinte = FEUILLES.computeIfAbsent(id, n -> new Feuille()).peindre((int) largeur, (int) hauteur, Moteur.textes(d, "gestes"));
+      // Une copie : la feuille continue d'être peinte dans un autre fil.
+      feuille = new BufferedImage(peinte.getWidth(), peinte.getHeight(), BufferedImage.TYPE_INT_RGB);
+      peinte.copyData(feuille.getRaster());
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      g.drawImage(feuille, (int) x, (int) y, null);
+      g.setColor(Color.BLACK);
+      g.setStroke(new BasicStroke(1));
+      g.draw(new Rectangle2D.Double(x - 0.5, y - 0.5, largeur + 1, hauteur + 1));
+    }
+
+    /** Montre le geste que l'élève est en train de faire. */
+    void montrerGeste(Graphics2D g, List<int[]> points) {
+      if (outil.equals("remplir")) return;
+      Graphics2D feuille = (Graphics2D) g.create();
+      feuille.clip(new Rectangle2D.Double(x, y, largeur, hauteur));
+      feuille.translate(x, y);
+      Feuille.tracer(feuille, outil, couleur, points);
+      feuille.dispose();
+    }
+  }
+
   /** Une case où l'on écrit. L'écran pose un vrai champ de texte à cet endroit : ici, rien à dessiner. */
   static class Saisie extends Dessin {
     final String contenu;
@@ -214,6 +305,7 @@ abstract class Dessin {
     private final float taille;
     private final Color fond;
     private final boolean actif;
+    private final BufferedImage image;
 
     Bouton(Scriptable d) {
       super(d);
@@ -221,6 +313,7 @@ abstract class Dessin {
       taille = (float) nombre(d, "tailleTexte");
       fond = Dessin.couleur(d, Color.WHITE);
       actif = Context.toBoolean(ScriptableObject.getProperty(d, "actif"));
+      image = image(d, "image");
     }
 
     @Override
@@ -244,9 +337,17 @@ abstract class Dessin {
       g.setStroke(new BasicStroke(2));
       g.draw(forme);
       g.setColor(fond.getRed() * 0.299 + fond.getGreen() * 0.587 + fond.getBlue() * 0.114 > 140 ? Color.BLACK : Color.WHITE);
-      g.setFont(police(g, new String[] {contenu}, taille, largeur - 12));
+      int placeImage = image == null ? 0 : image.getWidth();
+      g.setFont(police(g, new String[] {contenu}, taille, largeur - 12 - placeImage));
       FontMetrics m = g.getFontMetrics();
-      g.drawString(contenu, (float) (x + (largeur - m.stringWidth(contenu)) / 2), (float) (y + (hauteur - m.getHeight()) / 2 + m.getAscent()));
+      double gauche = x + (largeur - placeImage - m.stringWidth(contenu)) / 2;
+      if (image != null) {
+        Shape decoupe = g.getClip();
+        g.clip(forme);
+        g.drawImage(image, (int) gauche, (int) (y + (hauteur - image.getHeight()) / 2), null);
+        g.setClip(decoupe);
+      }
+      g.drawString(contenu, (float) (gauche + placeImage), (float) (y + (hauteur - m.getHeight()) / 2 + m.getAscent()));
       g.setComposite(avant);
     }
   }

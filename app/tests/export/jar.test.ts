@@ -8,9 +8,11 @@ import { jarSansProgramme } from '../../construire-export.mjs'
 import { empreinteJava } from '../../src/export/empreinte'
 import { Moteur } from '../../src/moteur/moteur'
 import type { Annonce } from '../../src/moteur/protocole'
+import { imagesPourJar } from '../../src/principal/images'
 import { contenuDuJar } from '../../src/principal/jar'
 
 const ici = import.meta.dirname
+const IMAGES = join(ici, '../../src/ressources/images')
 const lancer = promisify(execFile)
 const javaPresent = (() => {
   try {
@@ -26,9 +28,9 @@ afterAll(() => rmSync(dossier, { recursive: true, force: true }))
 let lecteur: Buffer
 beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
 
-const exporter = (nom: string, programme: string) => {
+const exporter = async (nom: string, programme: string, images = dossier) => {
   const chemin = join(dossier, `${nom}.jar`)
-  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme))
+  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, await imagesPourJar(images, programme)))
   return chemin
 }
 
@@ -40,7 +42,7 @@ describe.skipIf(!javaPresent)('avec Java', () => {
   test('le .jar et Tangara donnent les mêmes résultats', async () => {
     const programmes: string[] = JSON.parse(readFileSync(join(ici, 'programmes.json'), 'utf8'))
     const passer = new Function(`${readFileSync(join(ici, 'passer.js'), 'utf8')}; return passer`)()
-    const jar = exporter('comparer', '')
+    const jar = await exporter('comparer', '')
     const parts = Math.min(4, availableParallelism())
     await Promise.all(
       Array.from({ length: parts }, async (_, k) => {
@@ -58,7 +60,7 @@ describe.skipIf(!javaPresent)('avec Java', () => {
 
   const ouvrir = async (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
     const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
-    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', exporter(nom, programme), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
+    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
     return stdout
   }
 
@@ -81,5 +83,15 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     const programme = 'r = new Rectangle(20, 20, 120, 80); r.définirCouleur("orange"); c = new Cercle(300, 240, 60); c.définirCouleur("rouge"); t = new Triangle(420, 60, 380, 160, 500, 160); t.définirCouleur("vert"); k = new CommandesClavier(); k.ajouterCommande("droite", "tangara.écrire(\\"droite\\")"); k.ajouterCommandeRepos("é", "tangara.écrire(\\"é relâché\\")"); z = new ZoneSaisie(); z.définirPosition(60, 380); z.ajouterCommande("q.poser()"); q = new Question("Tu es sûr ?"); q.ajouterCommandeOui("tangara.écrire(z.récupérerTexte())"); m = new Minuteur(); m.répéter(false); m.définirDélai(500); m.ajouterCommande("tangara.écrire(\\"minuteur\\")"); m.démarrer();'
     const stdout = await ouvrir('gestes', programme, 600, 20, 'touche:droite', 'touche:é', 'case:Léa', 'reponse:Oui')
     expect(stdout).toContain('MESSAGES minuteur|droite|é relâché|Léa')
+  }, 60_000)
+
+  test('images, feuille de dessin, et dessin enregistré puis retrouvé', async () => {
+    const programme = 'f = new Image("foret"); f.définirPosition(10, 10); c = new Image("chateau.png"); c.définirPosition(200, 180); c.encadrer(true); c.couleurTransparente("blanc"); e = new Image("etoile.gif"); e.définirTransparence(50); e.définirPosition(20, 300); b = new Bouton("Garder"); b.définirImage("etoile.gif"); b.définirPosition(350, 10); b.ajouterCommande("d.enregistrerDessin(\\"mon dessin.png\\"); g = new Image(\\"mon dessin.png\\"); g.définirPosition(450, 360); tangara.écrire(g.récupérerLargeur())"); d = new Dessin(); d.définirPosition(450, 180); d.définirLargeur(150); d.définirHauteur(150); d.définirCouleur("rouge"); d.définirMode("cercle");'
+    // Le programme ne change d'outil qu'entre deux traits : ici, avec le clavier.
+    const complet = `${programme} k = new CommandesClavier(); k.ajouterCommande("r", "d.définirMode(\\"remplir\\"); d.définirCouleur(\\"jaune\\")");`
+    const stdout = await ouvrir('images', complet, 5, 475, 'trait:460,190 560,290', 'touche:r', 'trait:500,240 500,240', 'clic:400,60')
+    expect(stdout).toContain('MESSAGES 150')
+    // Lancé à nouveau, il retrouve son dessin.
+    expect(await ouvrir('retrouve', 'g = new Image("mon dessin.png"); tangara.écrire(g.récupérerHauteur());', 5, 5)).toContain('MESSAGES 150')
   }, 60_000)
 })

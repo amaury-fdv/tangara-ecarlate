@@ -103,6 +103,17 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     aSavoir: ['Les touches s\'appellent "gauche", "droite", "haut", "bas", "espace" et "entrée". Pour une lettre, écris la lettre : "a".', 'Pour jouer, clique d\'abord sur l\'écran.', 'Si tu gardes une touche appuyée, sa commande recommence dix fois par seconde.'],
     exemple: demo(TEXTES.fiches.CommandesClavier!.exemple!.code, 'Clique dans l\'écran de la démo, puis utilise les flèches.'),
   },
+  Image: {
+    aSavoir: [
+      'Range tes images dans le même dossier que ton programme, ou dans un dossier Images à côté de lui.',
+      'Dans l\'explorateur, clique sur une image pour la voir, puis sur Mettre dans le programme.',
+      'Si tu n\'écris pas la fin du nom, Tangara cherche un fichier png, puis bmp, gif, jpg et jpeg.',
+    ],
+    exemple: demo('chateau = new Image("chateau.png");\nchateau.définirPosition(60, 200);\n\netoile = new Image("etoile.gif");\netoile.définirPosition(420, 40);\ntangara.attendre(800);\netoile.descendre(120);\nchateau.encadrer(true);'),
+  },
+  Dessin: {
+    exemple: demo('feuille = new Dessin();\nfeuille.définirPosition(60, 50);\nfeuille.définirLargeur(520);\nfeuille.définirHauteur(370);\nfeuille.définirCouleur("bleu");\nfeuille.définirMode("crayon");', 'Dessine sur la feuille avec la souris ou le doigt.'),
+  },
   Cercle: {
     exemple: demo('rond = new Cercle(140, 240, 80);\nrond.définirCouleur("rouge");\ntangara.attendre(800);\nrond.avancer(200);\ntangara.attendre(800);\nrond.définirRayon(140);'),
   },
@@ -134,6 +145,8 @@ const classe = (nom: string) => classeParNom(nom) ?? classeFournie(nom)
 
 /** Deux réglages de départ ne sont pas ceux de l'ancien Tangara : la taille des lettres, et les commandes répétées, qui ne s'écrivent pas. */
 function adapter(c: Commande): Commande {
+  // Les démos n'ont pas de dessin déjà enregistré.
+  if (c.code === 'feuille.chargerImage("dessin.png");') return { ...c, code: 'feuille.chargerImage("foret.jpg");' }
   if (c.code.includes('afficherCommandes(')) return { ...c, code: c.code.replace('false', 'true'), texte: 'Écrit ses commandes sous le programme, à chaque fois.' }
   return { ...c, texte: c.texte.replace(' Au départ, elle est de 11.', '') }
 }

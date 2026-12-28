@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type Geste } from '../../moteur/protocole'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type FichierImage, type Geste } from '../../moteur/protocole'
+import { blanchir, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, Oiseau, useApplication, useEtat } from './commun'
 import { Atelier, Prises, Regles, type Glisse } from './Construction'
@@ -132,10 +133,12 @@ function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste
   if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
   if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={cliquer}>{d.texte}</div>
   if (d.genre === 'figure') return <Figure d={d} place={place} />
+  if (d.genre === 'image') return <ImageObjet d={d} place={place} />
+  if (d.genre === 'dessin') return <Feuille d={d} place={place} agir={agir} />
   if (d.genre === 'saisie') return <Saisie key={d.version} d={d} place={place} agir={agir} />
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={cliquer}>
-      {d.texte}
+      {d.image && <Toile image={d.image} transparente={null} />}{d.texte}
     </button>
   )
 }
@@ -148,6 +151,119 @@ function Figure({ d, place }: { d: Extract<Dessin, { genre: 'figure' }>; place: 
     <svg className="objet figure" role="img" aria-label={`${d.nom ?? 'figure'}, ${d.classe}`} data-nom={d.nom} style={place} viewBox={`-0.5 -0.5 ${d.largeur} ${d.hauteur}`}>
       {d.coins ? <polygon points={d.coins.map(([x, y]) => `${x * l},${y * h}`).join(' ')} {...trait} /> : <ellipse cx={l / 2} cy={h / 2} rx={l / 2} ry={h / 2} {...trait} />}
     </svg>
+  )
+}
+
+function ImageObjet({ d, place }: { d: Extract<Dessin, { genre: 'image' }>; place: CSSProperties }) {
+  return (
+    <div className="objet image rogne" role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? 'Image'}`} data-nom={d.nom} style={place}>
+      <div style={{ opacity: 1 - d.transparence / 100, background: d.couleur && d.couleur !== d.couleurTransparente ? d.couleur : undefined }}>{d.fichier && <Toile image={d.fichier} transparente={d.couleurTransparente} />}</div>
+      {d.encadre && <div className="cadre-image" />}
+    </div>
+  )
+}
+
+/** Une image à sa taille, sans la couleur à enlever. */
+function Toile({ image, transparente }: { image: FichierImage; transparente: string | null }) {
+  const app = useApplication()
+  const toile = useRef<HTMLCanvasElement>(null)
+  const { source, largeur, hauteur } = image
+  useEffect(() => {
+    let actuelle = true
+    app.chercherImage(source).then((lue) => {
+      const g = actuelle && toile.current?.getContext('2d')
+      if (!g) return
+      g.clearRect(0, 0, largeur, hauteur)
+      g.drawImage(lue, 0, 0, largeur, hauteur)
+      if (transparente) enlever(g, transparente)
+    }).catch(() => undefined)
+    return () => void (actuelle = false)
+  }, [app, source, largeur, hauteur, transparente])
+  return <canvas ref={toile} width={largeur} height={hauteur} data-image={image.nom} />
+}
+
+/** Rend une couleur transparente, à très peu près, comme l'ancien Tangara et le .jar. */
+function enlever(g: CanvasRenderingContext2D, couleur: string) {
+  const image = g.getImageData(0, 0, g.canvas.width, g.canvas.height)
+  const o = image.data
+  const [r, v, b] = [1, 3, 5].map((n) => parseInt(couleur.slice(n, n + 2), 16)) as [number, number, number]
+  for (let n = 0; n < o.length; n += 4) if (Math.abs(o[n]! - r) < 10 && Math.abs(o[n + 1]! - v) < 10 && Math.abs(o[n + 2]! - b) < 10) o[n + 3] = 0
+  g.putImageData(image, 0, 0)
+}
+
+/** Une feuille : `propre` garde les gestes reçus du programme, la toile montre en plus celui que l'élève est en train de faire. */
+function Feuille({ d, place, agir }: { d: Extract<Dessin, { genre: 'dessin' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  const app = useApplication()
+  const toile = useRef<HTMLCanvasElement>(null)
+  const propre = useRef<{ g: OffscreenCanvasRenderingContext2D; faits: string[] } | null>(null)
+  const points = useRef<[number, number][] | null>(null)
+  /** Lire une image prend du temps : les gestes suivants attendent leur tour. */
+  const file = useRef(Promise.resolve())
+  const { largeur, hauteur, gestes, outil, couleur } = d
+  const montrer = () => {
+    const g = toile.current?.getContext('2d')
+    if (!g || !propre.current) return
+    g.drawImage(propre.current.g.canvas, 0, 0)
+    if (points.current && outil !== 'remplir') tracer(g, outil, couleur, points.current)
+  }
+  const cle = gestes.join(' / ')
+  useEffect(() => {
+    let actuel = true
+    file.current = file.current.then(async () => {
+      if (!actuel) return
+      const avant = propre.current
+      const meme = avant && avant.g.canvas.width === largeur && avant.g.canvas.height === hauteur && avant.faits.length <= gestes.length && avant.faits.every((f, n) => f === gestes[n])
+      if (!meme) {
+        const g = new OffscreenCanvas(largeur, hauteur).getContext('2d', { willReadFrequently: true })!
+        blanchir(g)
+        propre.current = { g, faits: [] }
+      }
+      const p = propre.current!
+      for (const geste of gestes.slice(p.faits.length)) {
+        await peindre(p.g, geste, app.chercherImage)
+        p.faits.push(geste)
+        if (!actuel) return
+      }
+      montrer()
+    })
+    return () => void (actuel = false)
+  }, [app, cle, largeur, hauteur])
+  const lieu = (e: ReactPointerEvent): [number, number] => {
+    const zone = toile.current!.getBoundingClientRect()
+    return [Math.round(((e.clientX - zone.left) / zone.width) * largeur), Math.round(((e.clientY - zone.top) / zone.height) * hauteur)]
+  }
+  const finir = () => {
+    if (!points.current) return
+    agir({ genre: 'tracer', objet: d.id, points: points.current.map((p) => p.join(',')).join(' ') })
+    points.current = null
+  }
+  return (
+    <canvas
+      ref={toile} className={`objet feuille ${outil}`} role="img" aria-label={`${d.nom ?? 'feuille'}, feuille de dessin`} data-nom={d.nom} data-gestes={gestes.length} width={largeur} height={hauteur} style={place}
+      onPointerDown={(e) => {
+        if (e.button) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        points.current = [lieu(e)]
+        if (outil === 'remplir') finir()
+        else montrer()
+      }}
+      onPointerMove={(e) => {
+        const liste = points.current
+        if (!liste) return
+        const [x, y] = lieu(e)
+        const [ax, ay] = liste.at(-1)!
+        if (x === ax && y === ay) return
+        // Une forme ne garde que son dernier coin. Un trait trop long est coupé en deux.
+        if (outil !== 'crayon' && outil !== 'gomme') liste.length = 1
+        liste.push([x, y])
+        montrer()
+        if (liste.length >= 2000) {
+          finir()
+          points.current = [[x, y]]
+        }
+      }}
+      onPointerUp={finir} onPointerCancel={finir}
+    />
   )
 }
 

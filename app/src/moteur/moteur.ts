@@ -51,6 +51,9 @@ export class Moteur {
   private derniereLigne: number | null = null
   private reinitialisationDemandee = false
   private derniereErreur = ''
+  private imagesRecues = 0
+  private enregistrements = 0
+  private readonly suites = new Map<number, () => void>()
   private readonly monde: Monde
   private readonly interprete: Interprete
   private readonly horloge: () => number
@@ -66,6 +69,9 @@ export class Moteur {
         if (afficher) this.ajouterMessage({ genre: 'info', texte: commande })
         this.lancer('evenement', commande, 0)
       }
+    }, (dessin, suite) => {
+      this.suites.set(++this.enregistrements, suite)
+      this.annoncer({ genre: 'enregistrerImage', numero: this.enregistrements, dessin })
     })
     this.interprete = new Interprete({
       classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
@@ -82,11 +88,29 @@ export class Moteur {
       case 'executer':
         this.toutEffacer()
         this.programme = demande.numero
-        this.lancer('programme', demande.source, demande.numero)
+        this.lancer('programme', demande.source, demande.numero, demande.images)
         return
       case 'commande':
         this.enPause = false
-        this.lancer('commande', demande.source, demande.numero)
+        this.lancer('commande', demande.source, demande.numero, demande.images)
+        return
+      case 'images':
+        if (demande.numero < this.imagesRecues) return
+        this.imagesRecues = demande.numero
+        this.monde.images = demande.images
+        return
+      case 'imageEnregistree': {
+        const { image, probleme } = demande
+        const suite = this.suites.get(demande.numero)
+        if (!suite) return
+        this.suites.delete(demande.numero)
+        if (image) this.monde.images = [...this.monde.images.filter((i) => i.nom !== image.nom), image]
+        if (probleme) this.ajouterMessage({ genre: 'message', texte: probleme })
+        suite()
+        return
+      }
+      case 'tracer':
+        if (!this.construction) this.monde.chercher(demande.objet)?.tracer?.(demande.points)
         return
       case 'arreter':
         if (this.taches.some((t) => t.genre === 'programme')) this.ajouterMessage({ genre: 'info', texte: 'Programme arrêté.' })
@@ -158,11 +182,11 @@ export class Moteur {
     return this.prochainDelai()
   }
 
-  private lancer(genre: Tache['genre'], source: string, numero: number) {
+  private lancer(genre: Tache['genre'], source: string, numero: number, images = 0) {
     if (this.taches.length >= TACHES_MAX) return
     try {
       const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' })
-      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: null, debut: this.tempsProgramme, ligne: null })
+      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, ligne: null })
     } catch (erreur) {
       this.signaler(erreur, { genre, source, numero })
     }
@@ -209,6 +233,7 @@ export class Moteur {
   }
 
   private abandonnerTaches() {
+    this.suites.clear()
     const abandonnees = this.taches
     this.taches = []
     for (const tache of abandonnees) {

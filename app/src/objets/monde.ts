@@ -1,5 +1,5 @@
 import { ErreurTangara, type Objet } from '../langage'
-import type { Dessin, Dialogue } from '../moteur/protocole'
+import type { Dessin, DessinAEnregistrer, Dialogue, FichierImage } from '../moteur/protocole'
 
 /** Un objet visible à l'écran. */
 export interface ObjetVisible extends Objet {
@@ -12,6 +12,8 @@ export interface ObjetVisible extends Objet {
   clic?(): string[]
   /** L'élève a écrit dans l'objet. */
   saisir?(texte: string, valide: boolean): void
+  /** L'élève a dessiné sur l'objet. */
+  tracer?(points: string): void
 }
 
 /** Un objet qui agit de lui-même à un moment choisi, comme Minuteur. */
@@ -47,6 +49,8 @@ export class Monde {
   /** Temps passé en millisecondes, sans compter les pauses. */
   temps = 0
   readonly claviers = new Set<Clavier>()
+  /** Les images du dossier du programme. */
+  images: FichierImage[] = []
   private readonly minuteries = new Set<Minuterie>()
   private fenetres: FenetreMonde[] = []
   readonly ecrire: (texte: string) => void
@@ -54,7 +58,11 @@ export class Monde {
   /** Lance des commandes, par exemple celles d'un minuteur. `afficher` les écrit aussi pour l'élève. */
   readonly lancer: (commandes: string[], afficher: boolean) => void
 
-  constructor(ecrire: (texte: string) => void, reinitialiser: () => void, lancer: (commandes: string[], afficher: boolean) => void) {
+  /** Écrit une feuille dans un fichier. `suite` est appelée même si cela n'a pas marché. */
+  readonly enregistrer: (dessin: DessinAEnregistrer, suite: () => void) => void
+
+  constructor(ecrire: (texte: string) => void, reinitialiser: () => void, lancer: (commandes: string[], afficher: boolean) => void, enregistrer: (dessin: DessinAEnregistrer, suite: () => void) => void) {
+    this.enregistrer = enregistrer
     this.ecrire = ecrire
     this.reinitialiser = reinitialiser
     this.lancer = lancer

@@ -1,5 +1,6 @@
 import { Moteur } from '../../src/moteur/moteur'
-import type { Annonce, Demande, Dessin, ErreurAffichee, EtatMoteur } from '../../src/moteur/protocole'
+import { IMAGES_DEMO } from '../../src/aide/images'
+import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
 export class Banc {
@@ -20,10 +21,21 @@ export class Banc {
   usure = 0
   private aAccuser = false
   readonly moteur = new Moteur(() => (this.temps += this.usure), (a) => this.recevoir(a))
+  /** Dessins enregistrés par le programme. */
+  ecrits: DessinAEnregistrer[] = []
+
+  constructor() {
+    this.moteur.recevoir({ genre: 'images', numero: 0, images: IMAGES_DEMO })
+  }
 
   private recevoir(a: Annonce) {
     if (a.genre === 'finProgramme') { if (a.erreur) this.erreurs.push(a.erreur) }
     else if (a.genre === 'finCommande') this.fins.push(a)
+    else if (a.genre === 'enregistrerImage') {
+      const { nom, largeur, hauteur } = a.dessin
+      this.ecrits.push(a.dessin)
+      this.moteur.recevoir({ genre: 'imageEnregistree', numero: a.numero, image: { nom, source: nom, largeur, hauteur }, probleme: null })
+    }
     else if (a.genre === 'image') {
       this.images++
       this.ligne = a.ligne

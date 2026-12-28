@@ -123,6 +123,7 @@ function creer(d: Dessin): string {
     case 'personnage': return `new Personnage("${d.modele === 'garcon' ? 'garçon' : d.modele}")`
     case 'bouton': return `new Bouton(${JSON.stringify(d.texte)})`
     case 'texte': if (d.classe === 'Texte') return `new Texte(${JSON.stringify(d.texte)})`
+    case 'image': if (d.genre === 'image' && d.fichier) return `new ${d.classe}(${JSON.stringify(d.fichier.nom)})`
     default: return `new ${d.classe}()`
   }
 }

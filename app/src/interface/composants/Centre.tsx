@@ -33,11 +33,12 @@ export function Centre() {
 
 /** Une image du dossier : on la regarde, sans pouvoir la modifier. */
 function Apercu({ image }: { image: Image }) {
+  const app = useApplication()
   const [taille, setTaille] = useState('')
   return (
     <div className="apercu">
       <div><img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} /></div>
-      <p><strong>{image.nom}</strong><span className="discret">{taille}</span></p>
+      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererImage(image)}>Mettre dans le programme</button>}</p>
     </div>
   )
 }

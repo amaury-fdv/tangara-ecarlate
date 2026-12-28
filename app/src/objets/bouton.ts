@@ -1,7 +1,8 @@
 import type { Classe } from '../langage'
-import type { Dessin } from '../moteur/protocole'
+import type { Dessin, FichierImage } from '../moteur/protocole'
 import { COMMANDES_COMMUNES, type ObjetPlace } from './commun'
 import { lireCouleur } from './couleurs'
+import { chercherImage } from './images'
 import type { Monde } from './monde'
 import { affichable } from './texte'
 
@@ -23,6 +24,7 @@ export class Bouton implements ObjetPlace {
   private x = 0
   private y = 0
   private commandes: string[] = []
+  private image: FichierImage | null = null
 
   constructor(monde: Monde, texte: string) {
     this.monde = monde
@@ -37,8 +39,18 @@ export class Bouton implements ObjetPlace {
     if (!this.largeurFixee) {
       this.largeur = Math.max(50, Math.ceil(texte.length * this.tailleTexte * 0.58) + MARGE_LARGEUR)
       this.hauteur = Math.ceil(this.tailleTexte * 1.25) + MARGE_HAUTEUR
+      if (this.image) {
+        // L'image est à gauche du texte.
+        this.largeur = texte === '' ? this.image.largeur + MARGE_HAUTEUR : this.largeur + this.image.largeur
+        this.hauteur = Math.max(this.hauteur, this.image.hauteur + MARGE_HAUTEUR)
+      }
     }
     this.monde.change = true
+  }
+
+  mettreImage(nom: string) {
+    this.image = chercherImage(this.monde, nom)
+    this.ecrire(this.texte)
   }
 
   changerTaille(taille: number) {
@@ -82,7 +94,7 @@ export class Bouton implements ObjetPlace {
   dessiner(): Dessin {
     return {
       genre: 'bouton', id: this.id, nom: null, classe: this.classe.nom, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur,
-      texte: affichable(this.texte), tailleTexte: this.tailleTexte, couleur: this.couleur, actif: this.actif,
+      image: this.image, texte: affichable(this.texte), tailleTexte: this.tailleTexte, couleur: this.couleur, actif: this.actif,
     }
   }
 }
@@ -143,6 +155,7 @@ export const CLASSE_BOUTON: Classe = {
       exemple: `${nom}("rouge")`,
       executer: (b: Bouton, [couleur]: any[]) => b.modifier({ couleur: lireCouleur(couleur) }),
     })),
+    { nom: 'définirImage', description: 'Met une image sur le bouton.', parametres: [{ nom: 'nom', type: 'texte' }], exemple: 'définirImage("etoile.gif")', executer: (b: Bouton, [nom]) => b.mettreImage(nom) },
     simple('activer', 'Permet de cliquer sur le bouton.', (b) => b.modifier({ actif: true })),
     simple('désactiver', 'Empêche de cliquer sur le bouton.', (b) => b.modifier({ actif: false })),
     simple('montrer', 'Fait apparaître le bouton.', (b) => b.modifier({ visible: true })),

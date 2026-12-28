@@ -12,6 +12,8 @@ const pont: Pont = {
   proposer: demander('proposer'),
   lire: demander('lire'),
   lireImage: demander('lireImage'),
+  images: demander('images'),
+  enregistrerImage: demander('enregistrerImage'),
   enregistrer: demander('enregistrer'),
   enregistrerSous: demander('enregistrerSous'),
   exporter: demander('exporter'),

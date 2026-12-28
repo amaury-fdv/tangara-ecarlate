@@ -2,8 +2,13 @@ import type { Correctif } from '../langage'
 
 /** Ce que l'interface demande au moteur. */
 export type Demande =
-  | { genre: 'executer'; source: string; numero: number }
-  | { genre: 'commande'; source: string; numero: number }
+  /** `images` : numéro de la liste d'images à attendre avant de commencer. */
+  | { genre: 'executer'; source: string; numero: number; images?: number }
+  | { genre: 'commande'; source: string; numero: number; images?: number }
+  /** Les images que le programme peut utiliser. Les numéros vont en montant. */
+  | { genre: 'images'; numero: number; images: FichierImage[] }
+  /** Réponse à « enregistrerImage ». */
+  | { genre: 'imageEnregistree'; numero: number; image: FichierImage | null; probleme: string | null }
   /** Le moteur répond toujours « arrete » : sans réponse, l'interface le remplace. */
   | { genre: 'arreter' }
   | { genre: 'pause' }
@@ -17,13 +22,32 @@ export type Demande =
   | { genre: 'touche'; touche: string; appuyee: boolean }
   /** L'élève a changé le texte d'une ZoneSaisie. `valide` : il a appuyé sur Entrée. */
   | { genre: 'saisie'; objet: number; texte: string; valide: boolean }
+  /** Un trait à la souris sur une feuille : des points « x,y » séparés par des espaces, depuis son coin en haut à gauche. */
+  | { genre: 'tracer'; objet: number; points: string }
   /** Le bouton choisi dans la petite fenêtre affichée. */
   | { genre: 'repondre'; dialogue: number; choix: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
   | { genre: 'imageAffichee' }
 
 /** Ce que l'élève fait dans l'écran de Tangara. */
-export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'repondre' }>
+export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'tracer' | 'repondre' }>
+
+export interface FichierImage {
+  /** Depuis le dossier du programme : « chateau.png » ou « Images/chateau.png ». */
+  nom: string
+  /** Où la lire. Seul ce qui affiche l'image sait ce que c'est : un chemin, une adresse, un nom dans le .jar. */
+  source: string
+  largeur: number
+  hauteur: number
+}
+
+/** Une feuille à transformer en fichier. */
+export interface DessinAEnregistrer {
+  nom: string
+  largeur: number
+  hauteur: number
+  gestes: string[]
+}
 
 /** Une petite fenêtre au milieu de l'écran, qui attend une réponse. */
 export interface Dialogue {
@@ -70,7 +94,11 @@ export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet
   | { genre: 'figure'; couleur: string; /** Null pour un ovale, sinon les coins, de 0 à 1 dans la largeur et la hauteur. */ coins: [number, number][] | null }
   /** `version` change quand le programme écrit dans la case : l'interface remplace alors ce que l'élève tapait. */
   | { genre: 'saisie'; texte: string; version: number }
-  | { genre: 'bouton'; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
+  /** Ce qui dépasse de la largeur et de la hauteur est caché. La couleur remplace l'image. */
+  | { genre: 'image'; fichier: FichierImage | null; couleur: string | null; /** De 0 (visible) à 100. */ transparence: number; couleurTransparente: string | null; encadre: boolean }
+  /** Une feuille. Chaque geste vaut « outil|couleur|points », « image|source » ou « effacer ». */
+  | { genre: 'dessin'; outil: string; couleur: string; gestes: string[] }
+  | { genre: 'bouton'; image: FichierImage | null; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
 
 /** Ce que le moteur annonce à l'interface. */
@@ -94,6 +122,7 @@ export type Annonce =
       scene: Dessin[] | null
     }
   | { genre: 'arrete' }
+  | { genre: 'enregistrerImage'; numero: number; dessin: DessinAEnregistrer }
   | { genre: 'finProgramme'; numero: number; erreur: ErreurAffichee | null }
   | { genre: 'finCommande'; numero: number; erreur: ErreurAffichee | null }
 

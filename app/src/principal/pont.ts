@@ -1,3 +1,5 @@
+import type { FichierImage } from '../moteur/protocole'
+
 /** Tout ce que l'interface peut demander à l'ordinateur. Rien d'autre n'est accessible depuis la page. */
 export interface Pont {
   demarrer(): Promise<Demarrage>
@@ -13,11 +15,15 @@ export interface Pont {
   lire(chemin: string): Promise<Reponse<Fichier>>
   /** Donne une image prête à être affichée dans la page. */
   lireImage(chemin: string): Promise<Reponse<Image>>
+  /** Les images qu'un programme de ce dossier peut utiliser. */
+  images(dossier: string): Promise<FichierImage[]>
+  /** `adresse` : l'image elle-même, dans une adresse « data: ». Sans `remplacer`, une image déjà là est gardée. */
+  enregistrerImage(dossier: string, nom: string, adresse: string, remplacer: boolean): Promise<Reponse<FichierImage>>
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
   /** Fabrique une petite application Java qui lance ce programme. Null si l'élève a annulé. */
-  exporter(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
+  exporter(nom: string, contenu: string, dossier: string): Promise<Reponse<Fiche> | null>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>

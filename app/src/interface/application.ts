@@ -1,10 +1,12 @@
 import { ficheParNom, type PageAide } from '../aide/fiches'
+import { IMAGES_DEMO } from '../aide/images'
 import { analyser, sansAccents } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
-import type { Dessin, Dialogue, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
+import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
 import { Demo } from './demo'
+import { dessinEnImage } from './feuille'
 import { ecrirePlacement, placements, planifier } from './placement'
-import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Session } from '../principal/pont'
+import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 
 export const BIENVENUE = 'Bienvenue'
 /** Une fiche s'ouvre dans un onglet dont l'adresse est ce mot suivi de son nom. */
@@ -127,6 +129,35 @@ const DEPART: Etat = {
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
+/** Un nom facile à lire pour l'objet qui montre ce fichier, et pas encore utilisé. */
+export function nomDeVariable(fichier: string, programme: string): string {
+  let nom = fichier.replace(/\.[^.]*$/, '').normalize().replace(/[^\p{L}\d]+(.)?/gu, (_, lettre?: string) => lettre?.toUpperCase() ?? '')
+  nom = nom.charAt(0).toLowerCase() + nom.slice(1)
+  try {
+    analyser(`${nom} = 1;`)
+  } catch {
+    // Un nombre, ou un mot comme « for ».
+    nom = 'image'
+  }
+  const mots = new Set(programme.normalize().split(/[^\p{L}\d_]+/u))
+  let libre = nom
+  for (let n = 2; mots.has(libre); n++) libre = `${nom}${n}`
+  return libre
+}
+
+/** Le contenu d'un fichier fourni avec Tangara, dans une adresse « data: ». */
+async function enAdresse(source: string): Promise<string> {
+  // Une petite image est déjà écrite dans la page.
+  if (source.startsWith('data:')) return source
+  const contenu = await (await fetch(source)).blob()
+  return new Promise((suite, echec) => {
+    const lecteur = new FileReader()
+    lecteur.onload = () => suite(lecteur.result as string)
+    lecteur.onerror = () => echec(lecteur.error)
+    lecteur.readAsDataURL(contenu)
+  })
+}
+
 /**
  * Tout ce que Tangara sait faire, sans une ligne d'affichage.
  * Les composants lisent `etat` et appellent les méthodes ; les tests aussi.
@@ -142,6 +173,9 @@ export class Application {
   private creation = false
   private programmeLance = 0
   private cheminLance: string | null = null
+  /** Dossier où le programme lancé trouve ses images. */
+  private dossierLance: string | null = null
+  private readonly images = new Map<string, Promise<HTMLImageElement>>()
   /** Le programme dont l'écran montre les objets, même pendant qu'on lit une fiche ou qu'on regarde une image. */
   private ecranDe: string | null = null
   /** Démos modifiées par l'élève, gardées tant que leur onglet est ouvert. */
@@ -467,11 +501,33 @@ export class Application {
   }
 
   creerDemo(fiche: PageAide): Demo {
-    return new Demo(this.demos.get(fiche.nom) ?? fiche.exemple!.code, this.creerMoteur, (code) => this.demos.set(fiche.nom, code))
+    return new Demo(this.demos.get(fiche.nom) ?? fiche.exemple!.code, (recevoir, perdu) => this.creerMoteurDeDemo(recevoir, perdu), (code) => this.demos.set(fiche.nom, code))
   }
 
-  /** Copie une démo dans un nouveau programme, que l'élève peut garder. */
-  ouvrirDemo(fiche: PageAide, code: string) {
+  /** Une démo n'a que ses propres images, et n'écrit rien sur le disque. */
+  private creerMoteurDeDemo: CreerMoteur = (recevoir, perdu) => {
+    const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO })
+    const moteur = this.creerMoteur((annonce) => {
+      if (annonce.genre !== 'enregistrerImage') return recevoir(annonce)
+      moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${annonce.dessin.nom}.` })
+    }, (seul) => {
+      preparer()
+      perdu(seul)
+    })
+    preparer()
+    return moteur
+  }
+
+  /** Copie une démo dans un nouveau programme, que l'élève peut garder, avec les images dont elle a besoin. */
+  async ouvrirDemo(fiche: PageAide, code: string) {
+    const utiles = IMAGES_DEMO.filter((i) => code.includes(i.nom))
+    if (utiles.length > 0) {
+      const dossier = await this.endroit()
+      for (const { nom, source } of utiles) {
+        const copie = await this.pont.enregistrerImage(dossier, nom, await enAdresse(source), false)
+        if (!copie.ok) this.changer({ avis: copie.message })
+      }
+    }
     return this.nouveau(`${code.trimEnd()}\n`, `${sansAccents(fiche.nom.toLowerCase()).replace(/[^a-z0-9]+/g, '-')}.tgr`)
   }
 
@@ -566,7 +622,7 @@ export class Application {
       const affichee = versErreurAffichee(erreur, programme.contenu)
       return this.changer({ plein: this.etat.plein && 'code', erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée sous ton programme, puis exporte-le.' })
     }
-    const reponse = await this.pont.exporter(programme.nom, programme.contenu)
+    const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
     if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
   }
 
@@ -596,6 +652,48 @@ export class Application {
 
   // ----- Exécution -----
 
+  /** Donne au moteur les images du dossier. Il attend cette liste avant de commencer, même si elle est vide. */
+  private async envoyerImages(numero: number, dossier: string | null) {
+    const images = dossier === null ? [] : await this.pont.images(dossier).catch(() => [])
+    this.moteur.demander({ genre: 'images', numero, images })
+  }
+
+  /** Lit une image une seule fois par exécution : l'élève peut la modifier entre deux. */
+  chercherImage = (source: string): Promise<HTMLImageElement> => {
+    let lecture = this.images.get(source)
+    if (!lecture) {
+      lecture = this.ouvrirImageDe(source)
+      this.images.set(source, lecture)
+    }
+    return lecture
+  }
+
+  private async ouvrirImageDe(source: string): Promise<HTMLImageElement> {
+    const image = document.createElement('img')
+    if (IMAGES_DEMO.some((i) => i.source === source)) image.src = source
+    else {
+      const lue = await this.pont.lireImage(source)
+      if (!lue.ok) throw new Error(lue.message)
+      image.src = lue.valeur.source
+    }
+    await image.decode()
+    return image
+  }
+
+  private async enregistrerDessin(numero: number, dessin: DessinAEnregistrer) {
+    const dossier = this.dossierLance
+    let reponse: Reponse<FichierImage>
+    try {
+      if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
+      reponse = await this.pont.enregistrerImage(dossier, dessin.nom, await dessinEnImage(dessin, this.chercherImage), true)
+    } catch (erreur) {
+      reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
+    }
+    if (reponse.ok) this.images.delete(reponse.valeur.source)
+    this.moteur.demander({ genre: 'imageEnregistree', numero, image: reponse.ok ? reponse.valeur : null, probleme: reponse.ok ? null : `${dessin.nom} n'est pas enregistré. ${reponse.message}` })
+    if (reponse.ok) await this.actualiserListe()
+  }
+
   executer() {
     const programme = this.programmeActif
     if (!programme) return
@@ -605,7 +703,10 @@ export class Application {
     this.silencieux = false
     this.retouches = []
     this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, messages: [], reprise: null, dit: 'Exécution en cours' })
-    this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance })
+    this.images.clear()
+    this.dossierLance = programme.dossier
+    this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance, images: this.programmeLance })
+    void this.envoyerImages(this.programmeLance, programme.dossier)
     void this.enregistrer(programme.chemin)
   }
 
@@ -627,7 +728,9 @@ export class Application {
     this.messagesPourCommandes = true
     this.ajouterLignes([{ numero, genre: 'commande', texte, erreur: null, reussie: false }])
     this.changer({ bas: 'commandes', commande: '' })
-    this.moteur.demander({ genre: 'commande', source: texte, numero })
+    this.dossierLance = this.programmeActif?.dossier ?? this.dossierLance
+    this.moteur.demander({ genre: 'commande', source: texte, numero, images: numero })
+    void this.envoyerImages(numero, this.dossierLance)
   }
 
   /** Écrit une commande à la place de l'élève, qui n'a plus qu'à la compléter ou à valider. */
@@ -740,7 +843,8 @@ export class Application {
       }
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.ajouterMessages(messages)
-    } else if (annonce.genre === 'finProgramme') {
+    } else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
+    else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
       const erreur = annonce.erreur && { ...annonce.erreur, ligne: this.ligneActuelle(annonce.erreur.ligne), debut: this.positionActuelle(annonce.erreur.debut), fin: this.positionActuelle(annonce.erreur.fin) }
       if (erreur?.correctif && this.retouches.length) erreur.correctif = { ...erreur.correctif, debut: this.positionActuelle(erreur.correctif.debut), fin: this.positionActuelle(erreur.correctif.fin) }
@@ -786,6 +890,16 @@ export class Application {
     if (!erreur?.correctif) return
     this.editeur?.modifier(erreur.chemin, [erreur.correctif])
     this.changer({ erreur: null, dit: 'Corrigé : tu peux exécuter à nouveau' })
+  }
+
+  /** Écrit la commande qui montre cette image. */
+  async insererImage(image: Fiche) {
+    const programme = this.programmeActif ?? this.etat.programmes[this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? '']
+    const dossier = programme?.dossier ?? this.etat.racine?.chemin
+    const suite = dossier && image.chemin.startsWith(dossier) ? image.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
+    // Un programme ne voit que les images de son dossier, et des dossiers juste à côté de lui.
+    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: `Range ${image.nom} dans le même dossier que ton programme pour pouvoir l'utiliser.` })
+    await this.inserer(`${nomDeVariable(image.nom, programme?.contenu ?? '')} = new Image(${JSON.stringify(suite)});`)
   }
 
   /** Ajoute une commande à la fin du programme. */
