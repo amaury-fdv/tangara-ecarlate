@@ -242,6 +242,8 @@ class Ecran extends JPanel {
     Graphics2D ici = (Graphics2D) g.create();
     ici.translate(Math.round(d.x), Math.round(d.y));
     ici.clipRect(0, 0, champ.getWidth(), champ.getHeight());
+    // Le trait d'un champ tombe pile sur les points de l'écran. Sinon son bord gris pâlit, ou disparaît.
+    ici.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_NORMALIZE);
     champ.paint(ici);
     ici.dispose();
   }

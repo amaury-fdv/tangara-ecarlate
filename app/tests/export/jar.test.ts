@@ -169,6 +169,12 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(readFileSync(choisie).readUInt32BE(16)).toBe(60)
   }, 60_000)
 
+  test('le bord d\'une ZoneSaisie est aussi net dans une photo qu\'à l\'écran', async () => {
+    // Le bord dessiné par Java, comme sous Windows : celui du Mac est une image, que ce défaut ne touche pas.
+    const { stdout } = await lancer('java', ['-Dapple.awt.UIElement=true', '-Dswing.defaultlaf=javax.swing.plaf.metal.MetalLookAndFeel', '-cp', await exporter('bord', '', IMAGES), join(ici, 'Bord.java')])
+    expect(stdout.trim()).toBe('DIFFERENTS 0')
+  }, 60_000)
+
   test('un arbre voyage dans le .jar, et le programme peut en enregistrer un autre à côté', async () => {
     // Dans un dossier voisin : le .jar ne le trouve pas à côté de lui, seulement dedans.
     mkdirSync(join(dossier, 'Arbres'))
