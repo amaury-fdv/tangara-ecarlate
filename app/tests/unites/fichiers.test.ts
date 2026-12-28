@@ -30,7 +30,8 @@ describe('enregistrement', () => {
     expect(await lireProgramme(chemin)).toBe('n = 49;')
     expect(await fs.readdir(dossier)).toEqual(['jeu.tgr'])
   })
-  test('un échec garde l\'ancien contenu', async () => {
+  // Sous Windows, les droits d'un dossier ne se règlent pas avec chmod.
+  test.skipIf(process.platform === 'win32')('un échec garde l\'ancien contenu', async () => {
     const chemin = join(dossier, 'jeu.tgr')
     await enregistrerProgramme(chemin, 'ancien', false)
     await fs.chmod(dossier, 0o500)
@@ -67,7 +68,7 @@ describe('explorateur', () => {
   test('montre les dossiers et les programmes, dans l\'ordre, sans le reste', async () => {
     for (const d of ['Exercices 10', 'Exercices 2/Fini', '.cache', 'node_modules/x']) await fs.mkdir(join(dossier, d), { recursive: true })
     for (const f of ['jeu.tgr', 'Énigme.tgr', 'photo.png', '.jeu.tgr.12.tmp', 'Exercices 2/a.TGR', 'Exercices 2/Fini/b.tgr']) await fs.writeFile(join(dossier, f), '')
-    await fs.symlink(dossier, join(dossier, 'boucle'))
+    await fs.symlink(dossier, join(dossier, 'boucle'), 'junction')
     const racine = await explorerDossier(dossier, [])
     expect(racine.dossiers.map((d) => d.nom)).toEqual(['Exercices 2', 'Exercices 10'])
     expect(racine.fichiers.map((f) => f.nom)).toEqual(['Énigme.tgr', 'jeu.tgr'])
