@@ -102,9 +102,7 @@ public class Fenetre extends JFrame {
     if (d.id == dernierDialogue) return;
     dernierDialogue = d.id;
     cadrer();
-    // Fermer la fenêtre sans choisir compte comme le dernier bouton : « Non », ou « OK ».
-    int choix = JOptionPane.showOptionDialog(this, d.texte, getTitle(), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, d.boutons, d.boutons[0]);
-    ecran.moteur().repondre(d.id, choix < 0 ? d.boutons.length - 1 : choix);
+    ecran.moteur().repondre(d.id, Boite.demander(this, d.texte, d.boutons));
   }
 
   /** Une seule boîte à la fois : une erreur dans une boucle ne doit pas en ouvrir cent. */

@@ -92,6 +92,11 @@ class Moteur {
     demander("{genre:'tracer',objet:" + objet + ",points:String(valeur)}", points);
   }
 
+  /** Voir EtapeSouris dans protocole.ts. */
+  void souris(int objet, String etape, double x, double y) {
+    demander("{genre:'souris',objet:" + objet + ",etape:'" + etape + "',x:" + x + ",y:" + y + "}");
+  }
+
   void repondre(int dialogue, int choix) {
     demander("{genre:'repondre',dialogue:" + dialogue + ",choix:" + choix + "}");
   }
@@ -191,6 +196,17 @@ class Moteur {
     });
   }
 
+  /** Dit au moteur où une image est transparente. Null si elle ne peut pas être lue : tout est plein. */
+  private void lireMasque(int numero, String source, Object couleur) {
+    dansLeFil(c -> {
+      BufferedImage image = Images.lire(source);
+      if (image != null && couleur != null) image = Images.enlever(image, java.awt.Color.decode(couleur.toString()).getRGB());
+      ScriptableObject.putProperty(portee, "valeur", image == null ? null : Images.resumer(image));
+      c.evaluateString(portee, "moteur.recevoir({ genre: 'masqueLu', numero: " + numero + ", resume: valeur === null ? null : String(valeur) })", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
   private void avancer(Context c) {
     if (suite != null) suite.cancel(false);
     Object delai = ScriptableObject.callMethod(c, moteur, "avancer", new Object[0]);
@@ -199,6 +215,7 @@ class Moteur {
 
   private void recevoir(Scriptable annonce) {
     if (texte(annonce, "genre").equals("enregistrerImage")) enregistrer((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "dessin"));
+    if (texte(annonce, "genre").equals("masque")) lireMasque((int) nombre(annonce, "numero"), texte((Scriptable) ScriptableObject.getProperty(annonce, "image"), "source"), ScriptableObject.getProperty(annonce, "couleur"));
     if (!texte(annonce, "genre").equals("image")) return;
     Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");

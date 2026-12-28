@@ -10,6 +10,17 @@ const simplifier = (nom: string) => nom.trim().replaceAll('\\', '/').normalize()
 const finDe = (nom: string) => /[^/]\.([^./]*)$/.exec(nom)?.[1] ?? null
 const nomSeul = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1)
 
+export function lireTransparence(valeur: number): number {
+  if (valeur < 0 || valeur > 100) throw new ErreurTangara('la transparence va de 0 à 100', '0 montre toute l\'image, 100 la rend invisible.')
+  return valeur
+}
+
+/** Vrai si l'élève parle de la même image, avec ou sans la fin de son nom. */
+export function memeNom(connu: string, voulu: string): boolean {
+  const [a, b] = [simplifier(connu), simplifier(voulu)]
+  return a === b || (finDe(b) === null && FINS.some((fin) => a === `${b}.${fin}`))
+}
+
 /** Trouve une image du dossier du programme, ou explique ce qui ne va pas. */
 export function chercherImage(monde: Monde, nom: string): FichierImage {
   const voulu = simplifier(nom)
@@ -71,15 +82,14 @@ export class Image extends ObjetSimple {
   }
 
   definirTransparence(valeur: number) {
-    if (valeur < 0 || valeur > 100) throw new ErreurTangara('la transparence va de 0 à 100', '0 montre toute l\'image, 100 la rend invisible.')
-    this.transparence = valeur
+    this.transparence = lireTransparence(valeur)
     this.monde.change = true
   }
 
   dessiner() {
     return {
       ...this.place(), genre: 'image' as const, fichier: this.couleur === null ? this.fichier : null, couleur: this.couleur,
-      transparence: this.transparence, couleurTransparente: this.couleurTransparente, encadre: this.encadree,
+      transparence: this.transparence, couleurTransparente: this.couleurTransparente, encadre: this.encadree, masque: false, zone: null, souris: null,
     }
   }
 }

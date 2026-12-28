@@ -4,7 +4,7 @@ import { analyser, sansAccents } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
 import { Demo } from './demo'
-import { dessinEnImage } from './feuille'
+import { dessinEnImage, resumerImage } from './feuille'
 import { ecrirePlacement, placements, planifier } from './placement'
 import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 
@@ -508,6 +508,7 @@ export class Application {
   private creerMoteurDeDemo: CreerMoteur = (recevoir, perdu) => {
     const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO })
     const moteur = this.creerMoteur((annonce) => {
+      if (annonce.genre === 'masque') return void this.lireMasque(moteur, annonce)
       if (annonce.genre !== 'enregistrerImage') return recevoir(annonce)
       moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${annonce.dessin.nom}.` })
     }, (seul) => {
@@ -680,6 +681,10 @@ export class Application {
     return image
   }
 
+  private async lireMasque(moteur: Moteur, { numero, image, couleur }: Extract<Annonce, { genre: 'masque' }>) {
+    moteur.demander({ genre: 'masqueLu', numero, resume: await resumerImage(image, couleur, this.chercherImage) })
+  }
+
   private async enregistrerDessin(numero: number, dessin: DessinAEnregistrer) {
     const dossier = this.dossierLance
     let reponse: Reponse<FichierImage>
@@ -843,7 +848,8 @@ export class Application {
       }
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.ajouterMessages(messages)
-    } else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
+    } else if (annonce.genre === 'masque') void this.lireMasque(this.moteur, annonce)
+    else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
       const erreur = annonce.erreur && { ...annonce.erreur, ligne: this.ligneActuelle(annonce.erreur.ligne), debut: this.positionActuelle(annonce.erreur.debut), fin: this.positionActuelle(annonce.erreur.fin) }

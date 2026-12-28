@@ -1,4 +1,5 @@
-import type { DessinAEnregistrer } from '../moteur/protocole'
+import type { DessinAEnregistrer, FichierImage } from '../moteur/protocole'
+import { resumer } from '../objets/masque'
 
 /**
  * Peint les feuilles de l'objet Dessin. Feuille.java fait la même chose dans un .jar : changer l'un oblige à changer l'autre.
@@ -73,6 +74,28 @@ function remplir(g: Pinceau, [dx, dy]: Point, couleur: string, largeur: number, 
     }
   }
   g.putImageData(image, 0, 0)
+}
+
+/** Rend une couleur transparente, à très peu près, comme l'ancien Tangara et le .jar. */
+export function enlever(g: Pinceau, couleur: string) {
+  const image = g.getImageData(0, 0, g.canvas.width, g.canvas.height)
+  const o = image.data
+  const [r, v, b] = [1, 3, 5].map((n) => parseInt(couleur.slice(n, n + 2), 16)) as [number, number, number]
+  for (let n = 0; n < o.length; n += 4) if (Math.abs(o[n]! - r) < 10 && Math.abs(o[n + 1]! - v) < 10 && Math.abs(o[n + 2]! - b) < 10) o[n + 3] = 0
+  g.putImageData(image, 0, 0)
+}
+
+/** Où l'image est transparente, pour les objets Bloc. Null si elle ne peut pas être lue : tout est plein. */
+export async function resumerImage({ source, largeur, hauteur }: FichierImage, couleur: string | null, chercher: ChercherImage): Promise<string | null> {
+  try {
+    const g = new OffscreenCanvas(largeur, hauteur).getContext('2d', { willReadFrequently: true })!
+    g.drawImage(await chercher(source), 0, 0, largeur, hauteur)
+    if (couleur) enlever(g, couleur)
+    const { data } = g.getImageData(0, 0, largeur, hauteur)
+    return resumer(largeur, hauteur, (x, y) => data[(y * largeur + x) * 4 + 3]! > 0)
+  } catch {
+    return null
+  }
 }
 
 /** Le dessin fini, dans une adresse « data: ». */

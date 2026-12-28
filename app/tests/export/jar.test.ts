@@ -13,6 +13,8 @@ import { contenuDuJar } from '../../src/principal/jar'
 
 const ici = import.meta.dirname
 const IMAGES = join(ici, '../../src/ressources/images')
+/** Où s'arrête une étoile qui tombe sur une autre, 65 pixels plus à gauche. */
+const HAUTEUR_SUR_ETOILE = 185
 const lancer = promisify(execFile)
 const javaPresent = (() => {
   try {
@@ -93,5 +95,14 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(stdout).toContain('MESSAGES 150')
     // Lancé à nouveau, il retrouve son dessin.
     expect(await ouvrir('retrouve', 'g = new Image("mon dessin.png"); tangara.écrire(g.récupérerHauteur());', 5, 5)).toContain('MESSAGES 150')
+  }, 60_000)
+
+  test('objets qui bougent, tombent sur une image à trous et suivent la souris', async () => {
+    const programme = `sol = new Bloc("etoile.gif"); sol.définirPosition(100, 250); sol.afficherMasque(true); p = new Promeneur("etoile.gif"); p.définirPosition(165, 20); p.ajouterBloc(sol); p.peutTomber(true);
+      s = new Animation("soleil.png"); s.définirPosition(400, 100); s.suivreSouris(true); s.définirEllipseCollision(50, 50, 90, 60); s.afficherZoneCollision(true); t = new Témoin(); s.siClic("tangara.écrire("clic " + t.récupérerCoordonnéeX())", t); s.siArrêtClic("tangara.écrire(s.récupérerCoordonnéeX() + " " + p.récupérerCoordonnéeY())"); s.siArrêtClic("q.poser()"); q = new Question("Tu continues le jeu avec cette étoile, ou tu préfères t'arrêter là ?"); q.ajouterCommandeNon("tangara.écrire("non")");`
+    const captures = process.env.TANGARA_CAPTURES ?? dossier
+    const stdout = await ouvrir('bouge', programme, 600, 20, 'trait:450,150 480,170 500,180', `photo:${join(captures, 'jar-question.png')}`, 'reponse:Non')
+    // Le promeneur s'arrête à la même hauteur que dans Tangara : voir animation.spec.ts.
+    expect(stdout).toContain(`MESSAGES clic 450|450 ${HAUTEUR_SUR_ETOILE}|non`)
   }, 60_000)
 })

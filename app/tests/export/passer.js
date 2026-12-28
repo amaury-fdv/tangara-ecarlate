@@ -1,7 +1,7 @@
 /** Fait passer des programmes dans un moteur et note tout ce qui en sort. Lu par Node et par Rhino : JavaScript ancien seulement. */
 function passer(creerMoteur, programmes) {
   return programmes.map(function (source) {
-    var temps = 0, image = false, sorties = [], scene = null, aEcrire = []
+    var temps = 0, image = false, sorties = [], scene = null, aEcrire = [], masques = []
     try {
       var moteur = creerMoteur(function () { return (temps += 0.02) }, function (a) {
         if (a.genre === 'image') {
@@ -11,6 +11,7 @@ function passer(creerMoteur, programmes) {
         } else {
           sorties.push(a)
           if (a.genre === 'enregistrerImage') aEcrire.push(a)
+          if (a.genre === 'masque') masques.push(a)
         }
       })
       moteur.recevoir({ genre: 'images', numero: 0, images: [{ nom: 'chateau.png', source: 'c', largeur: 240, hauteur: 230 }, { nom: 'Images/Étoile.gif', source: 'e', largeur: 100, hauteur: 100 }] })
@@ -19,6 +20,8 @@ function passer(creerMoteur, programmes) {
         var delai = moteur.avancer()
         var ecrit = aEcrire.shift()
         if (ecrit) moteur.recevoir({ genre: 'imageEnregistree', numero: ecrit.numero, image: { nom: ecrit.dessin.nom, source: 'n', largeur: ecrit.dessin.largeur, hauteur: ecrit.dessin.hauteur }, probleme: null })
+        var masque = masques.shift()
+        if (masque) moteur.recevoir({ genre: 'masqueLu', numero: masque.numero, resume: null })
         if (image) {
           image = false
           moteur.recevoir({ genre: 'imageAffichee' })

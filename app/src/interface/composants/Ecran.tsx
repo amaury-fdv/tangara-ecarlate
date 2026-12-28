@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type FichierImage, type Geste } from '../../moteur/protocole'
-import { blanchir, peindre, tracer } from '../feuille'
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
+import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, Oiseau, useApplication, useEtat } from './commun'
 import { Atelier, Prises, Regles, type Glisse } from './Construction'
@@ -108,7 +108,14 @@ function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Gest
     return () => { if (avant instanceof HTMLElement) avant.focus({ preventScroll: true }) }
   }, [])
   return (
-    <div className="reponse" onKeyDown={(e) => e.stopPropagation()}>
+    <div className="reponse" onKeyDown={(e) => {
+      // Une touche ne va ni au programme, ni au plein écran.
+      e.stopPropagation()
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      // Fermer sans choisir compte comme la dernière réponse, « Non » ou « OK », comme avec la croix dans le .jar.
+      repondre(d.boutons.length - 1)
+    }}>
       <div role="alertdialog" aria-modal="true" aria-label={d.texte}>
         <p>{d.texte}</p>
         <div>{d.boutons.map((texte, n) => <button key={texte} ref={n === 0 ? premier : null} className={n === 0 ? 'principal' : 'borde'} onClick={() => repondre(n)}>{texte}</button>)}</div>
@@ -133,12 +140,12 @@ function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste
   if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
   if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={cliquer}>{d.texte}</div>
   if (d.genre === 'figure') return <Figure d={d} place={place} />
-  if (d.genre === 'image') return <ImageObjet d={d} place={place} />
+  if (d.genre === 'image') return <ImageObjet d={d} place={place} agir={agir} />
   if (d.genre === 'dessin') return <Feuille d={d} place={place} agir={agir} />
   if (d.genre === 'saisie') return <Saisie key={d.version} d={d} place={place} agir={agir} />
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={cliquer}>
-      {d.image && <Toile image={d.image} transparente={null} />}{d.texte}
+      {d.image && <Toile image={d.image} transparente={null} masque={false} />}{d.texte}
     </button>
   )
 }
@@ -154,17 +161,29 @@ function Figure({ d, place }: { d: Extract<Dessin, { genre: 'figure' }>; place: 
   )
 }
 
-function ImageObjet({ d, place }: { d: Extract<Dessin, { genre: 'image' }>; place: CSSProperties }) {
+function ImageObjet({ d, place, agir }: { d: Extract<Dessin, { genre: 'image' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  const { zone } = d
+  // La souris est suivie même hors de l'image, jusqu'à ce que le bouton soit relâché.
+  const souris = (etape: EtapeSouris) => (e: ReactPointerEvent<HTMLElement>) => {
+    if (etape === 'appui' && e.button !== 0) return
+    if (etape === 'appui') e.currentTarget.setPointerCapture(e.pointerId)
+    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const ecran = e.currentTarget.parentElement!.getBoundingClientRect()
+    agir({ genre: 'souris', objet: d.id, etape, x: ((e.clientX - ecran.left) / ecran.width) * LARGEUR_ECRAN, y: ((e.clientY - ecran.top) / ecran.height) * HAUTEUR_ECRAN })
+    if (etape === 'fin') e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+  const gestes = d.souris ? { onPointerDown: souris('appui'), onPointerMove: souris('glisse'), onPointerUp: souris('fin'), onPointerCancel: souris('fin') } : {}
   return (
-    <div className="objet image rogne" role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? 'Image'}`} data-nom={d.nom} style={place}>
-      <div style={{ opacity: 1 - d.transparence / 100, background: d.couleur && d.couleur !== d.couleurTransparente ? d.couleur : undefined }}>{d.fichier && <Toile image={d.fichier} transparente={d.couleurTransparente} />}</div>
+    <div className={`objet image rogne ${d.souris ?? ''}`} role="img" aria-label={`${d.nom ?? 'image'}, ${d.fichier?.nom ?? d.classe}`} data-nom={d.nom} style={place} {...gestes}>
+      <div style={{ opacity: 1 - d.transparence / 100, background: d.couleur && d.couleur !== d.couleurTransparente ? d.couleur : undefined }}>{d.fichier && <Toile image={d.fichier} transparente={d.couleurTransparente} masque={d.masque} />}</div>
+      {zone && <div className="zone-collision" style={{ left: zone.x, top: zone.y, width: Math.max(1, zone.largeur), height: Math.max(1, zone.hauteur), borderRadius: zone.forme === 'ovale' ? '50%' : 0 }} />}
       {d.encadre && <div className="cadre-image" />}
     </div>
   )
 }
 
 /** Une image à sa taille, sans la couleur à enlever. */
-function Toile({ image, transparente }: { image: FichierImage; transparente: string | null }) {
+function Toile({ image, transparente, masque }: { image: FichierImage; transparente: string | null; masque: boolean }) {
   const app = useApplication()
   const toile = useRef<HTMLCanvasElement>(null)
   const { source, largeur, hauteur } = image
@@ -176,19 +195,15 @@ function Toile({ image, transparente }: { image: FichierImage; transparente: str
       g.clearRect(0, 0, largeur, hauteur)
       g.drawImage(lue, 0, 0, largeur, hauteur)
       if (transparente) enlever(g, transparente)
+      if (!masque) return
+      g.globalCompositeOperation = 'source-in'
+      g.fillStyle = '#f00'
+      g.fillRect(0, 0, largeur, hauteur)
+      g.globalCompositeOperation = 'source-over'
     }).catch(() => undefined)
     return () => void (actuelle = false)
-  }, [app, source, largeur, hauteur, transparente])
+  }, [app, source, largeur, hauteur, transparente, masque])
   return <canvas ref={toile} width={largeur} height={hauteur} data-image={image.nom} />
-}
-
-/** Rend une couleur transparente, à très peu près, comme l'ancien Tangara et le .jar. */
-function enlever(g: CanvasRenderingContext2D, couleur: string) {
-  const image = g.getImageData(0, 0, g.canvas.width, g.canvas.height)
-  const o = image.data
-  const [r, v, b] = [1, 3, 5].map((n) => parseInt(couleur.slice(n, n + 2), 16)) as [number, number, number]
-  for (let n = 0; n < o.length; n += 4) if (Math.abs(o[n]! - r) < 10 && Math.abs(o[n + 1]! - v) < 10 && Math.abs(o[n + 2]! - b) < 10) o[n + 3] = 0
-  g.putImageData(image, 0, 0)
 }
 
 /** Une feuille : `propre` garde les gestes reçus du programme, la toile montre en plus celui que l'élève est en train de faire. */

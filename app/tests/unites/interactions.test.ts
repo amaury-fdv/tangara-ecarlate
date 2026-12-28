@@ -88,8 +88,24 @@ describe('Question, Information et ZoneSaisie', () => {
     b.demander({ genre: 'repondre', dialogue: 999, choix: 0 }).passer(10)
     expect(b.messages).toEqual([])
     b.demander({ genre: 'commande', source: 'x = 1', numero: 3 }).demander({ genre: 'repondre', dialogue: 1, choix: 1 }).passer(100)
-    expect([...b.messages].sort()).toEqual(['non', 'suite'])
+    expect(b.messages).toEqual(['non', 'suite'])
     expect(b.etat).toBe('repos')
+  })
+  test('comme dans l\'ancien Tangara, les commandes de la réponse passent l\'une après l\'autre, avant la suite', () => {
+    const b = new Banc().lancer(`q = new Question("?");
+      q.ajouterCommandeOui("tangara.attendre(100); tangara.écrire("a")");
+      q.ajouterCommandeOui("erreur ici");
+      q.ajouterCommandeOui("tangara.écrire("b")");
+      for (int i = 1; i <= 2; i++) { q.poser(); tangara.écrire(i); }`, 1000)
+    expect(b.messages.filter((m) => m.length === 1)).toEqual(['a', 'b', '1', 'a', 'b', '2'])
+    expect(b.erreurs).toEqual([])
+  })
+  test('une réponse peut poser d\'autres questions, très longtemps', () => {
+    const b = new Banc().lancer(`int n = 0;
+      q = new Question("?");
+      q.ajouterCommandeOui("n = n + 1; if (n < 300) q.poser(); else tangara.écrire(n)");
+      q.poser(); tangara.écrire("suite");`, 30_000)
+    expect(b.messages).toEqual(['300', 'suite'])
   })
   test('arrêter ferme la fenêtre, et une fenêtre vide s\'explique', () => {
     const b = new Banc()

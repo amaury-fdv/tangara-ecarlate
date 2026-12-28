@@ -1,4 +1,5 @@
 import type { Correctif } from '../langage'
+import type { Zone } from '../objets/zone'
 
 /** Ce que l'interface demande au moteur. */
 export type Demande =
@@ -24,13 +25,20 @@ export type Demande =
   | { genre: 'saisie'; objet: number; texte: string; valide: boolean }
   /** Un trait à la souris sur une feuille : des points « x,y » séparés par des espaces, depuis son coin en haut à gauche. */
   | { genre: 'tracer'; objet: number; points: string }
+  /** La souris sur un objet qui l'écoute, à cet endroit de l'écran de Tangara. */
+  | { genre: 'souris'; objet: number; etape: EtapeSouris; x: number; y: number }
+  /** Réponse à « masque » : voir masque.ts. Null si l'image n'a pas pu être lue. */
+  | { genre: 'masqueLu'; numero: number; resume: string | null }
   /** Le bouton choisi dans la petite fenêtre affichée. */
   | { genre: 'repondre'; dialogue: number; choix: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
   | { genre: 'imageAffichee' }
 
 /** Ce que l'élève fait dans l'écran de Tangara. */
-export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'tracer' | 'repondre' }>
+export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'tracer' | 'souris' | 'repondre' }>
+
+/** Le bouton est appuyé, la souris bouge avec le bouton appuyé, le bouton est relâché. */
+export type EtapeSouris = 'appui' | 'glisse' | 'fin'
 
 export interface FichierImage {
   /** Depuis le dossier du programme : « chateau.png » ou « Images/chateau.png ». */
@@ -95,7 +103,14 @@ export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet
   /** `version` change quand le programme écrit dans la case : l'interface remplace alors ce que l'élève tapait. */
   | { genre: 'saisie'; texte: string; version: number }
   /** Ce qui dépasse de la largeur et de la hauteur est caché. La couleur remplace l'image. */
-  | { genre: 'image'; fichier: FichierImage | null; couleur: string | null; /** De 0 (visible) à 100. */ transparence: number; couleurTransparente: string | null; encadre: boolean }
+  | { genre: 'image'; fichier: FichierImage | null; couleur: string | null; /** De 0 (visible) à 100. */ transparence: number; couleurTransparente: string | null; encadre: boolean
+      /** Montre en rouge les endroits qui ne sont pas transparents. */
+      masque: boolean
+      /** Contour rouge, depuis le coin de l'objet. */
+      zone: Zone | null
+      /** Ce que la souris peut faire : cliquer, ou prendre l'objet pour le déplacer. */
+      souris: 'clic' | 'prise' | null
+    }
   /** Une feuille. Chaque geste vaut « outil|couleur|points », « image|source » ou « effacer ». */
   | { genre: 'dessin'; outil: string; couleur: string; gestes: string[] }
   | { genre: 'bouton'; image: FichierImage | null; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
@@ -122,6 +137,8 @@ export type Annonce =
       scene: Dessin[] | null
     }
   | { genre: 'arrete' }
+  /** Demande où une image est transparente, une fois cette couleur enlevée. */
+  | { genre: 'masque'; numero: number; image: FichierImage; couleur: string | null }
   | { genre: 'enregistrerImage'; numero: number; dessin: DessinAEnregistrer }
   | { genre: 'finProgramme'; numero: number; erreur: ErreurAffichee | null }
   | { genre: 'finCommande'; numero: number; erreur: ErreurAffichee | null }

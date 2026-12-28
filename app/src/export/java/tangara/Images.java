@@ -76,6 +76,30 @@ class Images {
     return sans;
   }
 
+  /** Où l'image est transparente : même résumé que « resumer » dans masque.ts. */
+  static String resumer(BufferedImage image) {
+    int l = image.getWidth();
+    int h = image.getHeight();
+    int[] o = image.getRGB(0, 0, l, h, null, 0, l);
+    StringBuilder resume = new StringBuilder();
+    String avant = null;
+    for (int y = 0; y < h; y++) {
+      StringBuilder longueurs = new StringBuilder();
+      int debut = 0;
+      boolean actuel = false;
+      for (int x = 0; x < l; x++) {
+        if (o[y * l + x] >>> 24 > 0 == actuel) continue;
+        longueurs.append(longueurs.length() > 0 ? "," : "").append(x - debut);
+        debut = x;
+        actuel = !actuel;
+      }
+      String ligne = longueurs.toString();
+      resume.append(y > 0 ? ";" : "").append(ligne.equals(avant) ? "=" : ligne);
+      avant = ligne;
+    }
+    return resume.toString();
+  }
+
   /** Le dossier où se trouve le .jar. */
   static File dossier() {
     try {

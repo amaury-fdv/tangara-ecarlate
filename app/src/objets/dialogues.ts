@@ -19,14 +19,16 @@ abstract class Fenetre implements Objet {
   ouvrir(): Attente {
     if (this.texte.trim() === '') throw new ErreurTangara('il n\'y a rien à afficher', 'Choisis d\'abord le texte avec définirTexte.')
     // La même question peut être posée deux fois de suite : chaque fenêtre a son numéro.
+    let finies: () => boolean = () => true
     const fenetre: FenetreMonde = {
       id: this.monde.numero(),
       texte: affichable(this.texte),
       boutons: this.boutons,
-      repondre: (choix) => this.monde.lancer((this.commandes[choix] ?? this.commandes.at(-1)!).liste, false),
+      repondre: (choix) => (finies = this.monde.enchainer((this.commandes[choix] ?? this.commandes.at(-1)!).liste)),
     }
     this.monde.ouvrir(fenetre)
-    return new Attente(0, () => !this.monde.estOuverte(fenetre))
+    // Comme dans l'ancien Tangara, les commandes de la réponse passent avant la suite du programme.
+    return new Attente(0, () => !this.monde.estOuverte(fenetre) && finies())
   }
 }
 

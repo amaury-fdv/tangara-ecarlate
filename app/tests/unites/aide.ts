@@ -16,6 +16,8 @@ export class Banc {
   dialogues: string[] = []
   /** Bouton choisi dans chaque petite fenêtre, ou null pour la laisser ouverte. */
   reponse: number | null = 0
+  /** Ce que l'interface répond quand on lui demande où une image est transparente. */
+  masque: string | null = null
   private dialogue: number | null = null
   /** Temps simulé qui passe à chaque lecture de l'horloge. */
   usure = 0
@@ -36,6 +38,7 @@ export class Banc {
       this.ecrits.push(a.dessin)
       this.moteur.recevoir({ genre: 'imageEnregistree', numero: a.numero, image: { nom, source: nom, largeur, hauteur }, probleme: null })
     }
+    else if (a.genre === 'masque') this.moteur.recevoir({ genre: 'masqueLu', numero: a.numero, resume: this.masque })
     else if (a.genre === 'image') {
       this.images++
       this.ligne = a.ligne

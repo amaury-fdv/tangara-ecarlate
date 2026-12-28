@@ -1,5 +1,6 @@
 import { ErreurTangara, type Objet } from '../langage'
-import type { Dessin, DessinAEnregistrer, Dialogue, FichierImage } from '../moteur/protocole'
+import type { Dessin, DessinAEnregistrer, Dialogue, EtapeSouris, FichierImage } from '../moteur/protocole'
+import { Masque } from './masque'
 
 /** Un objet visible à l'écran. */
 export interface ObjetVisible extends Objet {
@@ -14,6 +15,12 @@ export interface ObjetVisible extends Objet {
   saisir?(texte: string, valide: boolean): void
   /** L'élève a dessiné sur l'objet. */
   tracer?(points: string): void
+  /** Un pas de mouvement, vingt fois par seconde, tant que `enMarche` répond vrai. */
+  bouger?(): void
+  enMarche?(): boolean
+  /** L'élève a arrêté le programme. */
+  immobiliser?(): void
+  souris?(etape: EtapeSouris, x: number, y: number): void
 }
 
 /** Un objet qui agit de lui-même à un moment choisi, comme Minuteur. */
@@ -36,6 +43,21 @@ export interface Clavier {
 const OBJETS_MAX = 500
 const MINUTERIES_MAX = 200
 
+/** Ce que le moteur fait pour les objets. */
+export interface Services {
+  ecrire(texte: string): void
+  reinitialiser(): void
+  /** Lance des commandes, par exemple celles d'un minuteur. `afficher` les écrit aussi pour l'élève. `avant` est appelée juste avant la première. */
+  lancer(commandes: string[], afficher: boolean, avant?: () => void): void
+  /** Lance ces commandes l'une après l'autre. Renvoie de quoi savoir si elles sont toutes finies. */
+  enchainer(commandes: string[]): () => boolean
+  /** Écrit une feuille dans un fichier. `suite` est appelée même si cela n'a pas marché. */
+  enregistrer(dessin: DessinAEnregistrer, suite: () => void): void
+  /** Nom donné par l'élève à cet objet. */
+  nomDe(objet: Objet): string | null
+  lireMasque(image: FichierImage, couleur: string | null, suite: (resume: string | null) => void): void
+}
+
 /** Tout ce qui se trouve à l'écran, et ce que les objets peuvent demander au moteur. */
 export class Monde {
   private readonly objets = new Map<number, ObjetVisible>()
@@ -53,19 +75,35 @@ export class Monde {
   images: FichierImage[] = []
   private readonly minuteries = new Set<Minuterie>()
   private fenetres: FenetreMonde[] = []
-  readonly ecrire: (texte: string) => void
-  readonly reinitialiser: () => void
-  /** Lance des commandes, par exemple celles d'un minuteur. `afficher` les écrit aussi pour l'élève. */
-  readonly lancer: (commandes: string[], afficher: boolean) => void
+  /** Null tant que la réponse n'est pas arrivée. */
+  private readonly masques = new Map<string, Masque | null>()
+  private paire = false
+  readonly ecrire: Services['ecrire']
+  readonly reinitialiser: Services['reinitialiser']
+  readonly lancer: Services['lancer']
+  readonly enchainer: Services['enchainer']
+  readonly enregistrer: Services['enregistrer']
+  readonly nomDe: Services['nomDe']
+  private readonly lireMasque: Services['lireMasque']
 
-  /** Écrit une feuille dans un fichier. `suite` est appelée même si cela n'a pas marché. */
-  readonly enregistrer: (dessin: DessinAEnregistrer, suite: () => void) => void
+  constructor(services: Services) {
+    this.ecrire = services.ecrire
+    this.reinitialiser = services.reinitialiser
+    this.lancer = services.lancer
+    this.enchainer = services.enchainer
+    this.enregistrer = services.enregistrer
+    this.nomDe = services.nomDe
+    this.lireMasque = services.lireMasque
+  }
 
-  constructor(ecrire: (texte: string) => void, reinitialiser: () => void, lancer: (commandes: string[], afficher: boolean) => void, enregistrer: (dessin: DessinAEnregistrer, suite: () => void) => void) {
-    this.enregistrer = enregistrer
-    this.ecrire = ecrire
-    this.reinitialiser = reinitialiser
-    this.lancer = lancer
+  /** Où cette image est transparente. Null pendant qu'on la lit. */
+  masque(image: FichierImage, couleur: string | null): Masque | null {
+    const cle = `${couleur}|${image.source}`
+    const connu = this.masques.get(cle)
+    if (connu !== undefined) return connu
+    this.masques.set(cle, null)
+    this.lireMasque(image, couleur, (resume) => this.masques.set(cle, new Masque(image.largeur, image.hauteur, resume)))
+    return null
   }
 
   nommer(titre: string) {
@@ -90,6 +128,15 @@ export class Monde {
     this.change = true
   }
 
+  /** Le fichier de cette image a changé. */
+  oublierMasques(source: string) {
+    for (const cle of [...this.masques.keys()]) if (cle.endsWith(`|${source}`)) this.masques.delete(cle)
+  }
+
+  tous(): ObjetVisible[] {
+    return [...this.objets.values()]
+  }
+
   chercher(id: number): ObjetVisible | undefined {
     return this.objets.get(id)
   }
@@ -104,12 +151,14 @@ export class Monde {
     this.effacer()
     this.arreter()
     this.claviers.clear()
+    this.masques.clear()
     this.fige = false
   }
 
   /** Plus rien ne se passe tout seul. */
   arreter() {
     this.minuteries.clear()
+    for (const objet of this.objets.values()) objet.immobiliser?.()
     this.fenetres = []
     this.change = true
   }
@@ -164,14 +213,19 @@ export class Monde {
     return f ? { id: f.id, texte: f.texte, boutons: f.boutons } : null
   }
 
+  /** Appelée vingt fois par seconde. */
   animer() {
     if (this.fige) return
-    for (const objet of this.objets.values()) if (objet.animer?.()) this.change = true
+    this.paire = !this.paire
+    for (const objet of this.tous()) {
+      if (this.paire && objet.animer?.()) this.change = true
+      if (objet.enMarche?.()) objet.bouger?.()
+    }
   }
 
   aDesAnimations(): boolean {
     if (this.fige) return false
-    for (const objet of this.objets.values()) if (objet.animer) return true
+    for (const objet of this.objets.values()) if (objet.animer || objet.enMarche?.()) return true
     return false
   }
 

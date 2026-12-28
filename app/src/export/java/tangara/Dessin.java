@@ -203,12 +203,16 @@ abstract class Dessin {
     return fichier instanceof Scriptable ? Images.lire(texte((Scriptable) fichier, "source")) : null;
   }
 
-  private static class Photo extends Dessin {
+  static class Photo extends Dessin {
     private static final Map<String, BufferedImage> SANS_COULEUR = new HashMap<>();
     private final BufferedImage image;
     private final Color fond;
     private final float visible;
     private final boolean encadre;
+    private final boolean masque;
+    private final Shape zone;
+    /** « clic », « prise », ou null si la souris ne fait rien. */
+    private final Object souris;
 
     Photo(Scriptable d) {
       super(d);
@@ -217,6 +221,10 @@ abstract class Dessin {
       fond = choisie != null && enlevee != null && Color.decode(enlevee.toString()).equals(choisie) ? null : choisie;
       visible = (float) (1 - nombre(d, "transparence") / 100);
       encadre = Context.toBoolean(ScriptableObject.getProperty(d, "encadre"));
+      masque = Context.toBoolean(ScriptableObject.getProperty(d, "masque"));
+      souris = ScriptableObject.getProperty(d, "souris");
+      Object z = ScriptableObject.getProperty(d, "zone");
+      zone = z instanceof Scriptable ? contour((Scriptable) z) : null;
       BufferedImage entiere = image(d, "fichier");
       if (entiere == null || enlevee == null) image = entiere;
       else image = SANS_COULEUR.computeIfAbsent(System.identityHashCode(entiere) + enlevee.toString(), c -> Images.enlever(entiere, Color.decode(enlevee.toString()).getRGB()));
@@ -224,7 +232,32 @@ abstract class Dessin {
 
     @Override
     boolean cliquable(double px, double py) {
-      return false;
+      return souris != null && px >= x && px < x + largeur && py >= y && py < y + hauteur;
+    }
+
+    @Override
+    boolean montreMain() {
+      return true;
+    }
+
+    private Shape contour(Scriptable z) {
+      double gauche = x + nombre(z, "x");
+      double haut = y + nombre(z, "y");
+      double l = Math.max(1, nombre(z, "largeur"));
+      double h = Math.max(1, nombre(z, "hauteur"));
+      return texte(z, "forme").equals("ovale") ? new java.awt.geom.Ellipse2D.Double(gauche, haut, l, h) : new Rectangle2D.Double(gauche, haut, l, h);
+    }
+
+    /** Les endroits qui ne sont pas transparents, tout en rouge. */
+    private static BufferedImage rougir(BufferedImage image) {
+      BufferedImage rouge = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g = rouge.createGraphics();
+      g.drawImage(image, 0, 0, null);
+      g.setComposite(AlphaComposite.SrcIn);
+      g.setColor(Color.RED);
+      g.fillRect(0, 0, rouge.getWidth(), rouge.getHeight());
+      g.dispose();
+      return rouge;
     }
 
     @Override
@@ -238,9 +271,14 @@ abstract class Dessin {
         g.setColor(fond);
         g.fill(place);
       }
-      if (image != null) g.drawImage(image, (int) x, (int) y, null);
+      if (image != null) g.drawImage(masque ? rougir(image) : image, (int) x, (int) y, null);
       g.setComposite(melange);
       g.setClip(avant);
+      if (zone != null) {
+        g.setColor(Color.RED);
+        g.setStroke(new BasicStroke(1));
+        g.draw(zone);
+      }
       if (!encadre) return;
       g.setColor(Color.BLACK);
       g.setStroke(new BasicStroke(1));

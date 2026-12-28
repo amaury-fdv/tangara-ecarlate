@@ -68,6 +68,19 @@ public class Cliquer {
       int code = valeur.equals("droite") ? KeyEvent.VK_RIGHT : KeyEvent.getExtendedKeyCodeForChar(valeur.charAt(0));
       char lettre = valeur.length() > 1 ? KeyEvent.CHAR_UNDEFINED : valeur.charAt(0);
       for (int sens : new int[] {KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED}) ecran.dispatchEvent(new KeyEvent(ecran, sens, System.currentTimeMillis(), 0, code, lettre));
+    } else if (genre.equals("photo")) {
+      // La petite fenêtre ouverte.
+      for (Window w : Window.getWindows()) {
+        if (!w.isShowing() || !(w instanceof JDialog)) continue;
+        Container dedans = ((JDialog) w).getContentPane();
+        BufferedImage image = new BufferedImage(dedans.getWidth(), dedans.getHeight(), BufferedImage.TYPE_INT_RGB);
+        dedans.paint(image.getGraphics());
+        try {
+          ImageIO.write(image, "png", new File(valeur));
+        } catch (java.io.IOException e) {
+          throw new RuntimeException(e);
+        }
+      }
     } else if (genre.equals("case")) {
       JTextField champ = trouver((Container) ecran, JTextField.class, null);
       champ.setText(valeur);

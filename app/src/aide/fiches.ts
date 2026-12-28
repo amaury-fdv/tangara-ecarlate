@@ -24,6 +24,8 @@ export interface PageAide {
   voirAussi?: string[]
   /** La démo, que l'élève peut modifier et lancer. */
   exemple?: { code: string; objets: string[]; aide?: string }
+  /** Cet objet connaît aussi toutes les commandes d'un autre. */
+  herite?: { de: string }
   /** Ce que « Mettre dans le programme » ajoute. */
   inserer?: string
 }
@@ -114,6 +116,41 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   Dessin: {
     exemple: demo('feuille = new Dessin();\nfeuille.définirPosition(60, 50);\nfeuille.définirLargeur(520);\nfeuille.définirHauteur(370);\nfeuille.définirCouleur("bleu");\nfeuille.définirMode("crayon");', 'Dessine sur la feuille avec la souris ou le doigt.'),
   },
+  Animation: {
+    exemple: demo('mur = new Animation("chateau.png");\nmur.définirPosition(380, 160);\n\netoile = new Animation("etoile.gif");\netoile.ajouterImage("soleil.png", "jour");\netoile.définirPosition(20, 200);\n\netoile.siCollisionAvec(mur, "etoile.arrêter()");\netoile.siCollisionAvec(mur, "etoile.afficherImageSuivante()");\netoile.siClic("etoile.définirPosition(20, 200)");\netoile.siClic("etoile.avancerToujours()");\netoile.avancerToujours();', 'Clique sur l\'étoile : elle repart du début, et se transforme en touchant le château.'),
+  },
+  Promeneur: {
+    exemple: demo('sol = new Bloc("sol.png");\nsol.définirPosition(0, 380);\nmarche = new Bloc("marche.png");\nmarche.définirPosition(380, 330);\n\nheros = new Promeneur("etoile.gif");\nheros.définirPosition(60, 20);\nheros.ajouterBloc(sol);\nheros.ajouterBloc(marche);\nheros.peutTomber(true);\n\nclavier = new CommandesClavier();\nclavier.ajouterCommande("gauche", "heros.reculer(25)");\nclavier.ajouterCommande("droite", "heros.avancer(25)");\nclavier.ajouterCommande("espace", "heros.sauter()");', 'Clique dans l\'écran, puis utilise les flèches gauche et droite, et espace pour sauter.'),
+  },
+  Question: {
+    aSavoir: [
+      'La question ne s\'affiche pas toute seule : il faut écrire question.poser();',
+      'Le programme attend la réponse. Il exécute d\'abord les commandes de cette réponse, puis il continue.',
+      'Fermer la question sans choisir, ou appuyer sur Échap, veut dire non.',
+    ],
+  },
+  Information: {
+    aSavoir: ['Le message ne s\'affiche pas tout seul : il faut écrire message.montrer();', 'Le programme attend que le message soit fermé, exécute les commandes du message, puis continue.'],
+  },
+  Bloc: {
+    aSavoir: ['Un bloc arrête seulement les promeneurs qui le connaissent : heros.ajouterBloc(sol);', 'Un bloc caché n\'arrête plus personne.'],
+  },
+  Liste: {
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 60);\nrex = new Personnage("chien");\nrex.définirPosition(20, 270);\n\nchats = new Liste();\nchats.ajouter(minou);\n\nequipe = new Liste();\nequipe.ajouter(minou);\nequipe.ajouter(rex);\n\nequipe.revenirAuDébut();\nwhile (equipe.aEncoreDesObjets()) {\n    ami = equipe.récupérerObjetSuivant();\n    ami.avancer(300);\n    tangara.attendre(800);\n}'),
+  },
+  Témoin: {
+    intro: 'Une Animation, un Promeneur ou un Bloc peut te dire quel objet a réagi, et à quel endroit. Il suffit de lui donner un témoin.',
+    exemple: demo('témoin = new Témoin();\netoile = new Animation("etoile.gif");\netoile.définirPosition(260, 180);\netoile.siClic("tangara.écrire("Clic en " + témoin.récupérerCoordonnéeX())", témoin);', 'Clique sur l\'étoile à plusieurs endroits.'),
+  },
+  TémoinCollision: {
+    exemple: demo('témoin = new TémoinCollision();\nmur = new Animation("chateau.png");\nmur.définirPosition(380, 160);\n\netoile = new Animation("etoile.gif");\netoile.définirPosition(20, 200);\netoile.siCollision("etoile.arrêter()");\netoile.siCollision("tangara.écrire("Aïe, " + témoin.récupérerNomObjetRencontré())", témoin);\netoile.avancerToujours();'),
+  },
+  TémoinChangementDirection: {
+    exemple: demo('témoin = new TémoinChangementDirection();\netoile = new Animation("etoile.gif");\netoile.définirPosition(60, 100);\netoile.siChangementDirection("tangara.écrire("Je vais vers : " + témoin.récupérerDirection())", témoin);\n\netoile.avancer(300);\ntangara.attendre(1300);\netoile.descendre(200);'),
+  },
+  TémoinChangementImage: {
+    exemple: demo('témoin = new TémoinChangementImage();\netoile = new Animation("etoile.gif");\netoile.définirPosition(260, 180);\netoile.ajouterImage("soleil.png");\netoile.siChangementImage("tangara.écrire(témoin.récupérerNomImage())", témoin);\netoile.siClic("etoile.afficherImageSuivante()");\n\ntangara.attendre(800);\netoile.afficherImageSuivante();', 'Clique sur l\'image pour en changer.'),
+  },
   Cercle: {
     exemple: demo('rond = new Cercle(140, 240, 80);\nrond.définirCouleur("rouge");\ntangara.attendre(800);\nrond.avancer(200);\ntangara.attendre(800);\nrond.définirRayon(140);'),
   },
@@ -136,6 +173,14 @@ const AJOUTS: Record<string, Section> = {
   },
 }
 
+/** Des commandes qui ne marcheraient pas telles quelles dans la démo, ou qui parlent d'un objet absent. */
+const CODES: Record<string, Partial<Commande>> = {
+  'feuille.chargerImage("dessin.png");': { code: 'feuille.chargerImage("foret.jpg");' },
+  'etoile.siCollision("etoile.arrêter()");': { texte: 'Quand elle touche une autre animation ou un promeneur.' },
+  'etoile.récupérerObjetsChevauchés(liste);': { code: 'liste = new Liste(); etoile.récupérerObjetsChevauchés(liste);' },
+  'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
+}
+
 function demo(code: string, aide?: string) {
   return { code, objets: [], aide }
 }
@@ -145,8 +190,8 @@ const classe = (nom: string) => classeParNom(nom) ?? classeFournie(nom)
 
 /** Deux réglages de départ ne sont pas ceux de l'ancien Tangara : la taille des lettres, et les commandes répétées, qui ne s'écrivent pas. */
 function adapter(c: Commande): Commande {
-  // Les démos n'ont pas de dessin déjà enregistré.
-  if (c.code === 'feuille.chargerImage("dessin.png");') return { ...c, code: 'feuille.chargerImage("foret.jpg");' }
+  const autre = CODES[c.code]
+  if (autre) c = { ...c, ...autre }
   if (c.code.includes('afficherCommandes(')) return { ...c, code: c.code.replace('false', 'true'), texte: 'Écrit ses commandes sous le programme, à chaque fois.' }
   return { ...c, texte: c.texte.replace(' Au départ, elle est de 11.', '') }
 }
@@ -156,12 +201,12 @@ function preparer(brute: PageAide): PageAide | null {
   const objet = classe(brute.nom)
   if (brute.sorte !== 'guide' && !objet) return null
   // Une commande que l'objet n'a pas encore n'est pas montrée.
-  const connue = ({ code }: Commande) => !objet || objet.commandes.some((c) => c.nom === /\.([^.(]+)\(/.exec(code)?.[1])
+  const connue = ({ code }: Commande) => !objet || !!CODES[code] || objet.commandes.some((c) => c.nom === /\.([^.(]+)\(/.exec(code)?.[1])
   const sections = [...(fiche.sections ?? []), ...(AJOUTS[brute.nom] ? [AJOUTS[brute.nom]!] : [])]
     .map((s) => ({ ...s, commandes: s.commandes.filter(connue).map(adapter) }))
     .filter((s) => s.commandes.length > 0)
     .sort((a, b) => Number(!!a.repliee) - Number(!!b.repliee))
-  return { ...fiche, sections }
+  return { ...fiche, sections, herite: fiche.herite && classe(fiche.herite.de) ? fiche.herite : undefined }
 }
 
 /** Le sommaire : seulement les catégories qui ont au moins une fiche. */

@@ -5,6 +5,10 @@ import { CLASSE_CLAVIER, CommandesClavier } from './clavier'
 import { CLASSE_INFORMATION, CLASSE_QUESTION, CLASSE_ZONE_SAISIE, Information, Question, ZoneSaisie } from './dialogues'
 import { Cercle, CLASSE_CERCLE, CLASSE_RECTANGLE, CLASSE_TRIANGLE, Rectangle, Triangle } from './figures'
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
+import { Animation, CLASSE_ANIMATION } from './animation'
+import { CLASSES_TEMOINS, Temoin } from './evenements'
+import { CLASSE_LISTE, Liste } from './liste'
+import { Bloc, CLASSE_BLOC, CLASSE_PROMENEUR, Promeneur } from './promeneur'
 import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
@@ -20,6 +24,9 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_TEXTE, creer: (monde, [texte = '']) => new Texte(monde, texte) },
   { classe: CLASSE_BOUTON, creer: (monde, [texte = '']) => new Bouton(monde, texte) },
   { classe: CLASSE_IMAGE, creer: (monde, [nom = null]) => new Image(monde, nom) },
+  { classe: CLASSE_ANIMATION, creer: (monde, [nom = null]) => new Animation(monde, nom) },
+  { classe: CLASSE_PROMENEUR, creer: (monde, [nom = null]) => new Promeneur(monde, nom) },
+  { classe: CLASSE_BLOC, creer: (monde, [nom = null]) => new Bloc(monde, nom) },
   { classe: CLASSE_CLAVIER, creer: (monde) => new CommandesClavier(monde) },
   { classe: CLASSE_MINUTEUR, creer: (monde) => new Minuteur(monde) },
   { classe: CLASSE_HASARD, creer: (monde) => new Hasard(monde) },
@@ -33,6 +40,8 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_CHRONOMETRE, creer: (monde) => new Chronometre(monde) },
   { classe: CLASSE_CALCULATRICE, creer: () => ({ classe: CLASSE_CALCULATRICE }) },
   { classe: CLASSE_POSITION, creer: (_, [x = 0, y = 0]) => new Position(x, y) },
+  { classe: CLASSE_LISTE, creer: (monde) => new Liste(monde) },
+  ...CLASSES_TEMOINS.map((classe) => ({ classe, creer: (monde: Monde) => new Temoin(monde, classe) })),
   { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
 ]
 

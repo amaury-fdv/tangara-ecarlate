@@ -174,9 +174,14 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara .objet.bouton:hover:not(:disabled) { filter: brightness(0.94); }
 .tangara .objet.bouton:active:not(:disabled) { filter: brightness(0.85); }
 .objet.image { pointer-events: none; }
+/* Le mouvement avance vingt fois par seconde : l'écran remplit les étapes. */
+.objet.image { transition: transform 0.05s linear; }
+.objet.image.clic { pointer-events: auto; cursor: pointer; }
+.objet.image.prise { pointer-events: auto; cursor: grab; touch-action: none; transition: none; }
 .objet.image > div { position: absolute; inset: 0; overflow: hidden; }
 .objet.image canvas { display: block; }
 .objet.image .cadre-image { border: 1px solid #000; }
+.objet.image > .zone-collision { inset: auto; border: 1px solid #f00; }
 .objet.feuille { outline: 1px solid #000; background: #fff; cursor: crosshair; touch-action: none; }
 .objet.feuille.remplir { cursor: cell; }
 .objet.bouton canvas { vertical-align: middle; }
@@ -233,7 +238,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
   .ligne-commande .champ { height: 32px; }
   .activites button { padding: 6px 0 5px; }
 }
-@media (prefers-reduced-motion: reduce) { .personnage, .personnage img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .personnage, .personnage img, .objet.image { transition: none; } }
 
 /* Aperçu d'une image. Le damier montre les parties transparentes. */
 .icone-fichier { flex: none; }
@@ -270,12 +275,13 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .demo-titre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--line); }
 .demo-titre h2 { flex: 1; }
 .demo-corps { display: flex; flex-wrap: wrap; }
-.demo-code { flex: 1 1 340px; min-width: 0; overflow-x: auto; background: var(--ed); }
-.demo-code > div { position: relative; min-width: max-content; min-height: 100%; padding: 14px 0; line-height: 25px; }
-.demo-code > div > div { height: 25px; padding: 0 20px 0 18px; white-space: pre; }
+.demo-code { flex: 1 1 340px; min-width: 0; background: var(--ed); }
+.demo-code > div { position: relative; min-height: 100%; padding: 14px 0; line-height: 25px; }
+/* Une longue ligne continue dessous, au même endroit dans le texte colorié et dans le vrai champ. */
+.demo-code > div > div { min-height: 25px; padding: 0 20px 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .demo-code .courante { background: var(--sel); }
 .demo-code .fausse { background: #cd17132e; }
-.demo-code textarea { position: absolute; left: 18px; top: 14px; width: calc(100% - 18px); padding: 0; font: inherit; color: transparent; caret-color: var(--tx); background: transparent; border: 0; outline: 0; resize: none; overflow: hidden; white-space: pre; }
+.demo-code textarea { position: absolute; left: 18px; top: 14px; width: calc(100% - 38px); height: calc(100% - 28px); padding: 0; font: inherit; color: transparent; caret-color: var(--tx); background: transparent; border: 0; outline: 0; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .demo-code:focus-within { box-shadow: inset 0 0 0 2px var(--sky); }
 .demo-ecran { flex: 1 1 320px; min-width: 0; }
 .demo-message { min-height: 48px; display: flex; align-items: center; padding: 9px 18px; border-top: 1px solid var(--line); }

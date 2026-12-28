@@ -15,7 +15,7 @@ describe('fiches de documentation', () => {
   test('aucune fiche ne parle d\'un objet que Tangara n\'a pas encore', () => {
     const absents = Object.keys(textes.fiches).filter((nom) => !ficheParNom(nom))
     for (const f of FICHES) {
-      const mots = new Set(JSON.stringify([f.resume, f.intro, f.exemple, f.creer, f.sections, f.aSavoir, f.inserer]).split(/[^\p{L}\d]+/u))
+      const mots = new Set(JSON.stringify([f.resume, f.intro, f.exemple, f.creer, f.sections, f.aSavoir, f.inserer]).replaceAll('Son image', '').split(/[^\p{L}\d]+/u))
       expect(absents.filter((nom) => mots.has(nom)), f.nom).toEqual([])
     }
   })

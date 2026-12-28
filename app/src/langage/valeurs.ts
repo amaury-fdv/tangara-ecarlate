@@ -33,6 +33,8 @@ export class Tableau {
 /** Objet Tangara créé par l'élève (Personnage, Bouton) ou fourni (tangara, écran, outils). */
 export interface Objet {
   readonly classe: Classe
+  /** Les objets rangés dans celui-ci. */
+  objetsRanges?(): readonly Objet[]
 }
 
 export type TypeParametre = 'entier' | 'nombre' | 'texte' | 'booleen' | 'tout'

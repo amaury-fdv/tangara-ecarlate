@@ -2,6 +2,7 @@ import type { Expression, ExpressionDe, Instruction, InstructionDe, Parametre, P
 import { appelerOutilJava, appelerSurTexte, OUTILS_JAVA } from './bibliotheque'
 import { calculer, calculerUnaire, egaux } from './calculs'
 import { ErreurTangara, nomProche, sansAccents, type Zone } from './erreurs'
+import { peser, poidsTableau, poidsTexte, VALEURS_MAX } from './memoire'
 import {
   Attente, Caractere, convertir, enTexte, estNombre, estObjet, nomDuGenre, ranger, Reel, Tableau, TAILLE_TABLEAU_MAX, valeurParDefaut, versNombre,
   type Classe, type Commande, type Objet, type ParametreNatif, type Valeur,
@@ -27,8 +28,11 @@ class Portee {
   readonly parent: Portee | null
   /** Vrai pour le programme et pour chaque fonction : c'est là que va une variable créée sans type. */
   readonly principale: boolean
+  /** Pour une fonction, les variables de celui qui l'a appelée : elles existent encore. */
+  readonly appelant: Portee | null
 
-  constructor(parent: Portee | null, principale: boolean) {
+  constructor(parent: Portee | null, principale: boolean, appelant: Portee | null = null) {
+    this.appelant = appelant
     this.parent = parent
     this.principale = principale
   }
@@ -39,6 +43,18 @@ class Portee {
       if (variable) return variable
     }
     return undefined
+  }
+
+  /** Toutes les valeurs que le programme garde à cet endroit. */
+  *valeurs(): Generator<Valeur> {
+    const reste: (Portee | null)[] = [this]
+    const vues = new Set<Portee>()
+    for (let portee = reste.pop(); portee !== undefined; portee = reste.pop()) {
+      if (!portee || vues.has(portee)) continue
+      vues.add(portee)
+      for (const { valeur } of portee.variables.values()) yield valeur
+      reste.push(portee.parent, portee.appelant)
+    }
   }
 
   noms(): string[] {
@@ -65,6 +81,8 @@ export interface OptionsInterprete {
 
 const PAS_ENTRE_DEUX_CONTROLES = 256
 const APPELS_IMBRIQUES_MAX = 400
+/** Compter ce que le programme garde prend du temps : on ne le fait qu'après avoir créé tout cela. */
+const CREEES_ENTRE_DEUX_PESEES = 1_000_000
 const TYPES_JAVA = new Set(['String', 'Object', 'Integer', 'Double', 'Boolean'])
 
 export class Interprete {
@@ -75,6 +93,7 @@ export class Interprete {
   private fonctions = new Map<string, FonctionEleve[]>()
   private pas = 0
   private appelsImbriques = 0
+  private creees = 0
   private readonly options: OptionsInterprete
 
   constructor(options: OptionsInterprete) {
@@ -86,7 +105,7 @@ export class Interprete {
   vider() {
     this.globale = new Portee(null, true)
     this.fonctions = new Map()
-    this.appelsImbriques = 0
+    this.appelsImbriques = this.creees = 0
     for (const [nom, objet] of Object.entries(this.options.objets)) {
       this.globale.variables.set(nom, { valeur: objet, type: null, protegee: true })
     }
@@ -306,7 +325,7 @@ export class Interprete {
       case 'binaire': {
         const gauche = yield* this.evaluer(e.gauche, portee)
         const droite = yield* this.evaluer(e.droite, portee)
-        return this.a(e, () => calculer(e.operateur, gauche, droite))
+        return this.garder(this.a(e, () => calculer(e.operateur, gauche, droite)), e, portee)
       }
       case 'logique': {
         const gauche = yield* this.condition(e.gauche, portee, e.operateur)
@@ -411,7 +430,7 @@ export class Interprete {
     } else {
       const avant = lieu.lire()
       const ajout = yield* this.evaluer(e.valeur, portee)
-      const resultat = this.a(e, () => calculer(e.operateur!, avant, ajout))
+      const resultat = this.garder(this.a(e, () => calculer(e.operateur!, avant, ajout)), e, portee)
       // En Java, x += 1.5 garde le type de x.
       valeur = lieu.type?.simple && lieu.type.dimensions === 0 ? this.a(e, () => convertir(resultat, lieu.type!)) : resultat
     }
@@ -485,6 +504,14 @@ export class Interprete {
       if (total > TAILLE_TABLEAU_MAX) throw new ErreurTangara('ce tableau est beaucoup trop grand', `La taille maximale est ${TAILLE_TABLEAU_MAX}.`, expression)
       tailles.push(taille)
     }
+    // Un tableau de tableaux coûte aussi pour chacun de ses morceaux.
+    let morceaux = 1
+    let poids = 0
+    for (const taille of tailles) {
+      poids += morceaux * poidsTableau(taille)
+      morceaux *= taille
+    }
+    this.compter(poids, e, portee)
     const creer = (niveau: number): Tableau => {
       const type: TypeEcrit = { ...e.type, dimensions: e.type.dimensions - niveau - 1 }
       const dernier = niveau === tailles.length - 1
@@ -506,6 +533,7 @@ export class Interprete {
         elements.push(this.a(element, () => ranger(v, typeElement)))
       }
     }
+    this.compter(poidsTableau(elements.length), liste, portee)
     return new Tableau(typeElement, elements)
   }
 
@@ -521,6 +549,7 @@ export class Interprete {
     const valeurs = yield* this.listeArguments(e.arguments, portee)
     const signatures = modele.classe.constructeurs.map((c) => ({ nom: modele.classe.nom, ...c }))
     const { signature, valeurs: natives } = this.a(e, () => choisirSignature(signatures, valeurs))
+    this.compter(10, e, portee)
     return this.a(e, () => modele.creer(natives, signature))
   }
 
@@ -530,7 +559,7 @@ export class Interprete {
     if (e.cible.genre === 'nom' && !portee.chercher(e.cible.nom) && Object.hasOwn(OUTILS_JAVA, e.cible.nom)) {
       const outil = e.cible.nom
       const valeurs = yield* this.listeArguments(e.arguments, portee)
-      return this.a(e, () => appelerOutilJava(outil, e.nom, valeurs))
+      return this.garder(this.a(e, () => appelerOutilJava(outil, e.nom, valeurs)), e, portee)
     }
     if (e.cible.genre === 'champ' && e.cible.nom === 'out' && e.cible.cible.genre === 'nom' && e.cible.cible.nom === 'System' && (e.nom === 'println' || e.nom === 'print')) {
       const valeurs = yield* this.listeArguments(e.arguments, portee)
@@ -541,10 +570,11 @@ export class Interprete {
     const cible = yield* this.valeur(e.cible, portee)
     if (cible === null) throw this.objetVide(e.cible)
     const valeurs = yield* this.listeArguments(e.nom === 'comparerType' ? this.modelesEnTextes(e.arguments, portee) : e.arguments, portee)
-    if (typeof cible === 'string') return this.a(e, () => appelerSurTexte(cible, e.nom, valeurs))
+    if (typeof cible === 'string') return this.garder(this.a(e, () => appelerSurTexte(cible, e.nom, valeurs)), e, portee)
     if (!estObjet(cible)) {
       throw new ErreurTangara(`${nomDuGenre(cible)} n'a pas de commandes`, 'Le point s\'utilise après un objet, comme personnage.avancer(100).', e)
     }
+    this.compter(1, e, portee)
     const resultat = this.concernant(cible.classe.nom, () => this.commander(cible, e, valeurs))
     if (resultat instanceof Attente) {
       yield resultat
@@ -583,7 +613,7 @@ export class Interprete {
     if (this.appelsImbriques >= APPELS_IMBRIQUES_MAX) {
       throw new ErreurTangara(`${this.joli(e.nom)} s'appelle elle-même sans s'arrêter`, 'Ajoute une condition if qui arrête les appels.', e)
     }
-    const interieure = new Portee(this.globale, true)
+    const interieure = new Portee(this.globale, true, portee)
     fonction.parametres.forEach((p, n) => {
       if (p.type) this.verifierType(p.type)
       interieure.variables.set(p.nom, { valeur: this.a(e.arguments[n]!, () => ranger(valeurs[n], p.type)), type: p.type })
@@ -601,6 +631,22 @@ export class Interprete {
     } finally {
       this.appelsImbriques--
     }
+  }
+
+  /** À appeler avant de créer quelque chose. Un programme qui garde trop de valeurs s'arrête ici, avec un message. */
+  private compter(poids: number, zone: Zone, portee: Portee) {
+    this.creees += poids
+    if (this.creees < CREEES_ENTRE_DEUX_PESEES) return
+    this.creees = 0
+    if (peser(portee.valeurs()) + poids <= VALEURS_MAX) return
+    throw new ErreurTangara('ce programme garde beaucoup trop de valeurs', 'Tes tableaux sont trop nombreux ou trop grands. Vérifie que ta boucle s\'arrête bien.', zone)
+  }
+
+  /** Compte un résultat tout neuf : un texte ou un tableau. */
+  private garder<T extends Valeur | undefined>(resultat: T, zone: Zone, portee: Portee): T {
+    if (typeof resultat === 'string') this.compter(1 + poidsTexte(resultat), zone, portee)
+    else if (resultat instanceof Tableau) this.compter(poidsTableau(resultat.elements.length), zone, portee)
+    return resultat
   }
 
   /** L'élève écrit avancer(100) ou écrire("a") sans dire à quel objet : on lui propose l'objet. */

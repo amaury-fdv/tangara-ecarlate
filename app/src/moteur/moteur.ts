@@ -14,18 +14,22 @@ interface Tache {
   /** Condition qui remplace `reveil`, par exemple une réponse de l'élève. */
   finie: (() => boolean) | null
   debut: number
+  /** À appeler juste avant la première instruction. */
+  avant: (() => void) | null
   /** Ligne où la tâche attend, si l'attente est assez longue pour être vue. */
   ligne: number | null
 }
 
 const TRANCHE_MS = 8
-const PAS_ANIMATION_MS = 100
-const RATTRAPAGE_MAX = 5
+const PAS_ANIMATION_MS = 50
+const RATTRAPAGE_MAX = 10
 const MESSAGES_PAR_IMAGE = 200
 /** Afficher des textes immenses fige l'interface, même s'ils sont peu nombreux. */
 const LETTRES_PAR_MESSAGE = 5000
 const LETTRES_PAR_IMAGE = 50_000
 const TACHES_MAX = 100
+/** Une réponse peut poser une autre question, et ainsi de suite : chacune attend la suivante. */
+const ENCHAINEES_MAX = 1000
 /** Une commande plus courte que ce délai n'affiche pas « en cours », pour éviter de clignoter. */
 const DELAI_EN_COURS_MS = 150
 
@@ -52,8 +56,9 @@ export class Moteur {
   private reinitialisationDemandee = false
   private derniereErreur = ''
   private imagesRecues = 0
-  private enregistrements = 0
-  private readonly suites = new Map<number, () => void>()
+  private questions = 0
+  /** Ce qu'il faut faire quand l'interface répondra. */
+  private readonly suites = new Map<number, (resume: string | null) => void>()
   private readonly monde: Monde
   private readonly interprete: Interprete
   private readonly horloge: () => number
@@ -64,14 +69,29 @@ export class Moteur {
     this.annoncer = annoncer
     this.derniereMesure = horloge()
     const ecrire = (texte: string) => this.ajouterMessage({ genre: 'message', texte })
-    this.monde = new Monde(ecrire, () => (this.reinitialisationDemandee = true), (commandes, afficher) => {
-      for (const commande of commandes) {
-        if (afficher) this.ajouterMessage({ genre: 'info', texte: commande })
-        this.lancer('evenement', commande, 0)
-      }
-    }, (dessin, suite) => {
-      this.suites.set(++this.enregistrements, suite)
-      this.annoncer({ genre: 'enregistrerImage', numero: this.enregistrements, dessin })
+    this.monde = new Monde({
+      ecrire,
+      reinitialiser: () => (this.reinitialisationDemandee = true),
+      lancer: (commandes, afficher, avant) => {
+        for (const commande of commandes) {
+          if (afficher) this.ajouterMessage({ genre: 'info', texte: commande })
+          this.lancer('evenement', commande, 0, 0, avant)
+        }
+      },
+      enchainer: (commandes) => {
+        const lancees: Tache[] = []
+        for (const commande of commandes) {
+          const precedente = lancees.at(-1)
+          const tache = this.lancer('evenement', commande, 0, 0, null, ENCHAINEES_MAX)
+          if (!tache) continue
+          if (precedente) tache.finie = () => !this.taches.includes(precedente)
+          lancees.push(tache)
+        }
+        return () => !lancees.some((t) => this.taches.includes(t))
+      },
+      enregistrer: (dessin, suite) => this.annoncer({ genre: 'enregistrerImage', numero: this.attendre(suite), dessin }),
+      nomDe: (objet) => this.interprete.nomDe(objet),
+      lireMasque: (image, couleur, suite) => this.annoncer({ genre: 'masque', numero: this.attendre(suite), image, couleur }),
     })
     this.interprete = new Interprete({
       classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
@@ -101,14 +121,16 @@ export class Moteur {
         return
       case 'imageEnregistree': {
         const { image, probleme } = demande
-        const suite = this.suites.get(demande.numero)
-        if (!suite) return
-        this.suites.delete(demande.numero)
+        if (!this.suites.has(demande.numero)) return
+        if (image) this.monde.oublierMasques(image.source)
         if (image) this.monde.images = [...this.monde.images.filter((i) => i.nom !== image.nom), image]
         if (probleme) this.ajouterMessage({ genre: 'message', texte: probleme })
-        suite()
+        this.repondre(demande.numero, null)
         return
       }
+      case 'masqueLu':
+        this.repondre(demande.numero, demande.resume)
+        return
       case 'tracer':
         if (!this.construction) this.monde.chercher(demande.objet)?.tracer?.(demande.points)
         return
@@ -145,6 +167,11 @@ export class Moteur {
         this.monde.lancer(this.monde.chercher(demande.objet)?.clic?.() ?? [], false)
         return
       }
+      case 'souris':
+        // Le bouton relâché pendant une pause est quand même relâché.
+        if (demande.etape !== 'fin' && (this.enPause || this.construction)) return
+        this.monde.chercher(demande.objet)?.souris?.(demande.etape, demande.x, demande.y)
+        return
       case 'touche':
         // Une touche relâchée pendant une pause est quand même relâchée.
         if (demande.appuyee && (this.enPause || this.construction)) return
@@ -182,17 +209,34 @@ export class Moteur {
     return this.prochainDelai()
   }
 
-  private lancer(genre: Tache['genre'], source: string, numero: number, images = 0) {
-    if (this.taches.length >= TACHES_MAX) return
+  /** Garde ce qu'il faudra faire, et renvoie le numéro de la question à poser à l'interface. */
+  private attendre(suite: (resume: string | null) => void): number {
+    this.suites.set(++this.questions, suite)
+    return this.questions
+  }
+
+  private repondre(numero: number, resume: string | null) {
+    const suite = this.suites.get(numero)
+    this.suites.delete(numero)
+    suite?.(resume)
+  }
+
+  private lancer(genre: Tache['genre'], source: string, numero: number, images = 0, avant: (() => void) | null = null, max = TACHES_MAX): Tache | null {
+    if (this.taches.length >= max) return null
     try {
       const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' })
-      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, ligne: null })
+      const tache: Tache = { genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, avant, ligne: null }
+      this.taches.push(tache)
+      return tache
     } catch (erreur) {
       this.signaler(erreur, { genre, source, numero })
+      return null
     }
   }
 
   private poursuivre(tache: Tache) {
+    tache.avant?.()
+    tache.avant = null
     try {
       const pas = tache.execution.next()
       if (pas.done) {
@@ -233,7 +277,6 @@ export class Moteur {
   }
 
   private abandonnerTaches() {
-    this.suites.clear()
     const abandonnees = this.taches
     this.taches = []
     for (const tache of abandonnees) {
@@ -244,6 +287,7 @@ export class Moteur {
 
   private toutEffacer() {
     this.abandonnerTaches()
+    this.suites.clear()
     this.enPause = this.construction = false
     this.reinitialiser()
     this.monde.titre = null

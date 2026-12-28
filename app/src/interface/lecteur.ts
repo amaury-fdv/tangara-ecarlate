@@ -7,6 +7,8 @@ const DELAI_ARRET_MS = 500
 export class Lecteur {
   private fil: Worker
   private minuterie: ReturnType<typeof setTimeout> | undefined
+  /** Demandes faites pendant que le programme s'arrête : son fil va peut-être disparaître. */
+  private retenues: Demande[] = []
   private readonly recevoir: (annonce: Annonce) => void
   private readonly perdu: (seul: boolean) => void
 
@@ -17,13 +19,19 @@ export class Lecteur {
   }
 
   demander(demande: Demande) {
-    this.fil.postMessage(demande)
+    if (this.minuterie === undefined) return this.fil.postMessage(demande)
+    this.retenues.push(demande)
+    // Un nouveau programme n'attend pas l'ancien : il part tout de suite dans un fil neuf.
+    if (demande.genre !== 'executer') return
+    this.changerDeFil()
+    this.relacher()
   }
 
   /** S'arrête toujours : si le programme n'obéit pas en une demi-seconde, son fil est supprimé. */
   arreter() {
+    // Déjà en train de s'arrêter.
+    if (this.minuterie !== undefined) return void (this.retenues = [])
     this.demander({ genre: 'arreter' })
-    clearTimeout(this.minuterie)
     this.minuterie = setTimeout(() => this.remplacer(false), DELAI_ARRET_MS)
   }
 
@@ -37,7 +45,7 @@ export class Lecteur {
     const fil = new Travailleur()
     fil.onmessage = ({ data }: MessageEvent<Annonce>) => {
       if (fil !== this.fil) return
-      if (data.genre === 'arrete') clearTimeout(this.minuterie)
+      if (data.genre === 'arrete') this.relacher()
       else this.recevoir(data)
       if (data.genre === 'image') apresAffichage(() => this.demander({ genre: 'imageAffichee' }))
     }
@@ -49,10 +57,23 @@ export class Lecteur {
   }
 
   private remplacer(seul: boolean) {
-    clearTimeout(this.minuterie)
+    this.changerDeFil()
+    this.perdu(seul)
+    this.relacher()
+  }
+
+  private changerDeFil() {
     this.fil.terminate()
     this.fil = this.creer()
-    this.perdu(seul)
+  }
+
+  /** Le programme est arrêté : les demandes reprennent leur cours. */
+  private relacher() {
+    clearTimeout(this.minuterie)
+    this.minuterie = undefined
+    const { retenues } = this
+    this.retenues = []
+    for (const demande of retenues) this.fil.postMessage(demande)
   }
 }
 

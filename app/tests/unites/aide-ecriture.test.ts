@@ -38,10 +38,24 @@ describe('suggestions', () => {
 })
 
 describe('chaque exemple de l\'aide fonctionne vraiment', () => {
+  /** Ce que l'exemple utilise, et que l'élève doit créer lui-même. */
+  const avant: [RegExp, string][] = [
+    [/\bmur\b/, 'mur = new Animation("chateau.png"); mur.définirPosition(400, 300);'],
+    [/\bsol\b(?!\.png)/, 'sol = new Bloc("sol.png");'],
+    [/\btémoin\)/, 'témoin = new Témoin();'],
+    [/\bobjet\b/, 'objet = new Personnage("chien");'],
+    [/\((liste|autres)\)/, '$1 = new Liste();'],
+  ]
+  const preparer = (exemple: string) => avant.flatMap(([mot, code]) => (mot.test(exemple) ? [code.replace('$1', mot.exec(exemple)![1]!)] : [])).join(' ')
+  const premier: Record<string, string> = {
+    'Animation.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Animation.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
+    'Promeneur.afficherImage': 'o.ajouterImage("soleil.png", "jour");', 'Promeneur.supprimerImage': 'o.ajouterImage("soleil.png", "jour");',
+    'Liste.modifier': 'o.ajouter(new Hasard()); o.ajouter(new Hasard());', 'Liste.retirer': 'o.ajouter(objet);', 'Liste.récupérer': 'o.ajouter(new Hasard());', 'Liste.récupérerObjetSuivant': 'o.ajouter(new Hasard());',
+  }
   const cas = [
     ...OBJETS.flatMap(({ classe }) => [
       ...classe.constructeurs.map((c) => [`${classe.nom} : ${c.exemple}`, `${c.exemple};`]),
-      ...classe.commandes.map((c) => [`${classe.nom}.${c.nom}`, `o = ${classe.constructeurs[0]!.exemple}; o.${c.exemple};`]),
+      ...classe.commandes.map((c) => [`${classe.nom}.${c.nom}`, `${preparer(c.exemple)} o = ${classe.constructeurs[0]!.exemple}; ${premier[`${classe.nom}.${c.nom}`] ?? ''} o.${c.exemple};`]),
     ]),
     ...FOURNIS.flatMap((f) => f.classe.commandes.map((c) => [`${f.nom}.${c.nom}`, `chat = new Personnage("chat"); ${f.nom}.${c.exemple};`])),
   ] as [string, string][]

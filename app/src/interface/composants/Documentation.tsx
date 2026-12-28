@@ -59,6 +59,12 @@ export function PageFiche({ fiche }: { fiche: PageAide }) {
             <details key={s.titre}><summary><h2>{s.titre}</h2></summary><Commandes commandes={s.commandes} essayer={essayer} /></details>
           ) : <section key={s.titre}><h2>{s.titre}</h2><Commandes commandes={s.commandes} essayer={essayer} /></section>,
         )}
+        {fiche.herite && (
+          <section>
+            <h2>Et encore</h2>
+            <p className="fiche-herite">{fiche.nom} connaît aussi toutes les commandes de <button className="lien" onClick={() => app.ouvrir(FICHE + fiche.herite!.de)}>{fiche.herite.de}</button>.</p>
+          </section>
+        )}
         {!!fiche.aSavoir?.length && <section><h2>À savoir</h2><ul>{fiche.aSavoir.map((s) => <li key={s}>{s}</li>)}</ul></section>}
         {!!fiche.voirAussi?.length && (
           <section>
@@ -114,7 +120,7 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
             {/* Le vrai champ est transparent, posé sur le même texte colorié. */}
             {lignes.map((l, n) => <div key={n} aria-hidden="true" className={erreur?.ligne === n + 1 ? 'fausse' : etat.ligne === n + 1 ? 'courante' : ''}><Code>{l}</Code></div>)}
             <textarea
-              aria-label="Code de la démo, modifiable" spellCheck={false} autoCapitalize="off" autoComplete="off" style={{ height: lignes.length * 25 }} value={etat.code}
+              aria-label="Code de la démo, modifiable" spellCheck={false} autoCapitalize="off" autoComplete="off" value={etat.code}
               onChange={(e) => demo.ecrire(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return

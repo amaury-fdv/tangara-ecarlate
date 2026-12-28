@@ -27,6 +27,12 @@
       ${endIf}
     ${endIf}
     DeleteRegValue HKCU "Software\Classes\.tgr" "AvantTangara2"
+    ; Personne n'avait associé les .tgr : on ne laisse pas une clé vide.
+    ReadRegStr $0 HKCU "Software\Classes\.tgr" ""
+    EnumRegValue $1 HKCU "Software\Classes\.tgr" 0
+    ${if} "$0$1" == ""
+      DeleteRegKey /ifempty HKCU "Software\Classes\.tgr"
+    ${endIf}
     System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
   ${endIf}
 !macroend

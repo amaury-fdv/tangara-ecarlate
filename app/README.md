@@ -71,7 +71,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Animation, Liste, Promeneur, Son, Tableau, les objets 3D…) ; les langues autres que le français.
+`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Son, Tableau, Suiveur, Variateur, les objets 3D…) ; les langues autres que le français.
 
 ## Distribuer
 

@@ -50,6 +50,11 @@ class Ecran extends JPanel {
       public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
         enfonce = sous(e);
+        if (enfonce instanceof Dessin.Photo) {
+          if (e.getButton() == MouseEvent.BUTTON1) signaler("appui", e);
+          else enfonce = null;
+          return;
+        }
         if (!(enfonce instanceof Dessin.Papier) || e.getButton() != MouseEvent.BUTTON1) return;
         papier = enfonce.id;
         geste.clear();
@@ -57,9 +62,20 @@ class Ecran extends JPanel {
         repaint();
       }
 
+      private void signaler(String etape, MouseEvent e) {
+        double[] p = position(e);
+        if (moteur != null) moteur.souris(enfonce.id, etape, p[0], p[1]);
+      }
+
       /** Comme dans Tangara, un clic compte si on relâche sur le même objet. */
       @Override
       public void mouseReleased(MouseEvent e) {
+        if (enfonce instanceof Dessin.Photo) {
+          if (e.getButton() != MouseEvent.BUTTON1) return;
+          signaler("fin", e);
+          enfonce = null;
+          return;
+        }
         if (papier != 0) {
           finirGeste();
           enfonce = null;
@@ -72,6 +88,10 @@ class Ecran extends JPanel {
 
       @Override
       public void mouseDragged(MouseEvent e) {
+        if (enfonce instanceof Dessin.Photo) {
+          signaler("glisse", e);
+          return;
+        }
         Dessin.Papier p = papier();
         if (p == null || geste.isEmpty()) return;
         // Une forme ne garde que son dernier coin. Un trait trop long est coupé en deux.
