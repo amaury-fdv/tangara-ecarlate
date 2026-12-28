@@ -1,0 +1,28 @@
+appId: org.colombbus.tangara
+productName: Tangara
+directories: { output: installateurs }
+files: ['dist/**', 'package.json']
+icon: src/ressources/icone.png
+artifactName: 'Tangara-${version}-${os}-${arch}.${ext}'
+electronLanguages: [fr]
+npmRebuild: false
+publish: null
+fileAssociations:
+  - { ext: tgr, name: Programme Tangara, role: Editor }
+mac:
+  category: public.app-category.education
+  target: [{ target: dmg, arch: [arm64, x64] }]
+  # Signature locale : suffisante pour essayer, pas pour distribuer (il faut un compte développeur Apple).
+  identity: '-'
+  hardenedRuntime: false
+win:
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  # S'installe sans droits d'administrateur.
+  oneClick: true
+  perMachine: false
+  language: '1036'
+linux:
+  category: Education
+  target: [{ target: AppImage, arch: [x64] }, { target: deb, arch: [x64] }]
+  maintainer: Tangara

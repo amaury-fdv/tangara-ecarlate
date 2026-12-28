@@ -1,0 +1,220 @@
+import { ErreurTangara, sansAccents, type Zone } from './erreurs'
+
+export type GenreJeton = 'nom' | 'motcle' | 'entier' | 'long' | 'reel' | 'texte' | 'caractere' | 'signe' | 'fin'
+
+export interface Jeton extends Zone {
+  genre: GenreJeton
+  /** Nom sans accents, signe, ou contenu du texte entre guillemets. */
+  valeur: string
+}
+
+export const MOTS_CLES = new Set([
+  'if', 'else', 'while', 'do', 'for', 'switch', 'case', 'default', 'break', 'continue', 'return',
+  'new', 'null', 'true', 'false', 'instanceof', 'final',
+  'int', 'long', 'short', 'byte', 'float', 'double', 'boolean', 'char', 'void',
+  'class', 'interface', 'enum', 'import', 'package', 'try', 'catch', 'finally', 'throw', 'throws',
+  'this', 'super', 'static', 'public', 'private', 'protected', 'abstract',
+])
+
+const SIGNES = [
+  '>>>=', '<<=', '>>=', '>>>',
+  '==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '>>',
+  '+', '-', '*', '/', '%', '=', '<', '>', '!', '&', '|', '^', '~', '?', ':', ';', ',', '.', '(', ')', '[', ']', '{', '}',
+]
+
+const DEBUT_NOM = /[\p{L}_$]/u
+const SUITE_NOM = /[\p{L}\p{M}\p{N}_$]/u
+const ECHAPPEMENTS: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '0': '\0', '\\': '\\', '"': '"', "'": "'" }
+
+export function analyserJetons(source: string): Jeton[] {
+  const jetons: Jeton[] = []
+  let i = 0
+  const ajouter = (genre: GenreJeton, valeur: string, debut: number, fin: number) => {
+    jetons.push({ genre, valeur, debut, fin })
+    i = fin
+  }
+
+  while (i < source.length) {
+    const c = source[i]!
+    if (/\s/.test(c) || c === '\u200b' || c === '\ufeff') {
+      i++
+    } else if (source.startsWith('//', i)) {
+      const finLigne = source.indexOf('\n', i)
+      i = finLigne === -1 ? source.length : finLigne
+    } else if (source.startsWith('/*', i)) {
+      const fin = source.indexOf('*/', i + 2)
+      if (fin === -1) {
+        throw new ErreurTangara('ce commentaire n\'est pas fermé', 'Un commentaire qui commence par /* doit se terminer par */.', { debut: i, fin: i + 2 })
+      }
+      i = fin + 2
+    } else if (DEBUT_NOM.test(c)) {
+      let fin = i + 1
+      while (fin < source.length && SUITE_NOM.test(source[fin]!)) fin++
+      const nom = sansAccents(source.slice(i, fin))
+      ajouter(MOTS_CLES.has(nom) ? 'motcle' : 'nom', nom, i, fin)
+    } else if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(source[i + 1] ?? ''))) {
+      lireNombre()
+    } else if (c === '"' || c === '“' || c === '”' || c === '«' || c === '»') {
+      if (c !== '"') {
+        throw new ErreurTangara(`le signe ${c} n'est pas un guillemet de programme`, 'Utilise les guillemets droits " autour des textes.', { debut: i, fin: i + 1 }, { debut: i, fin: i + 1, texte: '"' })
+      }
+      const { contenu, fin } = lireTexte(source, i)
+      ajouter('texte', contenu, i, fin)
+    } else if (c === "'") {
+      lireCaractere()
+    } else {
+      const signe = SIGNES.find((s) => source.startsWith(s, i))
+      if (!signe) {
+        throw new ErreurTangara(`le signe ${c} n'a rien à faire ici`, 'Efface ce signe, ou mets-le dans un texte entre guillemets.', { debut: i, fin: i + 1 }, { debut: i, fin: i + 1, texte: '' })
+      }
+      ajouter('signe', signe, i, i + signe.length)
+    }
+  }
+  jetons.push({ genre: 'fin', valeur: '', debut: source.length, fin: source.length })
+  return jetons
+
+  function lireNombre() {
+    const reste = source.slice(i)
+    const hexa = /^0[xX]([0-9a-fA-F]+)([lL]?)/.exec(reste)
+    if (hexa) {
+      ajouter(hexa[2] ? 'long' : 'entier', String(BigInt('0x' + hexa[1])), i, i + hexa[0].length)
+      return
+    }
+    const m = /^(\d*\.\d+|\d+\.(?![\p{L}])|\d+)([eE][+-]?\d+)?([lLfFdD]?)/u.exec(reste)!
+    const nombre = m[1]! + (m[2] ?? '')
+    const suffixe = (m[3] ?? '').toLowerCase()
+    const fin = i + m[0].length
+    const suivant = source[fin] ?? ''
+    if (SUITE_NOM.test(suivant)) {
+      let finMot = fin
+      while (finMot < source.length && SUITE_NOM.test(source[finMot]!)) finMot++
+      throw new ErreurTangara(`${source.slice(i, finMot)} n'est ni un nombre ni un nom`, 'Un nom ne peut pas commencer par un chiffre.', { debut: i, fin: finMot })
+    }
+    const estReel = /[.eE]/.test(nombre) || suffixe === 'f' || suffixe === 'd'
+    if (estReel) ajouter('reel', nombre, i, fin)
+    else ajouter(suffixe === 'l' ? 'long' : 'entier', nombre, i, fin)
+  }
+
+  function lireCaractere() {
+    let valeur = source[i + 1] ?? ''
+    let fin = i + 2
+    if (valeur === '\\') {
+      valeur = ECHAPPEMENTS[source[i + 2] ?? ''] ?? ''
+      fin = i + 3
+    }
+    if (valeur === '' || valeur === '\n' || source[fin] !== "'") {
+      const finLigne = source.indexOf('\n', i)
+      const borne = finLigne === -1 ? source.length : finLigne
+      const autre = source.indexOf("'", i + 1)
+      if (autre !== -1 && autre < borne) {
+        throw new ErreurTangara('un texte s\'écrit entre guillemets doubles', 'Remplace les apostrophes \' par des guillemets ".', { debut: i, fin: autre + 1 }, { debut: i, fin: autre + 1, texte: '"' + source.slice(i + 1, autre) + '"' })
+      }
+      throw new ErreurTangara('cette apostrophe est seule', 'Un texte s\'écrit entre guillemets doubles, comme "bonjour".', { debut: i, fin: i + 1 })
+    }
+    ajouter('caractere', valeur, i, fin + 1)
+  }
+}
+
+/**
+ * Lit un texte entre guillemets.
+ *
+ * Tangara accepte des guillemets à l'intérieur des guillemets, sans signe spécial, pour écrire
+ * une commande dans un texte :  bouton.ajouterCommande("tangara.écrire("bonjour")")
+ * On devine donc, pour chaque guillemet, s'il ouvre un nouveau niveau ou s'il en ferme un.
+ * Si la devinette ne se referme pas avant la fin de la ligne, on applique la règle ordinaire :
+ * le premier guillemet rencontré ferme le texte.
+ */
+export function lireTexte(source: string, debut: number): { contenu: string; fin: number } {
+  const imbrique = lireTexteImbrique(source, debut)
+  if (imbrique) return imbrique
+  let contenu = ''
+  let i = debut + 1
+  while (i < source.length && source[i] !== '\n') {
+    const c = source[i]!
+    if (c === '"') return { contenu, fin: i + 1 }
+    if (c === '\\') {
+      const e = lireEchappement(source, i)
+      contenu += e.valeur
+      i = e.fin
+    } else {
+      contenu += c
+      i++
+    }
+  }
+  const finLigne = i > debut + 1 && source[i - 1] === '\r' ? i - 1 : i
+  const place = placeGuillemetFermant(source, debut + 1, finLigne)
+  throw new ErreurTangara('il manque un guillemet fermant', 'Un texte commence et se termine par un guillemet ".', { debut, fin: finLigne }, { debut: place, fin: place, texte: '"' })
+}
+
+function placeGuillemetFermant(source: string, debut: number, finLigne: number): number {
+  const reste = source.slice(debut, finLigne)
+  const fermeture = /[)\s;]*$/.exec(reste)!
+  return debut + fermeture.index
+}
+
+function lireEchappement(source: string, i: number): { valeur: string; fin: number } {
+  const suivant = source[i + 1] ?? ''
+  if (suivant === 'u') {
+    const code = /^[0-9a-fA-F]{4}/.exec(source.slice(i + 2))
+    if (code) return { valeur: String.fromCharCode(parseInt(code[0], 16)), fin: i + 6 }
+  }
+  const valeur = ECHAPPEMENTS[suivant]
+  if (valeur === undefined) return { valeur: '\\', fin: i + 1 }
+  return { valeur, fin: i + 2 }
+}
+
+// Ce qui précède un texte quand on le donne à une commande : objet.commande(  new Objet(  commande(
+const APPEL_AVANT = /[\p{L}\p{N}_]\s*\(\s*$/u
+const OPERATEUR_AVANT = /(=|\+|,)\s*$/
+
+function lireTexteImbrique(source: string, debut: number): { contenu: string; fin: number } | null {
+  let contenu = ''
+  let niveau = 1
+  let depuisGuillemet = ''
+  let i = debut + 1
+  while (i < source.length && source[i] !== '\n') {
+    const c = source[i]!
+    // Ancienne écriture : un ou plusieurs # devant un guillemet intérieur.
+    const dieses = /^(#+)"/.exec(source.slice(i, i + 12))
+    if (dieses) {
+      contenu += '\\'.repeat(2 ** (dieses[1]!.length - 1) - 1) + '"'
+      depuisGuillemet = ''
+      i += dieses[0].length
+      continue
+    }
+    if (c === '\\') {
+      const e = lireEchappement(source, i)
+      // Dans une commande imbriquée, l'échappement appartient au texte intérieur.
+      contenu += niveau > 1 && e.valeur !== '"' ? source.slice(i, e.fin) : e.valeur
+      depuisGuillemet += '_'
+      i = e.fin
+      continue
+    }
+    if (c === '"') {
+      if (ouvre(depuisGuillemet, source, i)) {
+        niveau++
+        contenu += c
+      } else {
+        niveau--
+        if (niveau === 0) return { contenu, fin: i + 1 }
+        contenu += c
+      }
+      depuisGuillemet = ''
+      i++
+      continue
+    }
+    contenu += c
+    depuisGuillemet += c
+    i++
+  }
+  return null
+}
+
+function ouvre(avant: string, source: string, i: number): boolean {
+  let j = i + 1
+  while (source[j] === ' ' || source[j] === '\t') j++
+  const suivant = source[j] ?? '\n'
+  if (APPEL_AVANT.test(avant)) return !/[+),;\r\n]/.test(suivant)
+  if (OPERATEUR_AVANT.test(avant)) return /[\p{L}\p{N}"]/u.test(suivant)
+  return false
+}

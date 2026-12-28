@@ -1,0 +1,18 @@
+//<tangara version="1.0" encoding="UTF-8">//
+// Deux amis se rencontrent
+milo = new Personnage("garçon");
+lia = new Personnage("fille");
+milo.définirPosition(0, 180);
+lia.définirPosition(420, 190);
+
+for (int pas = 1; pas <= 3; pas++) {
+    milo.avancer(40);
+    lia.reculer(30);
+    tangara.attendre(600);
+}
+
+milo.leverBrasGauche(80);
+lia.leverBrasDroit(80);
+
+bulle = new Texte("Salut Lia !");
+bulle.définirPosition(230, 60);

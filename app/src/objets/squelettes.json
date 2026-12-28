@@ -1,0 +1,258 @@
+{
+ "garcon": {
+  "elements": [
+   {
+    "nom": "bottom",
+    "image": "bottom.gif",
+    "x": 26,
+    "y": 94,
+    "largeur": 86,
+    "hauteur": 113
+   },
+   {
+    "nom": "rightArm",
+    "image": "rightArm.gif",
+    "x": 0,
+    "y": 44,
+    "largeur": 43,
+    "hauteur": 83
+   },
+   {
+    "nom": "leftArm",
+    "image": "leftArm.gif",
+    "x": 95,
+    "y": 44,
+    "largeur": 43,
+    "hauteur": 83
+   },
+   {
+    "nom": "head",
+    "image": "head.gif",
+    "x": 54,
+    "y": 1,
+    "largeur": 42,
+    "hauteur": 38
+   },
+   {
+    "nom": "chest",
+    "image": "chest.gif",
+    "x": 41,
+    "y": 44,
+    "largeur": 55,
+    "hauteur": 67
+   }
+  ],
+  "points": {
+   "leftShoulder": [
+    93,
+    48
+   ],
+   "rightShoulder": [
+    42,
+    48
+   ],
+   "leftHand": [
+    127,
+    118
+   ],
+   "rightHand": [
+    9,
+    117
+   ]
+  }
+ },
+ "fille": {
+  "elements": [
+   {
+    "nom": "bottom",
+    "image": "bottom.gif",
+    "x": 22,
+    "y": 98,
+    "largeur": 72,
+    "hauteur": 99
+   },
+   {
+    "nom": "leftArm",
+    "image": "leftArm.gif",
+    "x": 71,
+    "y": 37,
+    "largeur": 45,
+    "hauteur": 83
+   },
+   {
+    "nom": "rightArm",
+    "image": "rightArm.gif",
+    "x": 0,
+    "y": 37,
+    "largeur": 46,
+    "hauteur": 83
+   },
+   {
+    "nom": "head",
+    "image": "head.gif",
+    "x": 36,
+    "y": 0,
+    "largeur": 44,
+    "hauteur": 35
+   },
+   {
+    "nom": "chest",
+    "image": "chest.gif",
+    "x": 30,
+    "y": 37,
+    "largeur": 56,
+    "hauteur": 83
+   }
+  ],
+  "points": {
+   "leftShoulder": [
+    71,
+    44
+   ],
+   "rightShoulder": [
+    43,
+    44
+   ],
+   "leftHand": [
+    106,
+    112
+   ],
+   "rightHand": [
+    9,
+    112
+   ]
+  }
+ },
+ "chat": {
+  "elements": [
+   {
+    "nom": "rightArm",
+    "image": "rightArm.gif",
+    "x": 47,
+    "y": 76,
+    "largeur": 11,
+    "hauteur": 36
+   },
+   {
+    "nom": "leftArm",
+    "image": "leftArm.gif",
+    "x": 61,
+    "y": 76,
+    "largeur": 10,
+    "hauteur": 36
+   },
+   {
+    "nom": "tail",
+    "image": "tail.gif",
+    "x": 0,
+    "y": 34,
+    "largeur": 16,
+    "hauteur": 16
+   },
+   {
+    "nom": "chest",
+    "image": "body.gif",
+    "x": -2,
+    "y": 27,
+    "largeur": 87,
+    "hauteur": 86
+   },
+   {
+    "nom": "head",
+    "image": "head.gif",
+    "x": 46,
+    "y": 0,
+    "largeur": 37,
+    "hauteur": 42
+   }
+  ],
+  "points": {
+   "tailBasis": [
+    12,
+    45
+   ],
+   "leftShoulder": [
+    65,
+    76
+   ],
+   "rightShoulder": [
+    52,
+    79
+   ],
+   "leftHand": [
+    65,
+    108
+   ],
+   "rightHand": [
+    51,
+    108
+   ]
+  }
+ },
+ "chien": {
+  "elements": [
+   {
+    "nom": "tail",
+    "image": "tail.gif",
+    "x": 0,
+    "y": 10,
+    "largeur": 23,
+    "hauteur": 46
+   },
+   {
+    "nom": "rightArm",
+    "image": "rightArm.gif",
+    "x": 56,
+    "y": 78,
+    "largeur": 10,
+    "hauteur": 47
+   },
+   {
+    "nom": "leftArm",
+    "image": "leftArm.gif",
+    "x": 77,
+    "y": 78,
+    "largeur": 11,
+    "hauteur": 47
+   },
+   {
+    "nom": "chest",
+    "image": "body.gif",
+    "x": 10,
+    "y": 45,
+    "largeur": 78,
+    "hauteur": 80
+   },
+   {
+    "nom": "head",
+    "image": "head.gif",
+    "x": 65,
+    "y": 0,
+    "largeur": 30,
+    "hauteur": 57
+   }
+  ],
+  "points": {
+   "tailBasis": [
+    17,
+    50
+   ],
+   "leftShoulder": [
+    81,
+    79
+   ],
+   "rightShoulder": [
+    60,
+    79
+   ],
+   "leftHand": [
+    81,
+    121
+   ],
+   "rightHand": [
+    60,
+    121
+   ]
+  }
+ }
+}

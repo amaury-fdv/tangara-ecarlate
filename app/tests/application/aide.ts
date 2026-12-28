@@ -1,0 +1,78 @@
+import { test as base, _electron, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/** Une vraie application Tangara, avec ses propres dossiers. */
+export class Tangara {
+  app!: ElectronApplication
+  page!: Page
+  readonly dossier: string
+  readonly erreurs: string[] = []
+
+  constructor(dossier: string) {
+    this.dossier = dossier
+  }
+
+  async lancer(...args: string[]) {
+    this.app = await _electron.launch({ args: ['.', ...args], env: { ...(process.env as Record<string, string>), TANGARA_TEST: '1', TANGARA_DONNEES: join(this.dossier, 'donnees'), TANGARA_DOSSIER: join(this.dossier, 'programmes') } })
+    this.page = await this.app.firstWindow()
+    this.page.on('pageerror', (e) => this.erreurs.push(String(e)))
+    this.page.on('console', (m) => m.type() === 'error' && this.erreurs.push(m.text()))
+    await this.page.locator('.tangara').waitFor()
+    return this
+  }
+
+  /** Ferme comme le ferait l'élève. */
+  async fermer() {
+    await this.app.close()
+  }
+
+  /** Coupure de courant : rien n'est prévenu. */
+  async couper() {
+    const fini = new Promise((suite) => this.app.process().once('exit', suite))
+    this.app.process().kill('SIGKILL')
+    await fini
+  }
+
+  bouton = (nom: string | RegExp) => this.page.getByRole('button', { name: nom, exact: true })
+
+  async nouveau(code: string) {
+    await this.page.keyboard.press('ControlOrMeta+n')
+    await expect(this.page.locator('.monaco-editor textarea, .monaco-editor .native-edit-context').first()).toBeFocused()
+    await this.coller(code)
+  }
+
+  /** Remplace tout le programme, sans l'aide à l'écriture. */
+  async coller(code: string) {
+    await this.page.locator('.monaco-editor .view-lines').click()
+    await this.page.keyboard.press('ControlOrMeta+a')
+    await this.page.keyboard.insertText(code)
+  }
+
+  /** Texte de l'éditeur, tel qu'affiché. */
+  async code() {
+    const lignes = await this.page.locator('.monaco-editor .view-line').evaluateAll((l) => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((x) => x.textContent))
+    return lignes.join('\n').replaceAll('\u00a0', ' ')
+  }
+
+  programmes = () => readdir(join(this.dossier, 'programmes')).catch(() => [] as string[])
+  lire = (nom: string) => readFile(join(this.dossier, 'programmes', nom), 'utf8')
+  ecrire = async (nom: string, contenu: string | Buffer) => {
+    await writeFile(join(this.dossier, nom), contenu)
+    return join(this.dossier, nom)
+  }
+}
+
+export const test = base.extend<{ tangara: Tangara }>({
+  tangara: async ({}, use) => {
+    const dossier = await mkdtemp(join(tmpdir(), 'tangara-app-'))
+    const tangara = new Tangara(dossier)
+    await tangara.lancer()
+    await use(tangara)
+    await tangara.app.close().catch(() => undefined)
+    await rm(dossier, { recursive: true, force: true })
+    expect(tangara.erreurs, 'aucune erreur cachée dans la page').toEqual([])
+  },
+})
+export { expect }

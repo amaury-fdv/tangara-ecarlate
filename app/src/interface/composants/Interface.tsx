@@ -1,0 +1,98 @@
+import { useEffect } from 'react'
+import { BIENVENUE, type Application } from '../application'
+import { Centre } from './Centre'
+import { ContexteApplication, useApplication, useEtat } from './commun'
+import { PanneauEcran } from './Ecran'
+import { Entete, EntetePlein } from './Entete'
+import { Avis, Recherche, Renommer } from './Fenetres'
+import { BarreActivites, PanneauLateral } from './PanneauLateral'
+
+export function Interface({ app }: { app: Application }) {
+  return <ContexteApplication value={app}><Fenetre /></ContexteApplication>
+}
+
+function Fenetre() {
+  const app = useApplication()
+  const pret = useEtat((e) => e.pret)
+  const theme = useEtat((e) => e.reglages.theme)
+  const plein = useEtat((e) => e.plein)
+  const surProgramme = useEtat((e) => Boolean(e.actif && e.actif !== BIENVENUE))
+  useRaccourcis(app)
+  if (!pret) return null
+  return (
+    <div className={`tangara ${theme}`}>
+      {plein ? <EntetePlein /> : <Entete />}
+      <Avis />
+      <div className="corps">
+        {!plein && <BarreActivites />}
+        {!plein && <PanneauLateral />}
+        <Centre />
+        {surProgramme && <PanneauEcran />}
+      </div>
+      <Pied />
+      <Recherche />
+      <Renommer />
+    </div>
+  )
+}
+
+function useRaccourcis(app: Application) {
+  useEffect(() => {
+    // Avant l'éditeur, qui utilise certaines de ces touches pour autre chose.
+    const avant = (e: KeyboardEvent) => {
+      const action = raccourci(app, e)
+      if (!action) return
+      e.preventDefault()
+      e.stopPropagation()
+      void action()
+    }
+    // Après tout le monde : Échap ferme d'abord les suggestions, les menus et les fenêtres.
+    const apres = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && app.etat.plein) app.passerEnPlein(null)
+    }
+    const retour = () => void app.revenir()
+    const depart = () => void app.toutEnregistrer()
+    window.addEventListener('keydown', avant, true)
+    window.addEventListener('keydown', apres)
+    window.addEventListener('focus', retour)
+    window.addEventListener('blur', depart)
+    return () => {
+      window.removeEventListener('keydown', avant, true)
+      window.removeEventListener('keydown', apres)
+      window.removeEventListener('focus', retour)
+      window.removeEventListener('blur', depart)
+    }
+  }, [app])
+}
+
+function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
+  if (e.key === 'F11') return () => app.passerEnPlein(app.etat.plein ? null : 'code')
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null
+  switch (e.key.toLowerCase()) {
+    case 'enter': return () => app.executer()
+    case 's': return () => app.toutEnregistrer()
+    case 'n': return () => app.nouveau()
+    case 'o': return () => app.choisir()
+    case 'p': return () => app.changer({ recherche: 'tout' })
+    default: return null
+  }
+}
+
+function Pied() {
+  const app = useApplication()
+  const marche = useEtat((e) => e.marche)
+  const erreur = useEtat((e) => e.erreur)
+  const dit = useEtat((e) => e.dit)
+  const ligne = useEtat((e) => e.ligne)
+  const programme = useEtat(() => app.programmeActif)
+  const texte = marche === 'encours' ? `Exécution en cours${ligne ? `, ligne ${ligne}` : ''}` : marche === 'pause' ? 'En pause' : dit
+  const lignes = programme ? programme.contenu.split('\n').length : 0
+  const enregistrement = programme && { echec: `Pas enregistré : ${programme.message}`, attente: 'Enregistrement…', enregistre: programme.heure ? `Enregistré à ${programme.heure}` : programme.surDisque ? 'Enregistré' : '' }[programme.enregistrement]
+  return (
+    <footer className={`pied ${erreur || programme?.enregistrement === 'echec' ? 'en-erreur' : marche !== 'repos' ? 'en-cours' : ''}`}>
+      <span role="status">{texte}</span>
+      {programme && <span data-testid="enregistrement">{enregistrement}</span>}
+      {programme && <span>{lignes} ligne{lignes > 1 ? 's' : ''}</span>}
+    </footer>
+  )
+}

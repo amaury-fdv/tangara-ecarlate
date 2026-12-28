@@ -1,0 +1,258 @@
+import { analyser, ErreurTangara, Interprete, positionVersLigne, sansAccents, type Execution } from '../langage'
+import { FOURNIS, OBJETS } from '../objets'
+import { Monde } from '../objets/monde'
+import type { Annonce, Demande, ErreurAffichee, EtatMoteur, MessageConsole } from './protocole'
+
+interface Tache {
+  genre: 'programme' | 'commande' | 'evenement'
+  numero: number
+  source: string
+  execution: Execution
+  /** Moment où la tâche peut continuer, dans le temps du programme. */
+  reveil: number
+  debut: number
+  /** Ligne où la tâche attend, si l'attente est assez longue pour être vue. */
+  ligne: number | null
+}
+
+const TRANCHE_MS = 8
+const PAS_ANIMATION_MS = 100
+const RATTRAPAGE_MAX = 5
+const MESSAGES_PAR_IMAGE = 200
+const TACHES_MAX = 100
+/** Une commande plus courte que ce délai n'affiche pas « en cours », pour éviter de clignoter. */
+const DELAI_EN_COURS_MS = 150
+
+/**
+ * Fait vivre le programme de l'élève : exécution par tranches de 8 ms, attentes, clics, animations.
+ * Il ne connaît ni l'écran ni les Workers, ce qui permet de le tester sans interface.
+ */
+export class Moteur {
+  private taches: Tache[] = []
+  private enPause = false
+  private tempsProgramme = 0
+  private derniereMesure: number
+  private prochaineAnimation = PAS_ANIMATION_MS
+  private echeance = 0
+  private messages: MessageConsole[] = []
+  private messagesIgnores = 0
+  private imageEnAttente = false
+  private dernierEtat: EtatMoteur = 'repos'
+  private programme = 0
+  private derniereLigne: number | null = null
+  private reinitialisationDemandee = false
+  private readonly monde: Monde
+  private readonly interprete: Interprete
+  private readonly horloge: () => number
+  private readonly annoncer: (annonce: Annonce) => void
+
+  constructor(horloge: () => number, annoncer: (annonce: Annonce) => void) {
+    this.horloge = horloge
+    this.annoncer = annoncer
+    this.derniereMesure = horloge()
+    const ecrire = (texte: string) => this.ajouterMessage({ genre: 'message', texte })
+    this.monde = new Monde(ecrire, () => (this.reinitialisationDemandee = true))
+    this.interprete = new Interprete({
+      classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
+      objets: Object.fromEntries(FOURNIS.map((f) => [sansAccents(f.nom), { classe: f.classe, monde: this.monde, interprete: () => this.interprete }])),
+      ecrire,
+      doitCeder: () => this.horloge() >= this.echeance,
+    })
+  }
+
+  recevoir(demande: Demande) {
+    switch (demande.genre) {
+      case 'executer':
+        this.toutEffacer()
+        this.programme = demande.numero
+        this.lancer('programme', demande.source, demande.numero)
+        return
+      case 'commande':
+        this.enPause = false
+        this.lancer('commande', demande.source, demande.numero)
+        return
+      case 'arreter':
+        if (this.taches.some((t) => t.genre === 'programme')) this.ajouterMessage({ genre: 'info', texte: 'Programme arrêté.' })
+        this.abandonnerTaches()
+        this.enPause = false
+        this.annoncer({ genre: 'arrete' })
+        return
+      case 'pause':
+        this.mesurerTemps()
+        this.enPause = this.taches.length > 0
+        return
+      case 'reprendre':
+        this.mesurerTemps()
+        this.enPause = false
+        return
+      case 'effacerEcran':
+        this.toutEffacer()
+        return
+      case 'clic': {
+        if (this.enPause) return
+        for (const commande of this.monde.chercher(demande.objet)?.clic?.() ?? []) this.lancer('evenement', commande, 0)
+        return
+      }
+      case 'imageAffichee':
+        this.imageEnAttente = false
+        return
+    }
+  }
+
+  /** Fait avancer le programme. Renvoie le délai avant le prochain appel utile, ou null s'il n'y a rien à faire. */
+  avancer(): number | null {
+    this.mesurerTemps()
+    if (!this.enPause) {
+      this.animer()
+      this.echeance = this.horloge() + TRANCHE_MS
+      for (const tache of [...this.taches]) {
+        if (this.reinitialisationDemandee) break
+        if (tache.reveil <= this.tempsProgramme && this.taches.includes(tache)) this.poursuivre(tache)
+      }
+      if (this.reinitialisationDemandee) this.reinitialiser()
+    }
+    this.envoyerImage()
+    return this.prochainDelai()
+  }
+
+  private lancer(genre: Tache['genre'], source: string, numero: number) {
+    if (this.taches.length >= TACHES_MAX) return
+    try {
+      const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' })
+      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, debut: this.tempsProgramme, ligne: null })
+    } catch (erreur) {
+      this.signaler(erreur, { genre, source, numero })
+    }
+  }
+
+  private poursuivre(tache: Tache) {
+    try {
+      const pas = tache.execution.next()
+      if (pas.done) {
+        this.taches = this.taches.filter((t) => t !== tache)
+        this.terminer(tache)
+      } else if (pas.value) {
+        tache.reveil = this.tempsProgramme + pas.value.ms
+        if (tache.genre === 'programme') tache.ligne = pas.value.ms >= DELAI_EN_COURS_MS ? positionVersLigne(tache.source, this.interprete.positionCourante).ligne : null
+      }
+    } catch (erreur) {
+      this.taches = this.taches.filter((t) => t !== tache)
+      this.signaler(erreur, tache)
+    }
+  }
+
+  private terminer(tache: Tache) {
+    if (tache.genre === 'commande') this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: null })
+    if (tache.genre !== 'programme') return
+    this.ajouterMessage({ genre: 'info', texte: 'Programme terminé.' })
+    this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: null })
+  }
+
+  private signaler(erreur: unknown, tache: Pick<Tache, 'genre' | 'source' | 'numero'>) {
+    const affichee = versErreurAffichee(erreur, tache.source)
+    if (tache.genre === 'programme') {
+      this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: affichee })
+      this.ajouterMessage({ genre: 'erreur', texte: `Ligne ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}` })
+    } else if (tache.genre === 'commande') {
+      this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: affichee })
+    } else {
+      this.ajouterMessage({ genre: 'erreur', texte: `Dans la commande ${tache.source} : ${affichee.titre}. ${affichee.aide}` })
+    }
+  }
+
+  private abandonnerTaches() {
+    const abandonnees = this.taches
+    this.taches = []
+    for (const tache of abandonnees) {
+      tache.execution.return()
+      if (tache.genre === 'commande') this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: null })
+    }
+  }
+
+  private toutEffacer() {
+    this.abandonnerTaches()
+    this.enPause = false
+    this.reinitialiser()
+    this.messages = []
+    this.messagesIgnores = 0
+  }
+
+  private reinitialiser() {
+    this.reinitialisationDemandee = false
+    this.monde.vider()
+    this.interprete.vider()
+  }
+
+  private animer() {
+    let pas = 0
+    while (this.prochaineAnimation <= this.tempsProgramme) {
+      if (pas++ < RATTRAPAGE_MAX) this.monde.animer()
+      this.prochaineAnimation += PAS_ANIMATION_MS
+      if (pas > RATTRAPAGE_MAX) this.prochaineAnimation = this.tempsProgramme + PAS_ANIMATION_MS
+    }
+  }
+
+  /** Le temps du programme s'arrête pendant une pause. */
+  private mesurerTemps() {
+    const maintenant = this.horloge()
+    if (!this.enPause) this.tempsProgramme += maintenant - this.derniereMesure
+    this.derniereMesure = maintenant
+  }
+
+  private ajouterMessage(message: MessageConsole) {
+    this.messages.push(message)
+    if (this.messages.length > MESSAGES_PAR_IMAGE) {
+      this.messages.shift()
+      this.messagesIgnores++
+    }
+  }
+
+  private etat(): EtatMoteur {
+    if (this.enPause) return 'pause'
+    return this.taches.some((t) => this.visible(t)) ? 'encours' : 'repos'
+  }
+
+  private visible(tache: Tache): boolean {
+    return tache.genre === 'programme' || this.tempsProgramme - tache.debut >= DELAI_EN_COURS_MS
+  }
+
+  private envoyerImage() {
+    const etat = this.etat()
+    const ligne = this.taches.find((t) => t.genre === 'programme')?.ligne ?? null
+    if (this.imageEnAttente || (etat === this.dernierEtat && ligne === this.derniereLigne && this.messages.length === 0 && !this.monde.change)) return
+    const messages = this.messages
+    if (this.messagesIgnores > 0) messages.unshift({ genre: 'info', texte: `(${this.messagesIgnores} messages plus anciens ne sont pas affichés)` })
+    let scene = null
+    if (this.monde.change) {
+      scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
+    }
+    this.annoncer({ genre: 'image', programme: this.programme, etat, messages, scene, ligne })
+    this.messages = []
+    this.messagesIgnores = 0
+    this.monde.change = false
+    this.dernierEtat = etat
+    this.derniereLigne = ligne
+    this.imageEnAttente = true
+  }
+
+  private prochainDelai(): number | null {
+    if (this.enPause) return null
+    const moments = this.taches.map((t) => t.reveil)
+    for (const t of this.taches) if (!this.visible(t)) moments.push(t.debut + DELAI_EN_COURS_MS)
+    if (this.monde.aDesAnimations()) moments.push(this.prochaineAnimation)
+    if (moments.length === 0) return null
+    return Math.max(0, Math.min(...moments) - this.tempsProgramme)
+  }
+}
+
+export function versErreurAffichee(erreur: unknown, source: string): ErreurAffichee {
+  let connue: ErreurTangara
+  if (erreur instanceof ErreurTangara) connue = erreur
+  else if (erreur instanceof RangeError) connue = new ErreurTangara('ce programme demande trop de mémoire', 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.')
+  else {
+    console.error(erreur)
+    connue = new ErreurTangara('Tangara n\'a pas su exécuter cette commande', 'Ce n\'est pas ta faute : essaie de l\'écrire autrement.')
+  }
+  const zone = connue.zone ?? { debut: 0, fin: 0 }
+  return { titre: connue.titre, aide: connue.aide, ligne: positionVersLigne(source, zone.debut).ligne, debut: zone.debut, fin: zone.fin, correctif: connue.correctif }
+}

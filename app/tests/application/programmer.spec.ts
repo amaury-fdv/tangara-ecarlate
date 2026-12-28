@@ -1,0 +1,119 @@
+import { expect, test } from './aide'
+
+test('écrire un programme avec l\'aide, puis l\'exécuter', async ({ tangara: t }) => {
+  await t.bouton('Nouveau programme').first().click()
+  await t.page.keyboard.type('minou = new Personnage("chat");\nminou.', { delay: 15 })
+  const suggestions = t.page.locator('.suggest-widget.visible')
+  await expect(suggestions).toContainText('avancer')
+  await t.page.keyboard.type('def')
+  await expect(suggestions).toContainText('définirPosition')
+  await t.page.keyboard.press('Enter')
+  await expect.poll(() => t.code()).toContain('minou.définirPosition(200, 100);')
+  await t.page.keyboard.press('ControlOrMeta+Enter')
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 200, 100)')
+  await expect(t.page.getByRole('contentinfo')).toContainText('Programme terminé')
+})
+
+test('une erreur montre la ligne et se corrige d\'un clic', async ({ tangara: t }) => {
+  await t.nouveau('rex = new Personnage("chien");\nrex.avencer(120);')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 2')
+  await expect(t.page.locator('.ligne-erreur').first()).toBeVisible()
+  await t.page.getByRole('button', { name: 'Écrire avancer' }).click()
+  await expect(t.page.locator('.barre-erreur')).toBeHidden()
+  await expect.poll(() => t.code()).toContain('rex.avancer(120);')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.getByText('120, 0')).toBeVisible()
+  await t.page.locator('.monaco-editor .view-lines').click()
+  await t.page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => t.code()).toContain('avencer')
+})
+
+test('une boucle sans fin ne bloque rien et s\'arrête', async ({ tangara: t }) => {
+  await t.nouveau('minou = new Personnage("chat");\nwhile (true) { }')
+  await t.bouton('Exécuter').click()
+  await expect(t.bouton('Arrêter')).toBeVisible()
+  // Pendant 1,5 s, la plus longue attente entre deux images de l'interface.
+  const attente = await t.page.evaluate(async () => {
+    const fin = performance.now() + 1500
+    let pire = 0
+    for (let avant = performance.now(); avant < fin; ) {
+      await new Promise((suite) => requestAnimationFrame(suite))
+      pire = Math.max(pire, performance.now() - avant)
+      avant = performance.now()
+    }
+    return pire
+  })
+  expect(attente).toBeLessThan(250)
+  await t.bouton('Réglages').click()
+  await expect(t.page.getByText('Taille du code')).toBeVisible()
+  const debut = Date.now()
+  await t.bouton('Arrêter').click()
+  await expect(t.bouton('Exécuter')).toBeVisible()
+  await expect(t.page.getByRole('contentinfo')).toContainText('Programme arrêté')
+  expect(Date.now() - debut).toBeLessThan(1500)
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
+})
+
+test('écrire des milliers de messages ne bloque rien', async ({ tangara: t }) => {
+  await t.nouveau('int i = 0;\nwhile (true) { i++; tangara.écrire(i); }')
+  await t.bouton('Exécuter').click()
+  await t.page.waitForTimeout(2000)
+  await t.bouton('Arrêter').click()
+  await expect(t.page.getByTestId('journal')).toContainText('Programme arrêté.')
+  expect(await t.page.locator('.message').count()).toBeLessThanOrEqual(500)
+})
+
+test('un bouton lance des commandes', async ({ tangara: t }) => {
+  await t.nouveau('int n = 0;\nb = new Bouton("Compter");\nb.ajouterCommande("n = n + 1; tangara.écrire("clic " + n)");')
+  await t.bouton('Exécuter').click()
+  await t.bouton('Compter').click()
+  await t.bouton('Compter').click()
+  await expect(t.page.getByTestId('journal')).toContainText('clic 2')
+})
+
+test('ligne de commande : essai, erreur, historique et ajout au programme', async ({ tangara: t }) => {
+  await t.nouveau('')
+  const champ = t.page.getByLabel('Commande à essayer')
+  await champ.fill('minou = new Personnage("chat")')
+  await champ.press('Enter')
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
+  await champ.fill('minou.avencer(50)')
+  await champ.press('Enter')
+  await expect(t.page.getByTestId('journal')).toContainText('avancer')
+  await expect(champ).toHaveValue('minou.avencer(50)')
+  await champ.fill('minou.avancer(50)')
+  await champ.press('Enter')
+  await expect(t.page.getByText('50, 0')).toBeVisible()
+  await champ.press('ArrowUp')
+  await expect(champ).toHaveValue('minou.avancer(50)')
+  await t.bouton('Vers le programme').first().click()
+  await expect.poll(() => t.code()).toContain('minou = new Personnage("chat");')
+})
+
+test('les premiers pas fonctionnent tous', async ({ tangara: t }) => {
+  await t.bouton('Essayer avec Minou').click()
+  await expect(t.page.getByLabel('Commande à essayer')).toHaveValue('minou.avancer(50)')
+  await expect(t.page.getByLabel('Commande à essayer')).toBeFocused()
+  await t.page.keyboard.press('Enter')
+  await expect(t.page.getByText('90, 270')).toBeVisible()
+  await t.bouton('Bienvenue').click()
+  await t.bouton('Voir Milo et Lia').click()
+  await expect(t.page.getByText('Salut Lia !', { exact: true })).toBeVisible()
+  await t.bouton('Bienvenue').click()
+  await t.bouton('Trouver l\'erreur').click()
+  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 6')
+})
+
+test('un programme qui n\'obéit plus du tout est remplacé', async ({ tangara: t }) => {
+  await t.nouveau('minou = new Personnage("chat");\ntangara.attendre(60000);')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
+  const fil = t.page.workers().find((w) => w.url().includes('travailleur'))!
+  fil.evaluate(() => { while (true); }).catch(() => undefined)
+  await t.bouton('Arrêter').click()
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeHidden()
+  await t.coller('rex = new Personnage("chien");')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.getByRole('img', { name: 'rex, chien' })).toBeAttached()
+})

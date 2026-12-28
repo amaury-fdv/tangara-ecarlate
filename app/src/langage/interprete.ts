@@ -1,0 +1,640 @@
+import type { Expression, ExpressionDe, Instruction, InstructionDe, Parametre, Programme, TypeEcrit } from './arbre'
+import { appelerOutilJava, appelerSurTexte, OUTILS_JAVA } from './bibliotheque'
+import { calculer, calculerUnaire, egaux } from './calculs'
+import { ErreurTangara, nomProche, sansAccents, type Zone } from './erreurs'
+import {
+  Attente, Caractere, convertir, enTexte, estNombre, estObjet, nomDuGenre, ranger, Reel, Tableau, TAILLE_TABLEAU_MAX, valeurParDefaut, versNombre,
+  type Classe, type Commande, type Objet, type ParametreNatif, type Valeur,
+} from './valeurs'
+
+interface Variable {
+  valeur: Valeur
+  type: TypeEcrit | null
+  /** tangara, écran et outils ne peuvent pas être remplacés. */
+  protegee?: boolean
+}
+
+interface FonctionEleve {
+  nom: string
+  type: TypeEcrit | null
+  parametres: Parametre[]
+  corps: Instruction[]
+}
+
+/** Où vivent les variables : un bloc regarde dans son parent, une fonction regarde dans les variables du programme. */
+class Portee {
+  readonly variables = new Map<string, Variable>()
+  readonly parent: Portee | null
+  /** Vrai pour le programme et pour chaque fonction : c'est là que va une variable créée sans type. */
+  readonly principale: boolean
+
+  constructor(parent: Portee | null, principale: boolean) {
+    this.parent = parent
+    this.principale = principale
+  }
+
+  chercher(nom: string): Variable | undefined {
+    for (let portee: Portee | null = this; portee; portee = portee.parent) {
+      const variable = portee.variables.get(nom)
+      if (variable) return variable
+    }
+    return undefined
+  }
+
+  noms(): string[] {
+    return [...this.variables.keys(), ...(this.parent?.noms() ?? [])]
+  }
+}
+
+type Fin = undefined | 'sortir' | 'continuer' | { retour: Valeur | undefined }
+
+/**
+ * Le programme avance par petits pas. Il rend la main de temps en temps (`undefined`)
+ * ou pour patienter (`Attente`) : c'est ce qui permet de l'arrêter à tout moment.
+ */
+export type Execution<T = void> = Generator<Attente | undefined, T, void>
+
+export interface OptionsInterprete {
+  classes: Map<string, { classe: Classe; creer: (valeurs: any[], signature: number) => Objet }>
+  objets: Record<string, Objet>
+  /** Appelée pour System.out.println. */
+  ecrire: (texte: string) => void
+  /** Vrai quand le programme a assez travaillé et doit rendre la main. */
+  doitCeder: () => boolean
+}
+
+const PAS_ENTRE_DEUX_CONTROLES = 256
+const APPELS_IMBRIQUES_MAX = 400
+const TYPES_JAVA = new Set(['String', 'Object', 'Integer', 'Double', 'Boolean'])
+
+export class Interprete {
+  /** Début de la dernière instruction commencée. */
+  positionCourante = 0
+  private readonly ecritures = new Map<string, string>()
+  private globale = new Portee(null, true)
+  private fonctions = new Map<string, FonctionEleve[]>()
+  private pas = 0
+  private appelsImbriques = 0
+  private readonly options: OptionsInterprete
+
+  constructor(options: OptionsInterprete) {
+    this.options = options
+    this.vider()
+  }
+
+  /** Oublie toutes les variables et les fonctions de l'élève. */
+  vider() {
+    this.globale = new Portee(null, true)
+    this.fonctions = new Map()
+    this.appelsImbriques = 0
+    for (const [nom, objet] of Object.entries(this.options.objets)) {
+      this.globale.variables.set(nom, { valeur: objet, type: null, protegee: true })
+    }
+  }
+
+  variable(nom: string): Valeur | undefined {
+    return this.globale.variables.get(sansAccents(nom))?.valeur
+  }
+
+  /** Les noms sont comparés sans accents, mais montrés à l'élève comme il les a écrits. */
+  private joli(nom: string): string {
+    return this.ecritures.get(nom) ?? this.options.objets[nom]?.classe.nom ?? nom
+  }
+
+  /** Nom donné par l'élève à un objet, s'il en a un. */
+  nomDe(objet: Objet): string | null {
+    for (const [nom, variable] of this.globale.variables) if (variable.valeur === objet) return this.joli(nom)
+    return null
+  }
+
+  *executer(programme: Programme): Execution {
+    for (const [nom, ecrit] of programme.ecritures) this.ecritures.set(nom, ecrit)
+    this.declarerFonctions(programme.instructions)
+    for (const instruction of programme.instructions) {
+      const fin = yield* this.instruction(instruction, this.globale)
+      if (fin === 'sortir' || fin === 'continuer') {
+        throw new ErreurTangara(`${fin === 'sortir' ? 'break' : 'continue'} s'utilise seulement dans une boucle`, 'Place cette commande dans un for ou un while.', instruction)
+      }
+      if (fin) return
+    }
+  }
+
+  // ----- Instructions -----
+
+  private declarerFonctions(instructions: Instruction[]) {
+    for (const instruction of instructions) {
+      if (instruction.genre !== 'fonction') continue
+      const memes = (this.fonctions.get(instruction.nom) ?? []).filter((f) => f.parametres.length !== instruction.parametres.length)
+      memes.push(instruction)
+      this.fonctions.set(instruction.nom, memes)
+    }
+  }
+
+  private *instruction(i: Instruction, portee: Portee): Execution<Fin> {
+    this.positionCourante = i.debut
+    if (++this.pas >= PAS_ENTRE_DEUX_CONTROLES) {
+      this.pas = 0
+      if (this.options.doitCeder()) yield undefined
+    }
+    switch (i.genre) {
+      case 'expression':
+        yield* this.evaluer(i.expression, portee)
+        return
+      case 'declaration':
+        yield* this.declarer(i, portee)
+        return
+      case 'bloc':
+        return yield* this.bloc(i.instructions, new Portee(portee, false))
+      case 'si':
+        if (yield* this.condition(i.condition, portee, 'if')) return yield* this.instruction(i.alors, portee)
+        if (i.sinon) return yield* this.instruction(i.sinon, portee)
+        return
+      case 'tantque':
+        while (yield* this.condition(i.condition, portee, 'while')) {
+          const fin = yield* this.instruction(i.corps, portee)
+          if (fin === 'sortir') break
+          if (typeof fin === 'object') return fin
+        }
+        return
+      case 'faire':
+        do {
+          const fin = yield* this.instruction(i.corps, portee)
+          if (fin === 'sortir') break
+          if (typeof fin === 'object') return fin
+        } while (yield* this.condition(i.condition, portee, 'while'))
+        return
+      case 'pour':
+        return yield* this.pour(i, portee)
+      case 'pourChaque':
+        return yield* this.pourChaque(i, portee)
+      case 'selon':
+        return yield* this.selon(i, portee)
+      case 'sortir':
+        return 'sortir'
+      case 'continuer':
+        return 'continuer'
+      case 'retour':
+        return { retour: i.valeur ? yield* this.evaluer(i.valeur, portee) : undefined }
+      case 'fonction':
+        this.declarerFonctions([i])
+        return
+      case 'vide':
+        return
+    }
+  }
+
+  private *bloc(instructions: Instruction[], portee: Portee): Execution<Fin> {
+    for (const instruction of instructions) {
+      const fin = yield* this.instruction(instruction, portee)
+      if (fin) return fin
+    }
+    return
+  }
+
+  private *condition(e: Expression, portee: Portee, motCle: string): Execution<boolean> {
+    const valeur = yield* this.evaluer(e, portee)
+    if (typeof valeur === 'boolean') return valeur
+    throw new ErreurTangara(`${motCle} attend une condition`, `Une condition est vraie ou fausse, comme score > 10. Ici il y a ${nomDuGenre(valeur)}.`, e)
+  }
+
+  private *pour(i: InstructionDe<'pour'>, exterieure: Portee): Execution<Fin> {
+    const portee = new Portee(exterieure, false)
+    for (const depart of i.depart) yield* this.instruction(depart, portee)
+    while (i.condition ? yield* this.condition(i.condition, portee, 'for') : true) {
+      const fin = yield* this.instruction(i.corps, portee)
+      if (fin === 'sortir') break
+      if (typeof fin === 'object') return fin
+      for (const suite of i.suite) yield* this.evaluer(suite, portee)
+    }
+    return
+  }
+
+  private *pourChaque(i: InstructionDe<'pourChaque'>, exterieure: Portee): Execution<Fin> {
+    const valeurs = yield* this.evaluer(i.valeurs, exterieure)
+    if (!(valeurs instanceof Tableau)) throw new ErreurTangara('ce for a besoin d\'un tableau', `Ici il y a ${nomDuGenre(valeurs)}.`, i.valeurs)
+    if (i.type) this.verifierType(i.type)
+    for (const element of valeurs.elements) {
+      const portee = new Portee(exterieure, false)
+      portee.variables.set(i.nom, { valeur: this.a(i.valeurs, () => ranger(element, i.type)), type: i.type })
+      const fin = yield* this.instruction(i.corps, portee)
+      if (fin === 'sortir') break
+      if (typeof fin === 'object') return fin
+    }
+    return
+  }
+
+  private *selon(i: InstructionDe<'selon'>, portee: Portee): Execution<Fin> {
+    const valeur = yield* this.valeur(i.valeur, portee)
+    let depart = -1
+    for (let n = 0; n < i.cas.length && depart === -1; n++) {
+      const cas = i.cas[n]!.valeur
+      if (cas && egaux(valeur, yield* this.valeur(cas, portee))) depart = n
+    }
+    if (depart === -1) depart = i.cas.findIndex((cas) => cas.valeur === null)
+    if (depart === -1) return
+    const interieure = new Portee(portee, false)
+    for (const cas of i.cas.slice(depart)) {
+      const fin = yield* this.bloc(cas.instructions, interieure)
+      if (fin === 'sortir') return
+      if (fin) return fin
+    }
+    return
+  }
+
+  private *declarer(i: InstructionDe<'declaration'>, portee: Portee): Execution {
+    this.verifierType(i.type)
+    for (const v of i.variables) {
+      this.verifierNomLibre(v.nom, v.zoneNom)
+      const type: TypeEcrit = { ...i.type, dimensions: v.dimensions }
+      let valeur: Valeur
+      if (!v.valeur) valeur = valeurParDefaut(type)
+      else if (v.valeur.genre === 'listeValeurs') valeur = yield* this.tableauDepuisListe(v.valeur, type, portee)
+      else {
+        const calculee = yield* this.evaluer(v.valeur, portee)
+        valeur = this.a(v.valeur, () => ranger(calculee, type))
+      }
+      portee.variables.set(v.nom, { valeur, type })
+    }
+  }
+
+  private verifierNomLibre(nom: string, zone: Zone) {
+    if (this.globale.variables.get(nom)?.protegee) {
+      throw new ErreurTangara(`${this.joli(nom)} est déjà un objet de Tangara`, 'Choisis un autre nom pour ta variable.', zone)
+    }
+  }
+
+  private verifierType(type: TypeEcrit) {
+    if (type.simple || TYPES_JAVA.has(type.nom) || this.options.classes.has(type.nom)) return
+    throw this.nomInconnu(type.nom, type, `l'objet ${this.joli(type.nom)} n'existe pas`, [...TYPES_JAVA, ...this.nomsClasses()])
+  }
+
+  private nomsClasses(): string[] {
+    return [...this.options.classes.values()].map((c) => c.classe.nom)
+  }
+
+  private nomInconnu(ecrit: string, zone: Zone, titre: string, connus: string[]): ErreurTangara {
+    const trouve = nomProche(ecrit, connus)
+    const proche = trouve && this.joli(trouve)
+    const correctif = proche ? { debut: zone.debut, fin: zone.fin, texte: proche } : null
+    return new ErreurTangara(titre, proche ? `Tu voulais peut-être écrire ${proche}.` : 'Vérifie que ce nom est bien écrit et qu\'il a été créé plus haut.', { debut: zone.debut, fin: zone.fin }, correctif)
+  }
+
+  // ----- Expressions -----
+
+  /** Évalue une expression qui doit donner une valeur. */
+  private *valeur(e: Expression, portee: Portee): Execution<Valeur> {
+    const v = yield* this.evaluer(e, portee)
+    if (v === undefined) throw new ErreurTangara('cette commande ne donne pas de valeur', 'On ne peut pas l\'utiliser à cet endroit.', e)
+    return v
+  }
+
+  private *evaluer(e: Expression, portee: Portee): Execution<Valeur | undefined> {
+    switch (e.genre) {
+      case 'entier':
+      case 'long':
+      case 'texte':
+      case 'booleen':
+        return e.valeur
+      case 'reel':
+        return new Reel(e.valeur)
+      case 'caractere':
+        return new Caractere(e.valeur)
+      case 'null':
+        return null
+      case 'nom':
+        return this.lire(e, portee)
+      case 'binaire': {
+        const gauche = yield* this.evaluer(e.gauche, portee)
+        const droite = yield* this.evaluer(e.droite, portee)
+        return this.a(e, () => calculer(e.operateur, gauche, droite))
+      }
+      case 'logique': {
+        const gauche = yield* this.condition(e.gauche, portee, e.operateur)
+        if (e.operateur === '&&' ? !gauche : gauche) return gauche
+        return yield* this.condition(e.droite, portee, e.operateur)
+      }
+      case 'unaire': {
+        const v = yield* this.evaluer(e.operande, portee)
+        return this.a(e, () => calculerUnaire(e.operateur, v))
+      }
+      case 'choix':
+        return yield* this.evaluer((yield* this.condition(e.condition, portee, '?')) ? e.alors : e.sinon, portee)
+      case 'conversion': {
+        this.verifierType(e.type)
+        const v = yield* this.evaluer(e.valeur, portee)
+        return this.a(e, () => convertir(v, e.type))
+      }
+      case 'estUn': {
+        this.verifierType(e.type)
+        const v = yield* this.valeur(e.valeur, portee)
+        if (v === null) return false
+        try {
+          ranger(v, e.type)
+          return true
+        } catch {
+          return false
+        }
+      }
+      case 'affectation':
+        return yield* this.affecter(e, portee)
+      case 'increment': {
+        const lieu = yield* this.lieu(e.cible, portee)
+        const avant = lieu.lire()
+        if (avant === undefined || !estNombre(avant)) throw new ErreurTangara('++ et -- s\'utilisent sur un nombre', `Ici il y a ${nomDuGenre(avant)}.`, e)
+        const apres = this.a(e, () => calculer('+', avant instanceof Caractere ? versNombre(avant) : avant, e.pas))
+        const rangee = this.a(e, () => lieu.ecrire(avant instanceof Caractere ? new Caractere(String.fromCharCode(versNombre(avant) + e.pas)) : apres))
+        return e.avant ? rangee : avant
+      }
+      case 'champ':
+        return yield* this.champ(e, portee)
+      case 'case':
+        return (yield* this.lieu(e, portee)).lire()
+      case 'nouveauTableau':
+        return yield* this.nouveauTableau(e, portee)
+      case 'listeValeurs':
+        throw new ErreurTangara('ces accolades sont mal placées ici', 'Écris par exemple int[] notes = {12, 15, 9};', e)
+      case 'nouveau':
+        return yield* this.nouveau(e, portee)
+      case 'appel':
+        return yield* this.appel(e, portee)
+    }
+  }
+
+  private lire(e: ExpressionDe<'nom'>, portee: Portee): Valeur {
+    const variable = portee.chercher(e.nom)
+    if (variable) return variable.valeur
+    if (this.options.classes.has(e.nom)) {
+      throw new ErreurTangara(`${this.joli(e.nom)} est un modèle d'objet, pas un objet`, `Crée d'abord un objet : p = new ${this.joli(e.nom)}();`, e)
+    }
+    if (this.fonctions.has(e.nom)) {
+      throw new ErreurTangara(`il manque les parenthèses après ${this.joli(e.nom)}`, 'Pour lancer une fonction, ajoute des parenthèses.', e, { debut: e.fin, fin: e.fin, texte: '()' })
+    }
+    throw this.nomInconnu(e.nom, e, `${this.joli(e.nom)} n'existe pas`, [...portee.noms(), ...Object.keys(OUTILS_JAVA)])
+  }
+
+  private *affecter(e: ExpressionDe<'affectation'>, portee: Portee): Execution<Valeur> {
+    const lieu = yield* this.lieu(e.cible, portee)
+    let valeur: Valeur | undefined
+    if (e.operateur === null) {
+      valeur = yield* this.evaluer(e.valeur, portee)
+    } else {
+      const avant = lieu.lire()
+      const ajout = yield* this.evaluer(e.valeur, portee)
+      const resultat = this.a(e, () => calculer(e.operateur!, avant, ajout))
+      // En Java, x += 1.5 garde le type de x.
+      valeur = lieu.type?.simple && lieu.type.dimensions === 0 ? this.a(e, () => convertir(resultat, lieu.type!)) : resultat
+    }
+    return this.a(e.valeur, () => lieu.ecrire(valeur))
+  }
+
+  /** Un endroit où l'on peut lire et ranger une valeur : une variable ou une case de tableau. */
+  private *lieu(e: Expression, portee: Portee): Execution<{ type: TypeEcrit | null; lire: () => Valeur; ecrire: (v: Valeur | undefined) => Valeur }> {
+    if (e.genre === 'nom') {
+      this.verifierNomLibre(e.nom, e)
+      return {
+        type: portee.chercher(e.nom)?.type ?? null,
+        lire: () => this.lire(e, portee),
+        ecrire: (v) => {
+          const variable = portee.chercher(e.nom)
+          const rangee = ranger(v, variable?.type ?? null)
+          if (variable) variable.valeur = rangee
+          else {
+            let principale = portee
+            while (!principale.principale) principale = principale.parent!
+            principale.variables.set(e.nom, { valeur: rangee, type: null })
+          }
+          return rangee
+        },
+      }
+    }
+    if (e.genre === 'case') {
+      const tableau = yield* this.valeur(e.cible, portee)
+      const indice = yield* this.valeur(e.indice, portee)
+      if (!(tableau instanceof Tableau)) throw new ErreurTangara('les crochets s\'utilisent avec un tableau', `Ici il y a ${nomDuGenre(tableau)}.`, e.cible)
+      const n = indice instanceof Caractere ? versNombre(indice) : indice
+      if (typeof n !== 'number') throw new ErreurTangara('la position doit être un nombre entier', `Ici il y a ${nomDuGenre(indice)}.`, e.indice)
+      const taille = tableau.elements.length
+      if (n < 0 || n >= taille) {
+        const aide = taille === 0 ? 'Ce tableau est vide.' : `Ce tableau a ${taille} case${taille > 1 ? 's' : ''} : les positions vont de 0 à ${taille - 1}.`
+        throw new ErreurTangara(`la case ${n} n'existe pas`, aide, e.indice)
+      }
+      return {
+        type: tableau.type,
+        lire: () => tableau.elements[n]!,
+        ecrire: (v) => (tableau.elements[n] = ranger(v, tableau.type)),
+      }
+    }
+    throw new ErreurTangara('on ne peut rien ranger ici', 'Utilise une variable ou une case de tableau.', e)
+  }
+
+  private *champ(e: ExpressionDe<'champ'>, portee: Portee): Execution<Valeur> {
+    if (e.cible.genre === 'nom' && !portee.chercher(e.cible.nom)) {
+      const constantes = Object.hasOwn(OUTILS_JAVA, e.cible.nom) ? OUTILS_JAVA[e.cible.nom]!.constantes : undefined
+      if (constantes) {
+        if (Object.hasOwn(constantes, e.nom)) return constantes[e.nom]!
+        throw this.nomInconnu(e.nom, e.zoneNom, `${this.joli(e.cible.nom)}.${this.joli(e.nom)} n'existe pas`, Object.keys(constantes))
+      }
+    }
+    const cible = yield* this.valeur(e.cible, portee)
+    if (cible instanceof Tableau && e.nom === 'length') return cible.elements.length
+    if (cible === null) throw this.objetVide(e.cible)
+    throw new ErreurTangara(`il manque les parenthèses après ${this.joli(e.nom)}`, 'Une commande se termine toujours par des parenthèses.', e, { debut: e.fin, fin: e.fin, texte: '()' })
+  }
+
+  private *nouveauTableau(e: ExpressionDe<'nouveauTableau'>, portee: Portee): Execution<Valeur> {
+    this.verifierType(e.type)
+    if (e.valeurs) return yield* this.tableauDepuisListe(e.valeurs as ExpressionDe<'listeValeurs'>, e.type, portee)
+    const tailles: number[] = []
+    let total = 1
+    for (const expression of e.tailles) {
+      const taille = yield* this.valeur(expression, portee)
+      if (typeof taille !== 'number') throw new ErreurTangara('la taille d\'un tableau est un nombre entier', `Ici il y a ${nomDuGenre(taille)}.`, expression)
+      if (taille < 0) throw new ErreurTangara('un tableau ne peut pas avoir une taille négative', 'Donne 0 ou plus.', expression)
+      total *= Math.max(1, taille)
+      if (total > TAILLE_TABLEAU_MAX) throw new ErreurTangara('ce tableau est beaucoup trop grand', `La taille maximale est ${TAILLE_TABLEAU_MAX}.`, expression)
+      tailles.push(taille)
+    }
+    const creer = (niveau: number): Tableau => {
+      const type: TypeEcrit = { ...e.type, dimensions: e.type.dimensions - niveau - 1 }
+      const dernier = niveau === tailles.length - 1
+      return new Tableau(type, Array.from({ length: tailles[niveau]! }, () => (dernier ? valeurParDefaut(type) : creer(niveau + 1))))
+    }
+    return creer(0)
+  }
+
+  private *tableauDepuisListe(liste: ExpressionDe<'listeValeurs'>, type: TypeEcrit, portee: Portee): Execution<Valeur> {
+    if (type.dimensions === 0) {
+      throw new ErreurTangara('ces accolades créent un tableau', `Ajoute des crochets après le type : ${this.joli(type.nom)}[].`, liste, null)
+    }
+    const typeElement: TypeEcrit = { ...type, dimensions: type.dimensions - 1 }
+    const elements: Valeur[] = []
+    for (const element of liste.elements) {
+      if (element.genre === 'listeValeurs') elements.push(yield* this.tableauDepuisListe(element, typeElement, portee))
+      else {
+        const v = yield* this.evaluer(element, portee)
+        elements.push(this.a(element, () => ranger(v, typeElement)))
+      }
+    }
+    return new Tableau(typeElement, elements)
+  }
+
+  private *listeArguments(expressions: Expression[], portee: Portee): Execution<Valeur[]> {
+    const valeurs: Valeur[] = []
+    for (const e of expressions) valeurs.push(yield* this.valeur(e, portee))
+    return valeurs
+  }
+
+  private *nouveau(e: ExpressionDe<'nouveau'>, portee: Portee): Execution<Valeur> {
+    const modele = this.options.classes.get(e.classe)
+    if (!modele) throw this.nomInconnu(e.classe, e.zoneNom, `l'objet ${this.joli(e.classe)} n'existe pas`, this.nomsClasses())
+    const valeurs = yield* this.listeArguments(e.arguments, portee)
+    const signatures = modele.classe.constructeurs.map((c) => ({ nom: modele.classe.nom, ...c }))
+    const { signature, valeurs: natives } = this.a(e, () => choisirSignature(signatures, valeurs))
+    return this.a(e, () => modele.creer(natives, signature))
+  }
+
+  private *appel(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
+    if (e.cible === null) return yield* this.appelFonction(e, portee)
+
+    if (e.cible.genre === 'nom' && !portee.chercher(e.cible.nom) && Object.hasOwn(OUTILS_JAVA, e.cible.nom)) {
+      const outil = e.cible.nom
+      const valeurs = yield* this.listeArguments(e.arguments, portee)
+      return this.a(e, () => appelerOutilJava(outil, e.nom, valeurs))
+    }
+    if (e.cible.genre === 'champ' && e.cible.nom === 'out' && e.cible.cible.genre === 'nom' && e.cible.cible.nom === 'System' && (e.nom === 'println' || e.nom === 'print')) {
+      const valeurs = yield* this.listeArguments(e.arguments, portee)
+      this.options.ecrire(valeurs.map(enTexte).join(' '))
+      return undefined
+    }
+
+    const cible = yield* this.valeur(e.cible, portee)
+    if (cible === null) throw this.objetVide(e.cible)
+    const valeurs = yield* this.listeArguments(e.arguments, portee)
+    if (typeof cible === 'string') return this.a(e, () => appelerSurTexte(cible, e.nom, valeurs))
+    if (!estObjet(cible)) {
+      throw new ErreurTangara(`${nomDuGenre(cible)} n'a pas de commandes`, 'Le point s\'utilise après un objet, comme personnage.avancer(100).', e)
+    }
+    const commandes = cible.classe.commandes.filter((c) => sansAccents(c.nom) === e.nom)
+    if (commandes.length === 0) {
+      throw this.nomInconnu(e.nom, e.zoneNom, `${cible.classe.nom} ne connaît pas ${this.joli(e.nom)}`, cible.classe.commandes.map((c) => c.nom))
+    }
+    const { signature, valeurs: natives } = this.a(e, () => choisirSignature(commandes, valeurs))
+    const resultat = this.a(e, () => (commandes[signature] as Commande).executer(cible, natives))
+    if (resultat instanceof Attente) {
+      yield resultat
+      return undefined
+    }
+    return resultat as Valeur | undefined
+  }
+
+  private *appelFonction(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
+    const candidates = this.fonctions.get(e.nom)
+    if (!candidates) {
+      const commande = this.commandeSansObjet(e)
+      if (commande) throw commande
+      throw this.nomInconnu(e.nom, e.zoneNom, `la fonction ${this.joli(e.nom)} n'existe pas`, [...this.fonctions.keys()])
+    }
+    const fonction = candidates.find((f) => f.parametres.length === e.arguments.length)
+    if (!fonction) {
+      const n = candidates[0]!.parametres.length
+      throw new ErreurTangara(`${this.joli(e.nom)} attend ${n} valeur${n > 1 ? 's' : ''}`, `Tu en donnes ${e.arguments.length}.`, e)
+    }
+    const valeurs = yield* this.listeArguments(e.arguments, portee)
+    if (this.appelsImbriques >= APPELS_IMBRIQUES_MAX) {
+      throw new ErreurTangara(`${this.joli(e.nom)} s'appelle elle-même sans s'arrêter`, 'Ajoute une condition if qui arrête les appels.', e)
+    }
+    const interieure = new Portee(this.globale, true)
+    fonction.parametres.forEach((p, n) => {
+      if (p.type) this.verifierType(p.type)
+      interieure.variables.set(p.nom, { valeur: this.a(e.arguments[n]!, () => ranger(valeurs[n], p.type)), type: p.type })
+    })
+    this.appelsImbriques++
+    try {
+      this.declarerFonctions(fonction.corps)
+      const fin = yield* this.bloc(fonction.corps, interieure)
+      const retour = typeof fin === 'object' ? fin.retour : undefined
+      if (!fonction.type || fonction.type.nom === 'void') return retour
+      if (retour === undefined) {
+        throw new ErreurTangara(`${this.joli(fonction.nom)} doit renvoyer une valeur`, `Elle est de type ${fonction.type.nom} : termine-la par return.`, e)
+      }
+      return this.a(e, () => ranger(retour, fonction.type))
+    } finally {
+      this.appelsImbriques--
+    }
+  }
+
+  /** L'élève écrit avancer(100) ou écrire("a") sans dire à quel objet : on lui propose l'objet. */
+  private commandeSansObjet(e: ExpressionDe<'appel'>): ErreurTangara | null {
+    for (const [nom, variable] of this.globale.variables) {
+      if (!estObjet(variable.valeur)) continue
+      const commande = variable.valeur.classe.commandes.find((c) => sansAccents(c.nom) === e.nom)
+      if (!commande) continue
+      return new ErreurTangara(`il manque l'objet devant ${commande.nom}`, `Écris ${nom}.${commande.nom}(...).`, e.zoneNom, { debut: e.zoneNom.debut, fin: e.zoneNom.debut, texte: `${nom}.` })
+    }
+    return null
+  }
+
+  private objetVide(e: Expression): ErreurTangara {
+    const nom = e.genre === 'nom' ? e.nom : 'cet objet'
+    return new ErreurTangara(`${nom} est vide`, 'Donne-lui un objet avec new avant de l\'utiliser.', e)
+  }
+
+  /** Exécute une action et, en cas d'erreur, indique l'endroit du programme concerné. */
+  private a<T>(zone: Zone, action: () => T): T {
+    try {
+      return action()
+    } catch (erreur) {
+      if (erreur instanceof ErreurTangara && !erreur.zone) erreur.zone = { debut: zone.debut, fin: zone.fin }
+      throw erreur
+    }
+  }
+}
+
+function listeParametres(parametres: ParametreNatif[]): string {
+  return parametres.map((p) => p.nom).join(', ')
+}
+
+function versNatif(v: Valeur, p: ParametreNatif): unknown {
+  switch (p.type) {
+    case 'entier':
+      if (estNombre(v) && !(v instanceof Caractere)) return Math.round(versNombre(v))
+      break
+    case 'nombre':
+      if (estNombre(v) && !(v instanceof Caractere)) return versNombre(v)
+      break
+    case 'texte':
+      if (typeof v === 'string') return v
+      if (v instanceof Caractere) return v.c
+      break
+    case 'booleen':
+      if (typeof v === 'boolean') return v
+      break
+    case 'tout':
+      return v
+  }
+  return undefined
+}
+
+const ATTENDUS: Record<ParametreNatif['type'], string> = {
+  entier: 'un nombre', nombre: 'un nombre', texte: 'un texte entre guillemets', booleen: 'true ou false', tout: 'une valeur',
+}
+
+/** Choisit la signature qui correspond aux valeurs données, ou explique ce qui est attendu. */
+function choisirSignature(signatures: { nom: string; parametres: ParametreNatif[] }[], valeurs: Valeur[]): { signature: number; valeurs: unknown[] } {
+  let presque: { signature: number; position: number } | null = null
+  for (let signature = 0; signature < signatures.length; signature++) {
+    const parametres = signatures[signature]!.parametres
+    if (parametres.length !== valeurs.length) continue
+    const natives = parametres.map((p, n) => versNatif(valeurs[n]!, p))
+    const refusee = natives.indexOf(undefined)
+    if (refusee === -1) return { signature, valeurs: natives }
+    presque ??= { signature, position: refusee }
+  }
+  const nom = signatures[0]!.nom
+  if (presque) {
+    const parametre = signatures[presque.signature]!.parametres[presque.position]!
+    throw new ErreurTangara(`${nom} attend ${ATTENDUS[parametre.type]}`, `Pour ${parametre.nom}, tu donnes ${nomDuGenre(valeurs[presque.position])}.`)
+  }
+  const formes = signatures.map((s) => `${nom}(${listeParametres(s.parametres)})`).join(' ou ')
+  throw new ErreurTangara(`${nom} n'a pas le bon nombre de valeurs`, `Écris ${formes}.`)
+}

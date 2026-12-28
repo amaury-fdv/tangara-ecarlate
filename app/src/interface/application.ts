@@ -1,0 +1,538 @@
+import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
+import { REGLAGES_DEPART, type Fiche, type Fichier, type Pont, type Reglages, type Session } from '../principal/pont'
+
+export const BIENVENUE = 'Bienvenue'
+const ATTENTE_ENREGISTREMENT_MS = 700
+const ATTENTE_MAXIMUM_MS = 3000
+const ATTENTE_NOUVEL_ESSAI_MS = 5000
+const MESSAGES_MAX = 500
+const COMMANDES_MAX = 200
+
+export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide' | 'reglages'
+export type Enregistrement = 'enregistre' | 'attente' | 'echec'
+
+export interface Programme extends Fiche {
+  /** Reste le même quand le programme change de nom. */
+  id: number
+  contenu: string
+  /** Faux tant que le fichier n'a pas été créé. Un programme vide n'encombre pas le dossier. */
+  surDisque: boolean
+  enregistrement: Enregistrement
+  heure: string | null
+  message: string | null
+}
+
+export interface LigneCommande {
+  numero: number
+  genre: 'commande' | 'message' | 'erreur'
+  texte: string
+  /** Pour une commande : ce qui n'a pas marché. */
+  erreur: ErreurAffichee | null
+  reussie: boolean
+}
+
+export interface Etat {
+  pret: boolean
+  mac: boolean
+  reglages: Reglages
+  panneau: Panneau | null
+  plein: null | 'code' | 'ecran'
+  programmes: Record<string, Programme>
+  onglets: string[]
+  actif: string | null
+  liste: Fiche[]
+  recents: string[]
+  reprise: string | null
+  marche: EtatMoteur
+  ligne: number | null
+  erreur: (ErreurAffichee & { chemin: string }) | null
+  dit: string
+  scene: Dessin[]
+  messages: MessageConsole[]
+  commandes: LigneCommande[]
+  /** Texte en cours d'écriture dans la ligne de commande. */
+  commande: string
+  bas: 'commandes' | 'messages'
+  recherche: null | 'tout' | 'programmes'
+  renommage: string | null
+  avis: string | null
+  etapesFaites: number[]
+}
+
+export interface Modification {
+  debut: number
+  fin: number
+  texte: string
+}
+
+/** Ce que l'application attend de l'éditeur de code. */
+export interface Editeur {
+  modifier(chemin: string, modifications: Modification[]): void
+  remplacer(chemin: string, contenu: string): void
+  /** Met le curseur dans le code, au prochain affichage. */
+  viser(): void
+  nePlusViser(): void
+}
+
+export interface Moteur {
+  demander(demande: Demande): void
+  arreter(): void
+}
+
+const DEPART: Etat = {
+  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, onglets: [], actif: null, liste: [], recents: [],
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], messages: [], commandes: [], commande: '', bas: 'commandes',
+  recherche: null, renommage: null, avis: null, etapesFaites: [],
+}
+
+/**
+ * Tout ce que Tangara sait faire, sans une ligne d'affichage.
+ * Les composants lisent `etat` et appellent les méthodes ; les tests aussi.
+ */
+export class Application {
+  etat: Etat = DEPART
+  editeur: Editeur | null = null
+  private readonly abonnes = new Set<() => void>()
+  private readonly minuteries = new Map<string, { calme: ReturnType<typeof setTimeout>; limite: ReturnType<typeof setTimeout> }>()
+  private readonly ecritures = new Map<string, Promise<void>>()
+  private minuterieSession: ReturnType<typeof setTimeout> | undefined
+  private compteur = 0
+  private programmeLance = 0
+  private cheminLance: string | null = null
+  private messagesPourCommandes = false
+  /** Vrai quand le moteur ne fait que vider l'écran : « Programme terminé » n'aurait pas de sens. */
+  private silencieux = false
+  private readonly pont: Pont
+  private readonly moteur: Moteur
+
+  constructor(pont: Pont, creerMoteur: (recevoir: (annonce: Annonce) => void, perdu: () => void) => Moteur) {
+    this.pont = pont
+    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), () => this.moteurPerdu())
+  }
+
+  // ----- État -----
+
+  abonner = (suite: () => void) => {
+    this.abonnes.add(suite)
+    return () => void this.abonnes.delete(suite)
+  }
+
+  changer(changement: Partial<Etat>) {
+    this.etat = { ...this.etat, ...changement }
+    for (const suite of this.abonnes) suite()
+  }
+
+  private changerProgramme(chemin: string, changement: Partial<Programme>) {
+    const programme = this.etat.programmes[chemin]
+    if (programme) this.changer({ programmes: { ...this.etat.programmes, [chemin]: { ...programme, ...changement } } })
+  }
+
+  get programmeActif(): Programme | null {
+    return (this.etat.actif && this.etat.programmes[this.etat.actif]) || null
+  }
+
+  // ----- Démarrage et fermeture -----
+
+  async demarrer() {
+    const { session, fichiers, demande, mac, apresPanne } = await this.pont.demarrer()
+    this.pont.surPleinEcran((actif) => this.pleinEcranChange(actif))
+    this.pont.surFichier((chemin) => void this.ouvrir(chemin))
+    this.pont.surFermeture(() => this.toutEnregistrer())
+
+    // Un texte jamais écrit sur le disque est toujours rendu, même si l'élève préfère la page de démarrage.
+    const rouverts = fichiers.filter((f) => session.reglages.rouvrir || apresPanne || f.modifie)
+    const programmes = Object.fromEntries(rouverts.map((f) => [f.chemin, this.programmeOuvert(f, f.surDisque, f.modifie ? 'attente' : 'enregistre')]))
+    const onglets = rouverts.map((f) => f.chemin)
+    const actif = onglets.includes(session.actif ?? '') ? session.actif! : (onglets[0] ?? BIENVENUE)
+    this.changer({
+      pret: true, mac, reglages: session.reglages, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
+      reprise: onglets.length && !demande ? actif : null, avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : null,
+    })
+    for (const f of rouverts) if (f.modifie) this.prevoirEnregistrement(f.chemin)
+    if (demande) await this.ouvrir(demande)
+    await this.actualiserListe()
+  }
+
+  private programmeOuvert(f: Fichier, surDisque: boolean, enregistrement: Enregistrement): Programme {
+    return { id: ++this.compteur, chemin: f.chemin, nom: f.nom, contenu: f.contenu, surDisque, enregistrement, heure: null, message: null }
+  }
+
+  async actualiserListe() {
+    this.changer({ liste: await this.pont.lister() })
+  }
+
+  /** Quand on revient dans la fenêtre : reprend les fichiers changés par un autre logiciel. */
+  async revenir() {
+    await this.actualiserListe()
+    for (const { chemin, contenu, enregistrement, surDisque } of Object.values(this.etat.programmes)) {
+      if (!surDisque || enregistrement !== 'enregistre') continue
+      const lu = await this.pont.lire(chemin)
+      const encore = this.etat.programmes[chemin]
+      if (lu.ok && lu.valeur.contenu !== contenu && encore?.contenu === contenu && encore.enregistrement === 'enregistre') {
+        this.changerProgramme(chemin, { contenu: lu.valeur.contenu })
+        this.editeur?.remplacer(chemin, lu.valeur.contenu)
+      }
+    }
+  }
+
+  // ----- Enregistrement -----
+
+  /** Appelé à chaque frappe par l'éditeur. */
+  modifie(chemin: string, contenu: string) {
+    const programme = this.etat.programmes[chemin]
+    if (!programme || programme.contenu === contenu) return
+    this.changerProgramme(chemin, { contenu, enregistrement: 'attente' })
+    if (this.etat.erreur?.chemin === chemin) this.changer({ erreur: null, dit: 'Prêt' })
+    if (this.etat.reprise) this.changer({ reprise: null })
+    this.prevoirEnregistrement(chemin)
+  }
+
+  private prevoirEnregistrement(chemin: string) {
+    const enregistrer = () => void this.enregistrer(chemin)
+    const avant = this.minuteries.get(chemin)
+    if (avant) clearTimeout(avant.calme)
+    // `limite` enregistre aussi quand l'élève écrit sans jamais s'arrêter.
+    this.minuteries.set(chemin, { calme: setTimeout(enregistrer, ATTENTE_ENREGISTREMENT_MS), limite: avant?.limite ?? setTimeout(enregistrer, ATTENTE_MAXIMUM_MS) })
+  }
+
+  private oublierMinuterie(chemin: string) {
+    const minuterie = this.minuteries.get(chemin)
+    if (!minuterie) return
+    clearTimeout(minuterie.calme)
+    clearTimeout(minuterie.limite)
+    this.minuteries.delete(chemin)
+  }
+
+  /** Les écritures d'un programme se suivent ; renommer ou fermer attend qu'elles soient finies. */
+  enregistrer(chemin: string): Promise<void> {
+    this.oublierMinuterie(chemin)
+    const suite = (this.ecritures.get(chemin) ?? Promise.resolve()).then(() => this.ecrire(chemin))
+    this.ecritures.set(chemin, suite)
+    return suite
+  }
+
+  private async ecrire(chemin: string) {
+    const programme = this.etat.programmes[chemin]
+    if (!programme || (programme.enregistrement === 'enregistre' && programme.surDisque)) return
+    if (!programme.surDisque && programme.contenu.trim() === '') return this.changerProgramme(chemin, { enregistrement: 'enregistre' })
+    const { contenu } = programme
+    const reponse = await this.pont.enregistrer(chemin, contenu, !programme.surDisque).catch(() => ({ ok: false as const, message: 'Le disque ne répond pas.' }))
+    const actuel = this.etat.programmes[chemin]
+    if (!actuel) return
+    if (reponse.ok) {
+      const aJour = actuel.contenu === contenu
+      if (reponse.valeur.chemin !== chemin) this.changerAdresse(chemin, reponse.valeur)
+      this.changerProgramme(reponse.valeur.chemin, { surDisque: true, message: null, enregistrement: aJour ? 'enregistre' : 'attente', heure: heureActuelle() })
+      // Le programme a pu changer de nom ou recevoir des lettres pendant l'écriture : il faut une nouvelle écriture.
+      if (!aJour) this.prevoirEnregistrement(reponse.valeur.chemin)
+      if (!programme.surDisque) void this.actualiserListe()
+    } else {
+      this.changerProgramme(chemin, { enregistrement: 'echec', message: reponse.message })
+      const reessayer = setTimeout(() => void this.enregistrer(chemin), ATTENTE_NOUVEL_ESSAI_MS)
+      if (!this.minuteries.has(chemin)) this.minuteries.set(chemin, { calme: reessayer, limite: reessayer })
+      else clearTimeout(reessayer)
+    }
+    await this.garderSession()
+  }
+
+  /** Enregistre tout de suite, sans attendre la fin de la frappe. */
+  async toutEnregistrer() {
+    for (const chemin of Object.keys(this.etat.programmes)) await this.enregistrer(chemin)
+    await this.garderSession()
+  }
+
+  /** Note ce qui est ouvert. Un texte qui n'a pas pu être écrit dans son fichier est gardé ici. */
+  private async garderSession() {
+    const { reglages, programmes, onglets, actif, recents, etapesFaites } = this.etat
+    const session: Session = {
+      reglages, actif, recents, etapesFaites,
+      ouverts: onglets.flatMap((chemin) => {
+        const p = programmes[chemin]
+        if (!p || (!p.surDisque && p.contenu.trim() === '')) return []
+        return [{ chemin, surDisque: p.surDisque, brouillon: p.surDisque && p.enregistrement === 'enregistre' ? null : p.contenu }]
+      }),
+    }
+    await this.pont.garderSession(session).catch(() => undefined)
+  }
+
+  private prevoirSession() {
+    clearTimeout(this.minuterieSession)
+    this.minuterieSession = setTimeout(() => void this.garderSession(), 200)
+  }
+
+  private changerAdresse(avant: string, apres: Fiche) {
+    const { [avant]: programme, ...autres } = this.etat.programmes
+    if (!programme) return
+    const suivre = (chemin: string) => (chemin === avant ? apres.chemin : chemin)
+    this.oublierMinuterie(avant)
+    this.changer({
+      programmes: { ...autres, [apres.chemin]: { ...programme, ...apres } },
+      onglets: this.etat.onglets.map(suivre), recents: this.etat.recents.map(suivre),
+      actif: this.etat.actif && suivre(this.etat.actif), reprise: this.etat.reprise && suivre(this.etat.reprise),
+      erreur: this.etat.erreur && { ...this.etat.erreur, chemin: suivre(this.etat.erreur.chemin) },
+    })
+    if (this.cheminLance === avant) this.cheminLance = apres.chemin
+  }
+
+  // ----- Programmes ouverts -----
+
+  private montrer(chemin: string, changement: Partial<Etat> = {}) {
+    const change = chemin !== this.etat.actif
+    if (change) this.viderEcran()
+    const recents = chemin === BIENVENUE ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
+    this.changer({ ...changement, actif: chemin, recents, recherche: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
+    this.prevoirSession()
+    if (chemin !== BIENVENUE) this.editeur?.viser()
+  }
+
+  montrerBienvenue() {
+    this.montrer(BIENVENUE, { reprise: null })
+  }
+
+  async ouvrir(chemin: string) {
+    if (chemin === BIENVENUE || this.etat.programmes[chemin]) return this.montrer(chemin)
+    const lu = await this.pont.lire(chemin)
+    if (lu.ok) this.ajouterProgramme(lu.valeur, true)
+    else {
+      this.changer({ avis: lu.message, recents: this.etat.recents.filter((r) => r !== chemin) })
+      await this.actualiserListe()
+    }
+  }
+
+  private ajouterProgramme(fichier: Fichier, surDisque: boolean, enregistrement: Enregistrement = 'enregistre') {
+    if (!this.etat.programmes[fichier.chemin]) {
+      this.changer({ programmes: { ...this.etat.programmes, [fichier.chemin]: this.programmeOuvert(fichier, surDisque, enregistrement) } })
+    }
+    this.montrer(fichier.chemin, { reprise: null })
+  }
+
+  async choisir() {
+    const fichier = await this.pont.choisir()
+    if (fichier) this.ajouterProgramme(fichier, true)
+  }
+
+  async nouveau(contenu = '', nom = 'sans-titre.tgr') {
+    const fiche = await this.pont.proposer(nom, Object.keys(this.etat.programmes))
+    this.ajouterProgramme({ ...fiche, contenu }, false, contenu ? 'attente' : 'enregistre')
+    if (contenu) this.prevoirEnregistrement(fiche.chemin)
+  }
+
+  /** Ouvre un exemple fourni avec Tangara. Une copie déjà ouverte et intacte est réutilisée. */
+  async ouvrirExemple(nom: string, contenu: string) {
+    const intact = Object.values(this.etat.programmes).find((p) => p.contenu === contenu)
+    if (intact) return this.montrer(intact.chemin)
+    const surDisque = this.etat.liste.find((f) => f.nom === nom)
+    if (surDisque) {
+      const lu = await this.pont.lire(surDisque.chemin)
+      if (lu.ok && lu.valeur.contenu === contenu) return this.ajouterProgramme(lu.valeur, true)
+    }
+    await this.nouveau(contenu, nom)
+  }
+
+  async fermer(chemin: string) {
+    if (this.etat.programmes[chemin]) {
+      await this.enregistrer(chemin)
+      if (this.etat.programmes[chemin]?.enregistrement === 'echec') {
+        return this.changer({ avis: `Ce programme n'est pas encore enregistré. ${this.etat.programmes[chemin].message} Enregistre-le ailleurs avec Fichier, Enregistrer sous.` })
+      }
+    }
+    const place = this.etat.onglets.indexOf(chemin)
+    if (place < 0) return
+    const onglets = this.etat.onglets.filter((o) => o !== chemin)
+    const { [chemin]: _, ...programmes } = this.etat.programmes
+    this.changer({ onglets, programmes, reprise: null, erreur: this.etat.erreur?.chemin === chemin ? null : this.etat.erreur })
+    if (this.etat.actif === chemin) {
+      const suivant = onglets[Math.min(place, onglets.length - 1)]
+      if (suivant) this.montrer(suivant)
+      else {
+        this.viderEcran()
+        this.changer({ actif: null })
+      }
+    }
+    this.prevoirSession()
+  }
+
+  async enregistrerSous() {
+    const programme = this.programmeActif
+    if (!programme) return
+    const reponse = await this.pont.enregistrerSous(programme.nom, programme.contenu)
+    if (!reponse) return
+    if (!reponse.ok) return this.changer({ avis: reponse.message })
+    if (reponse.valeur.chemin !== programme.chemin) {
+      const { [reponse.valeur.chemin]: _, ...programmes } = this.etat.programmes
+      this.changer({ programmes, onglets: this.etat.onglets.filter((o) => o !== reponse.valeur.chemin) })
+      this.changerAdresse(programme.chemin, reponse.valeur)
+    }
+    this.changerProgramme(reponse.valeur.chemin, { surDisque: true, enregistrement: 'enregistre', message: null, heure: heureActuelle() })
+    await this.actualiserListe()
+    this.prevoirSession()
+  }
+
+  /** Renvoie un message si le nom ne convient pas. */
+  async renommer(chemin: string, nom: string): Promise<string | null> {
+    await this.enregistrer(chemin)
+    const programme = this.etat.programmes[chemin]
+    if (!programme) return null
+    const reponse = await this.pont.renommer(chemin, nom, programme.surDisque)
+    if (!reponse.ok) return reponse.message
+    if (reponse.valeur.chemin !== chemin) this.changerAdresse(chemin, reponse.valeur)
+    this.changer({ renommage: null })
+    await this.actualiserListe()
+    this.prevoirSession()
+    return null
+  }
+
+  montrerDossier() {
+    void this.pont.montrerDossier()
+  }
+
+  quitter() {
+    this.pont.quitter()
+  }
+
+  // ----- Exécution -----
+
+  executer() {
+    const programme = this.programmeActif
+    if (!programme) return
+    this.programmeLance = ++this.compteur
+    this.cheminLance = programme.chemin
+    this.messagesPourCommandes = false
+    this.silencieux = false
+    this.changer({ marche: 'encours', erreur: null, ligne: null, messages: [], reprise: null, dit: 'Exécution en cours' })
+    this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance })
+    void this.enregistrer(programme.chemin)
+  }
+
+  arreter() {
+    this.moteur.arreter()
+    this.changer({ marche: 'repos', ligne: null, dit: 'Programme arrêté' })
+  }
+
+  basculerPause() {
+    const enPause = this.etat.marche === 'pause'
+    this.moteur.demander({ genre: enPause ? 'reprendre' : 'pause' })
+    this.changer({ dit: enPause ? 'Exécution en cours' : 'En pause' })
+  }
+
+  essayer(source: string) {
+    const texte = source.trim()
+    if (!texte) return
+    const numero = ++this.compteur
+    this.messagesPourCommandes = true
+    this.ajouterLignes([{ numero, genre: 'commande', texte, erreur: null, reussie: false }])
+    this.changer({ bas: 'commandes', commande: '' })
+    this.moteur.demander({ genre: 'commande', source: texte, numero })
+  }
+
+  /** Écrit une commande à la place de l'élève, qui n'a plus qu'à la compléter ou à valider. */
+  preparer(commande: string) {
+    this.editeur?.nePlusViser()
+    this.changer({ commande, bas: 'commandes' })
+  }
+
+  effacerEcran() {
+    this.viderEcran()
+  }
+
+  private viderEcran() {
+    this.programmeLance = ++this.compteur
+    this.cheminLance = null
+    this.silencieux = true
+    this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
+    this.changer({ marche: 'repos', ligne: null, erreur: null, scene: [], messages: [], dit: 'Prêt' })
+  }
+
+  cliquer(objet: number) {
+    this.moteur.demander({ genre: 'clic', objet })
+  }
+
+  private recevoir(annonce: Annonce) {
+    if (annonce.genre === 'image') {
+      if (annonce.programme !== this.programmeLance && this.programmeLance) return
+      this.changer({ ligne: annonce.ligne, marche: annonce.etat, ...(annonce.scene ? { scene: annonce.scene } : {}) })
+      const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
+      if (messages.length) this.ajouterMessages(messages)
+    } else if (annonce.genre === 'finProgramme') {
+      if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
+      const { erreur } = annonce
+      this.changer({ marche: 'repos', ligne: null, dit: erreur ? `Erreur à la ligne ${erreur.ligne}` : 'Programme terminé', erreur: erreur && { ...erreur, chemin: this.cheminLance } })
+      this.cheminLance = null
+    } else if (annonce.genre === 'finCommande') {
+      const { numero, erreur } = annonce
+      this.changer({ commandes: this.etat.commandes.map((c) => (c.genre === 'commande' && c.numero === numero ? { ...c, erreur, reussie: !erreur } : c)) })
+      const ratee = erreur && this.etat.commandes.find((c) => c.genre === 'commande' && c.numero === numero)
+      // On rend la commande ratée pour que l'élève la corrige au lieu de tout retaper.
+      if (ratee && !this.etat.commande) this.changer({ commande: ratee.texte })
+    }
+  }
+
+  private ajouterMessages(messages: MessageConsole[]) {
+    this.changer({ messages: [...this.etat.messages, ...messages].slice(-MESSAGES_MAX) })
+    if (this.messagesPourCommandes) this.ajouterLignes(messages.map((m) => ({ numero: ++this.compteur, genre: m.genre === 'erreur' ? 'erreur' : 'message', texte: m.texte, erreur: null, reussie: true })))
+    else if (messages.some((m) => m.genre === 'message')) this.changer({ bas: 'messages' })
+  }
+
+  private ajouterLignes(lignes: LigneCommande[]) {
+    this.changer({ commandes: [...this.etat.commandes, ...lignes].slice(-COMMANDES_MAX) })
+  }
+
+  private moteurPerdu() {
+    this.changer({ marche: 'repos', ligne: null, scene: [], dit: 'Programme arrêté' })
+    this.cheminLance = null
+  }
+
+  viderBas() {
+    this.changer(this.etat.bas === 'commandes' ? { commandes: [] } : { messages: [] })
+  }
+
+  // ----- Aide à l'écriture -----
+
+  /** Applique la correction proposée sous l'erreur. */
+  corriger() {
+    const { erreur } = this.etat
+    if (!erreur?.correctif) return
+    this.editeur?.modifier(erreur.chemin, [erreur.correctif])
+    this.changer({ erreur: null, dit: 'Corrigé : tu peux exécuter à nouveau' })
+  }
+
+  /** Ajoute une commande à la fin du programme. */
+  async inserer(commande: string) {
+    const ligne = /[;}]\s*$/.test(commande) ? commande : `${commande};`
+    const programme = this.programmeActif
+    if (!programme) return this.nouveau(`${ligne}\n`)
+    const fin = programme.contenu.trimEnd().length
+    this.editeur?.modifier(programme.chemin, [{ debut: fin, fin: programme.contenu.length, texte: `${fin ? '\n' : ''}${ligne}\n` }])
+    this.editeur?.viser()
+  }
+
+  // ----- Fenêtre et réglages -----
+
+  regler(changement: Partial<Reglages>) {
+    this.changer({ reglages: { ...this.etat.reglages, ...changement } })
+    this.prevoirSession()
+  }
+
+  finirEtape(numero: number) {
+    this.changer({ etapesFaites: [...new Set([...this.etat.etapesFaites, numero])] })
+    this.prevoirSession()
+  }
+
+  passerEnPlein(mode: 'code' | 'ecran' | null) {
+    const programme = this.etat.actif !== BIENVENUE && this.programmeActif
+    const plein = mode === 'ecran' && !programme ? 'code' : mode
+    const avant = this.etat.plein
+    this.changer({ plein, recherche: null })
+    if (Boolean(avant) !== Boolean(plein)) this.pont.pleinEcran(Boolean(plein))
+  }
+
+  /** La fenêtre a changé toute seule, par exemple avec le bouton vert de macOS. */
+  private pleinEcranChange(actif: boolean) {
+    if (actif && !this.etat.plein) this.changer({ plein: 'code' })
+    if (!actif && this.etat.plein) this.changer({ plein: null })
+  }
+}
+
+function heureActuelle(): string {
+  return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+}

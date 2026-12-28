@@ -1,0 +1,70 @@
+import { Moteur } from '../../src/moteur/moteur'
+import type { Annonce, Demande, Dessin, ErreurAffichee, EtatMoteur } from '../../src/moteur/protocole'
+
+/** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
+export class Banc {
+  temps = 0
+  messages: string[] = []
+  erreurs: ErreurAffichee[] = []
+  fins: { numero: number; erreur: ErreurAffichee | null }[] = []
+  scene: Dessin[] = []
+  etat: EtatMoteur = 'repos'
+  images = 0
+  ligne: number | null = null
+  accuser = true
+  /** Temps simulé qui passe à chaque lecture de l'horloge. */
+  usure = 0
+  private aAccuser = false
+  readonly moteur = new Moteur(() => (this.temps += this.usure), (a) => this.recevoir(a))
+
+  private recevoir(a: Annonce) {
+    if (a.genre === 'finProgramme') { if (a.erreur) this.erreurs.push(a.erreur) }
+    else if (a.genre === 'finCommande') this.fins.push(a)
+    else if (a.genre === 'image') {
+      this.images++
+      this.ligne = a.ligne
+      this.messages.push(...a.messages.map((m) => m.texte).filter((t) => t !== 'Programme terminé.'))
+      if (a.scene) this.scene = a.scene
+      this.etat = a.etat
+      this.aAccuser = true
+    }
+  }
+
+  demander(d: Demande) {
+    this.moteur.recevoir(d)
+    return this
+  }
+
+  /** Laisse passer du temps simulé. */
+  passer(ms: number) {
+    const fin = this.temps + ms
+    for (let tours = 0; tours < 200_000; tours++) {
+      const delai = this.moteur.avancer()
+      if (this.aAccuser && this.accuser) {
+        this.aAccuser = false
+        this.moteur.recevoir({ genre: 'imageAffichee' })
+        this.moteur.avancer()
+      }
+      if (delai === null || this.temps + delai > fin) break
+      this.temps += delai
+    }
+    this.temps = Math.max(this.temps, fin)
+    return this
+  }
+
+  lancer(source: string, ms = 50) {
+    return this.demander({ genre: 'executer', source, numero: 1 }).passer(ms)
+  }
+}
+
+export function ecrit(source: string): string[] {
+  const b = new Banc().lancer(source, 1000)
+  if (b.erreurs[0]) throw new Error(`ligne ${b.erreurs[0].ligne} : ${b.erreurs[0].titre} / ${b.erreurs[0].aide}`)
+  return b.messages
+}
+
+export function erreur(source: string): ErreurAffichee {
+  const b = new Banc().lancer(source, 1000)
+  if (!b.erreurs[0]) throw new Error(`aucune erreur, messages : ${b.messages.join(' | ')}`)
+  return b.erreurs[0]
+}

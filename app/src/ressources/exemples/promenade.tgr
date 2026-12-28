@@ -1,0 +1,18 @@
+//<tangara version="1.0" encoding="UTF-8">//
+// La promenade de Minou
+minou = new Personnage("chat");
+minou.définirPosition(40, 270);
+
+titre = new Texte("Bonjour !");
+titre.définirPosition(40, 40);
+
+for (int i = 0; i < 3; i++) {
+    minou.avancer(100);
+    minou.monter(60);
+    tangara.attendre(500);
+    minou.descendre(60);
+    tangara.attendre(500);
+}
+
+minou.leverBrasDroit(70);
+titre.définirTexte("Bien joué, Minou !");

@@ -1,0 +1,37 @@
+{
+  "name": "tangara",
+  "productName": "Tangara",
+  "version": "2.0.0-alpha.1",
+  "description": "Apprendre à programmer en français",
+  "license": "GPL-3.0-or-later",
+  "author": "Tangara",
+  "private": true,
+  "type": "module",
+  "main": "dist/principal/principal.cjs",
+  "scripts": {
+    "construire": "node construire.mjs",
+    "types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:application": "npm run construire && playwright test",
+    "verifier": "npm run types && npm run test && npm run test:application",
+    "demarrer": "npm run construire && electron .",
+    "installateur": "npm run construire && electron-builder"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible-mono": "6.0.0",
+    "@fontsource/atkinson-hyperlegible-next": "6.0.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "monaco-editor": "0.58.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

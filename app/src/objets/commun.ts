@@ -1,0 +1,70 @@
+import type { Commande } from '../langage'
+import type { Monde, ObjetVisible } from './monde'
+
+export interface ObjetPlace extends ObjetVisible {
+  readonly monde: Monde
+  largeur: number
+  hauteur: number
+  /** Déplace l'objet par rapport à sa position actuelle. */
+  deplacer(dx: number, dy: number): void
+  /** Met l'objet à un endroit précis, tout de suite. */
+  placer(x: number | null, y: number | null): void
+}
+
+const deplacement = (nom: string, description: string, sensX: number, sensY: number): Commande<ObjetPlace> => ({
+  nom,
+  description,
+  parametres: [{ nom: 'distance', type: 'entier' }],
+  exemple: `${nom}(100)`,
+  executer: (o, [distance]) => o.deplacer(sensX * distance, sensY * distance),
+})
+
+/** Commandes que tous les objets visibles comprennent. */
+export const COMMANDES_COMMUNES: Commande<ObjetPlace>[] = [
+  deplacement('avancer', 'Va vers la droite.', 1, 0),
+  deplacement('reculer', 'Va vers la gauche.', -1, 0),
+  deplacement('monter', 'Va vers le haut.', 0, -1),
+  deplacement('descendre', 'Va vers le bas.', 0, 1),
+  {
+    nom: 'définirPosition',
+    description: 'Place l\'objet tout de suite à un endroit de l\'écran.',
+    parametres: [{ nom: 'x', type: 'entier' }, { nom: 'y', type: 'entier' }],
+    exemple: 'définirPosition(200, 100)',
+    executer: (o, [x, y]) => o.placer(x, y),
+  },
+  {
+    nom: 'définirCoordonnéeX',
+    description: 'Change la position horizontale. 0 est le bord gauche.',
+    parametres: [{ nom: 'x', type: 'entier' }],
+    exemple: 'définirCoordonnéeX(200)',
+    executer: (o, [x]) => o.placer(x, null),
+  },
+  {
+    nom: 'définirCoordonnéeY',
+    description: 'Change la position verticale. 0 est le haut de l\'écran.',
+    parametres: [{ nom: 'y', type: 'entier' }],
+    exemple: 'définirCoordonnéeY(100)',
+    executer: (o, [y]) => o.placer(null, y),
+  },
+  {
+    nom: 'récupérerLargeur',
+    description: 'Donne la largeur de l\'objet.',
+    parametres: [],
+    exemple: 'récupérerLargeur()',
+    executer: (o) => o.largeur,
+  },
+  {
+    nom: 'récupérerHauteur',
+    description: 'Donne la hauteur de l\'objet.',
+    parametres: [],
+    exemple: 'récupérerHauteur()',
+    executer: (o) => o.hauteur,
+  },
+  {
+    nom: 'supprimer',
+    description: 'Enlève l\'objet de l\'écran.',
+    parametres: [],
+    exemple: 'supprimer()',
+    executer: (o) => o.monde.retirer(o),
+  },
+]

@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { sansAccents } from '../../langage'
+import { OBJETS } from '../../objets'
+import { BIENVENUE } from '../application'
+import { useApplication, useEtat } from './commun'
+
+function Boite({ titre, fermer, clavier, children }: { titre: string; fermer: () => void; clavier?: (e: KeyboardEvent) => void; children: ReactNode }) {
+  return (
+    <div className="fond-boite">
+      <div className="voile" aria-hidden="true" onClick={fermer} />
+      <div
+        role="dialog" aria-modal="true" aria-label={titre} className="boite"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            fermer()
+          } else clavier?.(e)
+        }}
+      >{children}</div>
+    </div>
+  )
+}
+
+export function Recherche() {
+  const app = useApplication()
+  const recherche = useEtat((e) => e.recherche)
+  return recherche ? <Palette key={recherche} fermer={() => app.changer({ recherche: null })} /> : null
+}
+
+function Palette({ fermer }: { fermer: () => void }) {
+  const app = useApplication()
+  const { liste, programmes, reglages, actif } = app.etat
+  const [texte, setTexte] = useState('')
+  const [choix, setChoix] = useState(0)
+  const surProgramme = Boolean(actif && actif !== BIENVENUE)
+  const fichiers = [...liste, ...Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))]
+  const net = (s: string) => sansAccents(s.toLowerCase())
+  const resultats = [
+    ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }] : []),
+    { nom: 'Nouveau programme', genre: 'Action', faire: () => app.nouveau() },
+    { nom: 'Ouvrir un programme', genre: 'Action', faire: () => app.choisir() },
+    { nom: reglages.theme === 'clair' ? 'Passer au thème sombre' : 'Passer au thème clair', genre: 'Action', faire: () => app.regler({ theme: reglages.theme === 'clair' ? 'sombre' : 'clair' }) },
+    { nom: 'Plein écran', genre: 'Action', faire: () => app.passerEnPlein('code') },
+    { nom: 'Page de démarrage', genre: 'Action', faire: () => app.montrerBienvenue() },
+    ...fichiers.map((f) => ({ nom: f.nom, genre: 'Programme', faire: () => app.ouvrir(f.chemin) })),
+    ...OBJETS.map(({ classe }) => ({ nom: classe.nom, genre: 'Objet à ajouter', faire: () => app.inserer(`${classe.nom.toLowerCase()} = ${classe.constructeurs[0]!.exemple}`) })),
+  ].filter((r) => net(`${r.nom} ${r.genre}`).includes(net(texte.trim()))).slice(0, 12)
+  const sel = Math.min(choix, resultats.length - 1)
+  const lancer = (n: number) => {
+    const resultat = resultats[n]
+    if (!resultat) return
+    fermer()
+    void resultat.faire()
+  }
+  const clavier = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      lancer(sel)
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setChoix((sel + (e.key === 'ArrowDown' ? 1 : resultats.length - 1)) % Math.max(resultats.length, 1))
+    }
+  }
+  return (
+    <Boite titre="Rechercher" fermer={fermer} clavier={clavier}>
+      <input autoFocus className="champ grand" aria-label="Rechercher" placeholder="Programme, objet ou action" autoComplete="off" value={texte} onChange={(e) => { setTexte(e.target.value); setChoix(0) }} />
+      <div className="resultats" role="listbox">
+        {resultats.map((r, n) => <button key={`${r.genre} ${n}`} role="option" aria-selected={n === sel} onClick={() => lancer(n)}><span>{r.nom}</span><span className="discret">{r.genre}</span></button>)}
+        {resultats.length === 0 && <p className="note">Rien ne correspond à cette recherche.</p>}
+      </div>
+    </Boite>
+  )
+}
+
+export function Renommer() {
+  const app = useApplication()
+  const chemin = useEtat((e) => e.renommage)
+  const programme = useEtat((e) => (chemin ? e.programmes[chemin] : undefined))
+  return chemin && programme ? <FenetreRenommer key={chemin} chemin={chemin} nom={programme.nom} fermer={() => app.changer({ renommage: null })} /> : null
+}
+
+function FenetreRenommer({ chemin, nom, fermer }: { chemin: string; nom: string; fermer: () => void }) {
+  const app = useApplication()
+  const [texte, setTexte] = useState(nom.replace(/\.tgr$/i, ''))
+  const [refus, setRefus] = useState<string | null>(null)
+  const champ = useRef<HTMLInputElement>(null)
+  useEffect(() => void champ.current?.select(), [])
+  return (
+    <Boite titre="Renommer" fermer={fermer}>
+      <form onSubmit={(e) => { e.preventDefault(); void app.renommer(chemin, texte).then(setRefus) }}>
+        <label className="renommer"><span className="fort">Nouveau nom</span><input ref={champ} autoFocus className="champ grand" value={texte} onChange={(e) => setTexte(e.target.value)} /></label>
+        {refus && <p role="alert" className="alerte">{refus}</p>}
+        <div className="boite-actions"><button type="button" className="borde" onClick={fermer}>Annuler</button><button type="submit" className="principal">Renommer</button></div>
+      </form>
+    </Boite>
+  )
+}
+
+export function Avis() {
+  const app = useApplication()
+  const avis = useEtat((e) => e.avis)
+  if (!avis) return null
+  return <div role="alert" className="avis"><span>{avis}</span><button className="carre" aria-label="Fermer ce message" onClick={() => app.changer({ avis: null })}>×</button></div>
+}

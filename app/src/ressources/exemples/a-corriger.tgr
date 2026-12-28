@@ -1,0 +1,8 @@
+//<tangara version="1.0" encoding="UTF-8">//
+// Il y a une erreur : à toi de la trouver
+rex = new Personnage("chien");
+rex.définirPosition(30, 250);
+
+rex.avancer(120);
+rex.avencer(120);
+rex.monter(80);

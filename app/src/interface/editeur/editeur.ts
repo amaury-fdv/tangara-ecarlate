@@ -1,0 +1,185 @@
+import { analyser, ErreurTangara } from '../../langage'
+import type { Application, Editeur, Modification, Programme } from '../application'
+import { LANGAGE, monaco } from './monaco'
+
+const ATTENTE_SOULIGNAGE_MS = 600
+
+interface Page {
+  modele: monaco.editor.ITextModel
+  vue: monaco.editor.ICodeEditorViewState | null
+}
+
+/** Relie Monaco à l'application : une page par programme ouvert, chacune avec son propre « Annuler ». */
+export class EditeurMonaco implements Editeur {
+  private readonly app: Application
+  private readonly vue: monaco.editor.IStandaloneCodeEditor
+  private readonly marques: monaco.editor.IEditorDecorationsCollection
+  private readonly pages = new Map<number, Page>()
+  private courant: number | null = null
+  private soulignage: ReturnType<typeof setTimeout> | undefined
+  private readonly desabonner: () => void
+
+  constructor(element: HTMLElement, app: Application) {
+    this.app = app
+    this.vue = monaco.editor.create(element, {
+      model: null, language: LANGAGE, automaticLayout: true, fontFamily: '"Atkinson Hyperlegible Mono", Consolas, monospace', fontLigatures: false,
+      minimap: { enabled: false }, scrollBeyondLastLine: false, padding: { top: 12, bottom: 40 }, lineNumbersMinChars: 3, renderLineHighlight: 'line',
+      tabSize: 4, insertSpaces: true, wordBasedSuggestions: 'off', fixedOverflowWidgets: true, stickyScroll: { enabled: false }, unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
+      suggest: { showWords: false, showStatusBar: false, preview: false, localityBonus: false }, acceptSuggestionOnCommitCharacter: false, bracketPairColorization: { enabled: false },
+      overviewRulerLanes: 0, hideCursorInOverviewRuler: true, scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, alwaysConsumeMouseWheel: false }, ariaLabel: 'Code du programme', links: false,
+    })
+    this.marques = this.vue.createDecorationsCollection()
+    this.vue.onDidChangeModelContent(() => this.frappe())
+    this.desabonner = app.abonner(() => this.suivre())
+    app.editeur = this
+    this.suivre()
+    void document.fonts.load('16px "Atkinson Hyperlegible Mono"').then(() => monaco.editor.remeasureFonts())
+  }
+
+  fermer() {
+    this.desabonner()
+    this.app.editeur = null
+    clearTimeout(this.soulignage)
+    this.vue.dispose()
+    for (const page of this.pages.values()) page.modele.dispose()
+  }
+
+  // ----- Demandes de l'application -----
+
+  modifier(chemin: string, modifications: Modification[]) {
+    const page = this.pageDe(chemin)
+    if (!page) return
+    const { modele } = page
+    modele.pushStackElement()
+    modele.pushEditOperations([], modifications.map(({ debut, fin, texte }) => ({ range: monaco.Range.fromPositions(modele.getPositionAt(debut), modele.getPositionAt(fin)), text: texte })), () => null)
+    modele.pushStackElement()
+    const derniere = modifications.at(-1)
+    if (derniere && this.vue.getModel() === modele) {
+      const position = modele.getPositionAt(derniere.debut + derniere.texte.trimEnd().length)
+      this.vue.setPosition(position)
+      this.vue.revealPositionInCenterIfOutsideViewport(position)
+    }
+  }
+
+  remplacer(chemin: string, contenu: string) {
+    this.pageDe(chemin)?.modele.setValue(contenu)
+  }
+
+  private visee = 0
+  viser() {
+    this.nePlusViser()
+    this.visee = requestAnimationFrame(() => this.vue.focus())
+  }
+
+  nePlusViser() {
+    cancelAnimationFrame(this.visee)
+  }
+
+  private pageDe(chemin: string): Page | undefined {
+    const programme = this.app.etat.programmes[chemin]
+    return programme && this.pages.get(programme.id)
+  }
+
+  // ----- Suivi de l'application -----
+
+  private suivre() {
+    const { etat, programmeActif } = this.app
+    const ids = new Set(Object.values(etat.programmes).map((p) => p.id))
+    if ((programmeActif?.id ?? null) !== this.courant) this.changerDePage(programmeActif)
+    for (const [id, page] of this.pages) {
+      if (ids.has(id)) continue
+      page.modele.dispose()
+      this.pages.delete(id)
+    }
+    const taille = etat.reglages.taille + (etat.plein ? 4 : 0)
+    this.regler({ fontSize: taille, lineHeight: Math.round(taille * 1.65), lineNumbers: etat.reglages.numeros ? 'on' : 'off', quickSuggestions: etat.reglages.aide, suggestOnTriggerCharacters: etat.reglages.aide, hover: { enabled: etat.reglages.aide ? 'on' : 'off' } })
+    this.choisirTheme(etat.reglages.theme)
+    this.marquer()
+  }
+
+  private derniersReglages = ''
+  private regler(options: monaco.editor.IEditorOptions) {
+    const cle = JSON.stringify(options)
+    if (cle === this.derniersReglages) return
+    this.derniersReglages = cle
+    this.vue.updateOptions(options)
+  }
+
+  private dernierTheme = ''
+  private choisirTheme(theme: string) {
+    if (theme === this.dernierTheme) return
+    this.dernierTheme = theme
+    monaco.editor.setTheme(theme)
+  }
+
+  private changerDePage(programme: Programme | null) {
+    const avant = this.courant !== null && this.pages.get(this.courant)
+    if (avant) avant.vue = this.vue.saveViewState()
+    this.courant = programme?.id ?? null
+    if (!programme) return this.vue.setModel(null)
+    let page = this.pages.get(programme.id)
+    if (!page) {
+      const modele = monaco.editor.createModel(programme.contenu, LANGAGE)
+      modele.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } })
+      modele.setEOL(monaco.editor.EndOfLineSequence.LF)
+      page = { modele, vue: null }
+      this.pages.set(programme.id, page)
+    }
+    this.vue.setModel(page.modele)
+    if (page.vue) this.vue.restoreViewState(page.vue)
+    this.prevoirSoulignage()
+  }
+
+  private derniereMarque = ''
+  /** Montre la ligne fausse, ou celle où le programme attend. */
+  private marquer() {
+    const { erreur, ligne, actif } = this.app.etat
+    const faute = erreur && erreur.chemin === actif ? erreur : null
+    const cle = JSON.stringify([actif, faute?.debut, faute?.titre, ligne])
+    if (cle === this.derniereMarque) return
+    this.derniereMarque = cle
+    const modele = this.vue.getModel()
+    if (!modele) return
+    const uneLigne = (n: number, classe: string) => ({ range: new monaco.Range(n, 1, n, 1), options: { isWholeLine: true, className: classe, marginClassName: classe } })
+    this.marques.set(faute ? [uneLigne(faute.ligne, 'ligne-erreur')] : ligne ? [uneLigne(ligne, 'ligne-attente')] : [])
+    monaco.editor.setModelMarkers(modele, 'execution', faute ? [marqueur(modele, faute.debut, faute.fin, faute.titre, faute.aide)] : [])
+    if (faute) {
+      monaco.editor.setModelMarkers(modele, 'syntaxe', [])
+      this.vue.revealLineInCenterIfOutsideViewport(faute.ligne)
+    }
+  }
+
+  // ----- Frappe -----
+
+  private frappe() {
+    const modele = this.vue.getModel()
+    const { programmeActif } = this.app
+    if (!modele || !programmeActif || this.pages.get(programmeActif.id)?.modele !== modele) return
+    this.app.modifie(programmeActif.chemin, modele.getValue())
+    this.prevoirSoulignage()
+  }
+
+  /** Souligne une faute d'écriture quand l'élève s'arrête, sans rien exécuter. */
+  private prevoirSoulignage() {
+    clearTimeout(this.soulignage)
+    this.soulignage = setTimeout(() => {
+      const modele = this.vue.getModel()
+      if (!modele || this.app.etat.erreur) return
+      let marques: monaco.editor.IMarkerData[] = []
+      if (this.app.etat.reglages.aide) {
+        try {
+          analyser(modele.getValue())
+        } catch (erreur) {
+          if (erreur instanceof ErreurTangara && erreur.zone) marques = [marqueur(modele, erreur.zone.debut, erreur.zone.fin, erreur.titre, erreur.aide)]
+        }
+      }
+      monaco.editor.setModelMarkers(modele, 'syntaxe', marques)
+    }, ATTENTE_SOULIGNAGE_MS)
+  }
+}
+
+function marqueur(modele: monaco.editor.ITextModel, debut: number, fin: number, titre: string, aide: string): monaco.editor.IMarkerData {
+  const a = modele.getPositionAt(debut)
+  const b = modele.getPositionAt(Math.max(fin, debut + 1))
+  return { startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column, message: `${titre}.\n${aide}`, severity: monaco.MarkerSeverity.Error }
+}
