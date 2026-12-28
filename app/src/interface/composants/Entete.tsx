@@ -36,7 +36,7 @@ export function Entete() {
       ['Renommer', '', () => app.changer({ renommage: actif }), sansProgramme],
       ['Voir ce dossier sur l\'ordinateur', '', () => app.montrerDossier()],
       ['Fermer l\'onglet', '', () => actif && app.fermer(actif), !actif],
-      ['Quitter Tangara', '', () => app.quitter()],
+      ['Quitter Tangara Écarlate', '', () => app.quitter()],
     ],
     Programme: [
       ['Exécuter', touche('Entrée'), () => app.executer(), sansProgramme],
@@ -65,7 +65,7 @@ export function Entete() {
   return (
     <header className="entete">
       <Logo largeur={44} />
-      <strong className="nom-logiciel">Tangara</strong>
+      <strong className="nom-logiciel">Tangara Écarlate</strong>
       <nav aria-label="Menus" className="menus">
         {Object.entries(menus).map(([nom, lignes]) => (
           <div key={nom} className="menu">
@@ -103,7 +103,7 @@ export function EnteteSimple() {
     <header className="entete simple">
       <div className="entete-nom">
         <Logo largeur={44} />
-        <strong className="nom-logiciel">Tangara</strong>
+        <strong className="nom-logiciel">Tangara Écarlate</strong>
         <span className="discret nom">{programme?.nom}</span>
       </div>
       {programme && <Marche />}

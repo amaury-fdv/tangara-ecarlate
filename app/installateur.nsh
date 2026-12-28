@@ -11,7 +11,7 @@
 
 ; electron-builder écrit « Open with » en anglais.
 !macro customInstall
-  WriteRegStr HKCU "Software\Classes\Programme Tangara\shell\open" "" "Ouvrir avec Tangara"
+  WriteRegStr HKCU "Software\Classes\Programme Tangara\shell\open" "" "Ouvrir avec Tangara Écarlate"
 !macroend
 
 ; Lors d'une mise à jour, l'ancienne version est désinstallée puis la nouvelle s'installe : il ne faut rien rendre.

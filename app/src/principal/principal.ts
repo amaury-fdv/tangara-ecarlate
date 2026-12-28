@@ -24,7 +24,8 @@ const DELAI_BLOCAGE_MS = 10_000
 const FILTRE = [{ name: 'Programmes Tangara', extensions: ['tgr'] }]
 
 // Les tests utilisent leurs propres dossiers, pour ne jamais toucher aux programmes de la personne.
-if (process.env.TANGARA_DONNEES) app.setPath('userData', process.env.TANGARA_DONNEES)
+// Toujours le même dossier, même si le nom du logiciel change : l'élève y retrouve ses réglages.
+app.setPath('userData', process.env.TANGARA_DONNEES ?? join(app.getPath('appData'), 'Tangara'))
 const dossierHabituel = () => process.env.TANGARA_DOSSIER ?? join(app.getPath('documents'), 'Tangara')
 const cheminSession = () => join(app.getPath('userData'), 'session.json')
 
@@ -95,7 +96,7 @@ function placeDeDepart(): Electron.Rectangle {
 
 function creerFenetre() {
   const nouvelle = new BrowserWindow({
-    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara', backgroundColor: '#11191D',
+    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara Écarlate', backgroundColor: '#11191D',
     ...(process.platform === 'linux' ? { icon: join(INTERFACE, 'tangara.png') } : {}),
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
@@ -157,7 +158,7 @@ function relancer(cible: BrowserWindow) {
   const maintenant = Date.now()
   pannes = [...pannes.filter((t) => maintenant - t < 60_000), maintenant]
   if (pannes.length > 3) {
-    dialog.showErrorBox('Tangara doit se fermer', 'Tes programmes sont enregistrés. Rouvre Tangara pour continuer.')
+    dialog.showErrorBox('Tangara Écarlate doit se fermer', 'Tes programmes sont enregistrés. Rouvre Tangara pour continuer.')
     cible.destroy()
     return
   }
@@ -180,7 +181,7 @@ function installerMenu() {
   if (process.platform !== 'darwin') return Menu.setApplicationMenu(null)
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { label: 'Tangara', submenu: [{ role: 'about', label: 'À propos de Tangara' }, { type: 'separator' }, { role: 'hide', label: 'Masquer Tangara' }, { role: 'hideOthers', label: 'Masquer les autres' }, { type: 'separator' }, { role: 'quit', label: 'Quitter Tangara' }] },
+      { label: 'Tangara Écarlate', submenu: [{ role: 'about', label: 'À propos de Tangara Écarlate' }, { type: 'separator' }, { role: 'hide', label: 'Masquer Tangara Écarlate' }, { role: 'hideOthers', label: 'Masquer les autres' }, { type: 'separator' }, { role: 'quit', label: 'Quitter Tangara Écarlate' }] },
       { label: 'Édition', submenu: [{ role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' }, { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }] },
       { label: 'Fenêtre', submenu: [{ role: 'minimize', label: 'Réduire' }, { role: 'zoom', label: 'Agrandir' }] },
     ]),

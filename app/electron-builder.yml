@@ -1,9 +1,20 @@
-appId: org.colombbus.tangara
-productName: Tangara
+appId: io.github.amaury-fdv.tangara-ecarlate
+productName: Tangara Écarlate
+copyright: Logiciel libre, sous licence GNU GPL 3. D'après Tangara, de l'association Colombbus.
 directories: { output: installateurs }
 files: ['dist/**', 'package.json']
 icon: src/ressources/icone.png
-artifactName: 'Tangara-${version}-${os}-${arch}.${ext}'
+# Les licences demandent que leur texte accompagne le logiciel. Celles d'Electron et de Chromium y sont déjà.
+extraResources:
+  - { from: LICENSE, to: licences/Tangara.txt }
+  - { from: node_modules/monaco-editor/LICENSE, to: licences/Monaco.txt }
+  - { from: node_modules/monaco-editor/ThirdPartyNotices.txt, to: licences/Monaco-autres.txt }
+  - { from: node_modules/react/LICENSE, to: licences/React.txt }
+  - { from: node_modules/@fontsource/atkinson-hyperlegible-next/LICENSE, to: licences/Atkinson-Hyperlegible-Next.txt }
+  - { from: node_modules/@fontsource/atkinson-hyperlegible-mono/LICENSE, to: licences/Atkinson-Hyperlegible-Mono.txt }
+  - { from: src/export/LICENCES.txt, to: licences/Programmes-exportes.txt }
+# Sans accent ni espace : certains sites et outils les abîment dans un nom de fichier.
+artifactName: 'Tangara-Ecarlate-${version}-${os}-${arch}.${ext}'
 electronLanguages: [fr]
 npmRebuild: false
 publish: null
@@ -18,6 +29,7 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: Un programme écrit avec Tangara peut enregistrer ta voix.
 win:
+  executableName: Tangara-Ecarlate
   target: [{ target: nsis, arch: [x64] }]
 nsis:
   # S'installe sans droits d'administrateur.
@@ -26,6 +38,7 @@ nsis:
   language: '1036'
   include: installateur.nsh
 linux:
+  executableName: tangara
   category: Education
   target: [{ target: AppImage, arch: [x64] }, { target: deb, arch: [x64] }]
   maintainer: Tangara

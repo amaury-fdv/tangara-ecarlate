@@ -41,7 +41,7 @@ export function Accueil() {
       <div className="accueil-page">
         <div className="accueil-titre">
           <Logo largeur={116} />
-          <div><h1>Tangara</h1><p>Apprendre à programmer en français</p></div>
+          <div><h1>Tangara Écarlate</h1><p>Apprendre à programmer en français</p></div>
         </div>
         <div className="accueil-colonnes">
           <div className="accueil-gauche">

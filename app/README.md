@@ -1,4 +1,4 @@
-# Tangara 2
+# Tangara Écarlate
 
 Logiciel pour apprendre à programmer en français. L'élève écrit du pseudo-Java (mots de Java, objets et commandes en français) et voit le résultat à l'écran.
 
@@ -12,16 +12,16 @@ Il faut Node 22.18 ou plus récent (développé et testé avec la version 26), p
 | --- | --- |
 | `npm run demarrer` | Construit et lance Tangara |
 | `npm run verifier` | Types, tests rapides, puis tests de l'application entière. **À lancer avant chaque livraison.** |
-| `npm test` | Tests rapides seulement (moins d'une seconde) |
+| `npm test` | Tests rapides seulement (quelques secondes) |
 | `npm run test:jar` | Compare Tangara et ses programmes exportés sur des milliers de programmes, puis ouvre leur vraie fenêtre |
 | `node compiler-java.mjs` | Refait `src/export/lecteur.jar`. **À lancer après chaque changement dans `src/export/java`.** |
-| `npm run installateur` | Fabrique l'installateur du système utilisé, dans `installateurs/` |
+| `npm run installateur:mac`, `installateur:win` ou `installateur:linux` | Fabrique les installateurs de ce système, dans `installateurs/` |
 
 ## Où se trouve quoi
 
 ```
 src/langage/     Lit et exécute le pseudo-Java. Ne connaît rien du reste.
-src/objets/      Personnage, Texte, Bouton, Cadre, tangara, écran, outils.
+src/objets/      Les objets des élèves : Personnage, Texte, Bouton, Image, Son, Cadre, tangara…
 src/moteur/      Fait vivre le programme : tranches de temps, attentes, clics, animations.
 src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.json.
 src/export/      Le programme exporté en .jar : le même moteur, et une petite fenêtre en Java.
@@ -43,7 +43,7 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 
 ## Exporter en .jar
 
-Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont environ dix fois plus lents. La fenêtre a la taille du plus grand `Cadre`, ou de l'écran entier s'il n'y en a pas. Java ne lit aucune vidéo : à l'export, l'interface en fait une suite de photos et un son (`src/interface/video.ts`), pour deux minutes de vidéo au plus.
+Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont nettement plus lents. La fenêtre a la taille du plus grand `Cadre` : s'il n'y en a pas, Tangara propose d'en écrire un avant d'exporter. Java ne lit aucune vidéo : à l'export, l'interface en fait une suite de photos et un son (`src/interface/video.ts`), pour deux minutes de vidéo au plus.
 
 La fenêtre du `.jar` montre les messages et les erreurs, mais pas les avertissements : ils aident l'élève pendant qu'il programme, pas la personne qui utilise son `.jar`. C'est voulu (`Moteur.java`).
 
@@ -57,7 +57,7 @@ Dans le mode simplifié, l'élève déplace les objets pendant que le programme 
 - **Une erreur s'explique.** Utiliser `ErreurTangara(titre, aide, zone, correctif)`, avec des mots simples. Le correctif devient un bouton sous le code.
 - **Ne jamais perdre de travail.** Les fichiers sont écrits à côté puis remplacés d'un coup (`ecrireSurement`). Un texte qui n'a pas pu être écrit reste dans la session.
 - **Les noms se comparent sans accents** (`ecrire` = `écrire`), mais s'affichent comme l'élève les a écrits.
-- **L'écran mesure toujours 640 × 480**, puis il est agrandi. Un programme donne le même résultat partout.
+- **Un point de l'écran garde partout les mêmes coordonnées.** Le mode avancé montre 640 × 480, réduits à la place disponible. Le mode simplifié remplit la fenêtre sans rien agrandir : on y voit aussi ce qui dépasse.
 - **L'explorateur ne crée rien en dehors du dossier ouvert**, et les noms doivent convenir à Windows, macOS et Linux à la fois. Un très grand dossier n'est lu que là où l'élève le déplie.
 - Les anciens fichiers `.tgr` doivent toujours s'ouvrir, quel que soit leur encodage.
 
@@ -77,8 +77,10 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Distribuer
 
+Electron ne démarre pas sur Mac si ses fichiers portent un accent. Les fichiers et les dossiers s'appellent donc `Tangara-Ecarlate` ou `Tangara Ecarlate`, et « Tangara Écarlate » est le nom affiché. Toujours essayer l'application fabriquée, pas seulement `npm run demarrer` : `TANGARA_LOGICIEL=chemin/du/logiciel npx playwright test`.
+
 Les installateurs ne sont pas signés. Sans certificat Apple ni certificat Windows, les deux systèmes affichent un avertissement à l'ouverture.
 
 ## Licences
 
-Tangara est sous licence GPL 3 ou ultérieure, et reprend les personnages de l'ancien Tangara (Colombbus). Monaco, React et Electron sont sous licence MIT, la police Atkinson Hyperlegible sous licence OFL.
+Tangara Écarlate est sous licence GPL 3 ou ultérieure, et reprend les personnages de l'ancien Tangara (Colombbus). Monaco, React et Electron sont sous licence MIT, la police Atkinson Hyperlegible sous licence OFL. Rhino, dans les `.jar`, est sous licence MPL 2.0. Les textes sont dans `LICENSE` et, une fois Tangara installé, dans son dossier `licences`.

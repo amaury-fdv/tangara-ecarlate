@@ -48,7 +48,9 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 
 /* En-tête */
 .entete { flex: none; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 14px; background: var(--chrome); }
-.nom-logiciel { font-size: 17px; font-weight: 800; }
+.nom-logiciel { font-size: 17px; font-weight: 800; white-space: nowrap; }
+/* Dans une petite fenêtre, le nom tient sur deux lignes et laisse sa place au reste. */
+@media (max-width: 1000px) { .nom-logiciel { width: min-content; font-size: 15px; line-height: 1.1; white-space: normal; } }
 .menus { position: relative; z-index: 31; display: flex; gap: 2px; }
 .menu { position: relative; }
 .menu > button { padding: 6px 10px; }

@@ -1,11 +1,11 @@
 {
   "name": "tangara",
-  "productName": "Tangara",
-  "version": "2.0.0-alpha.1",
+  "productName": "Tangara Écarlate",
+  "version": "2.0.0-beta.1",
   "description": "Apprendre à programmer en français",
   "license": "GPL-3.0-or-later",
   "author": "Tangara",
-  "homepage": "https://github.com/colombbus/tangara",
+  "homepage": "https://github.com/amaury-fdv/tangara-ecarlate",
   "desktopName": "tangara.desktop",
   "private": true,
   "engines": { "node": ">=22.18" },
@@ -19,7 +19,9 @@
     "test:jar": "vitest run tests/export",
     "verifier": "npm run types && npm run test && npm run test:jar && npm run test:application",
     "demarrer": "npm run construire && electron .",
-    "installateur": "npm run construire && electron-builder"
+    "installateur:mac": "npm run construire && electron-builder --mac --config electron-builder.mac.yml",
+    "installateur:win": "npm run construire && electron-builder --win",
+    "installateur:linux": "npm run construire && electron-builder --linux --config electron-builder.linux.yml"
   },
   "devDependencies": {
     "@babel/core": "8.1.9",

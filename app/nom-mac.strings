@@ -1,0 +1,3 @@
+/* Le nom que macOS affiche dans le Finder, le Dock et la barre des menus. */
+CFBundleName = "Tangara Écarlate";
+CFBundleDisplayName = "Tangara Écarlate";

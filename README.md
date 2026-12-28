@@ -1,0 +1,98 @@
+# Tangara Écarlate
+
+**Un logiciel gratuit et libre pour apprendre à programmer, en français.**
+
+L'élève écrit `minou.avancer(100);`, et le chat avance. Les commandes sont en français et la syntaxe est celle de Java : ce qu'on apprend ici sert ensuite pour de vrais langages.
+
+![Le mode avancé : à gauche les fichiers, au centre le programme et la console, à droite l'écran où un chat et une fille se promènent](captures/avance.png)
+
+## Télécharger
+
+Les installateurs pour Windows, Mac et Linux arrivent très bientôt, ici même.
+
+## Pour qui ?
+
+- **Les élèves** qui découvrent la programmation, à l'école, au collège ou à la maison.
+- **Les enseignants** : pas de compte à créer, pas besoin d'internet, et le travail s'enregistre tout seul. Une erreur de l'élève est expliquée en français, avec la ligne et souvent une correction. Une boucle sans fin s'arrête d'un clic, sans fermer le logiciel.
+
+## Un premier programme
+
+```java
+minou = new Personnage("chat");
+minou.définirPosition(40, 250);
+
+bouton = new Bouton("Avance !");
+bouton.définirPosition(260, 420);
+bouton.ajouterCommande("minou.avancer(100)");
+
+for (i = 1; i <= 3; i++) {
+    minou.avancer(60);
+    tangara.écrire("Pas numéro " + i);
+}
+```
+
+Il y a aussi des images, des sons, des vidéos, des questions, des minuteurs, des tableaux, des courbes, des objets qui se cognent ou qui suivent un chemin. Chaque objet a sa fiche, avec une démo à lancer et à modifier sans quitter le logiciel.
+
+## Deux modes
+
+- **Simplifié** : l'écran du programme prend toute la place, avec la console et les commandes en dessous. C'est le mode du premier lancement. Son mode construction permet de placer les objets à la souris, et Tangara écrit leurs coordonnées dans le programme.
+- **Avancé** : une interface proche de Visual Studio Code, avec les fichiers, les onglets, l'aide et les réglages.
+
+On passe de l'un à l'autre d'un clic, sans rien perdre.
+
+![Le mode simplifié : l'écran du programme en grand, la console en dessous](captures/simplifie.png)
+
+## Donner son programme à ses amis
+
+Un programme s'enregistre dans un fichier `.tgr`. Il s'exporte aussi en `.jar` : une petite application qui s'ouvre sans Tangara, sur un ordinateur qui a Java 11 ou plus récent. L'objet `Cadre` choisit la partie de l'écran qu'elle montre.
+
+## Installer
+
+Prends d'abord le fichier de ton système dans [Télécharger](#télécharger).
+
+| Système | Fichier | Ensuite |
+| --- | --- | --- |
+| Windows 10 ou 11 | `…-win-x64.exe` | Ouvre-le. Tangara s'installe sans droits d'administrateur. |
+| Mac avec une puce Apple, macOS 13 ou plus | `…-mac-arm64.dmg` | Ouvre-le et glisse Tangara Écarlate dans Applications. |
+| Mac avec une puce Intel, macOS 13 ou plus | `…-mac-x64.dmg` | Pareil. |
+| Linux Debian ou Ubuntu | `…-linux-amd64.deb` | `sudo apt install ./le-fichier.deb` |
+| Autres Linux | `…-linux-x86_64.AppImage` | Rends-le exécutable, puis ouvre-le. |
+
+**Un avertissement apparaît à la première ouverture**, car les installateurs ne sont pas signés : un certificat est payant.
+
+- Windows : clique sur « Informations complémentaires », puis « Exécuter quand même ».
+- Mac : essaie d'ouvrir Tangara Écarlate, puis va dans Réglages Système, Confidentialité et sécurité, et clique sur « Ouvrir quand même ».
+
+Ne le fais que pour un fichier téléchargé depuis ce dépôt.
+
+## Limites connues
+
+Cette version est une bêta. Elle est essayée sur Mac (puce Apple) et sous Windows.
+
+- Les installateurs pour Linux et pour les Mac Intel sont fabriqués, mais pas encore essayés.
+- Les objets du réseau et de la 3D de l'ancien Tangara ne sont pas repris.
+- Les arbres `.nod` enregistrés par l'ancien Tangara ne se relisent pas.
+- Dans un `.jar`, toutes les vidéos ensemble durent 2 minutes au plus, et les longs calculs sont plus lents.
+- Le logiciel n'existe qu'en français.
+
+Un bug ? Raconte-le dans les [Issues](https://github.com/amaury-fdv/tangara-ecarlate/issues), avec ton système et, si possible, le programme.
+
+## Lancer et tester le code
+
+Tangara Écarlate est écrit en TypeScript, avec Electron et Monaco, l'éditeur de VS Code. Il faut [Node](https://nodejs.org) 22.18 ou plus récent.
+
+```bash
+cd app
+npm ci
+npm run demarrer
+```
+
+`npm test` lance les essais rapides. `npm run verifier` les lance tous, et demande aussi un JDK 11 ou plus récent. Le [guide du code](app/README.md) explique le reste.
+
+Le dossier `app` contient Tangara Écarlate. Les autres dossiers sont ceux de l'ancien Tangara, en Java, gardés avec tout leur historique et leur [présentation d'origine](ANCIEN-README.mediawiki).
+
+## L'ancien Tangara, les crédits et la licence
+
+Le premier Tangara a été créé par l'association [Colombbus](http://www.colombbus.org) et ses contributeurs. Son dépôt, [colombbus/tangara](https://github.com/colombbus/tangara), est archivé. Tangara Écarlate reprend son idée, son langage, ses objets, ses personnages et ses textes d'aide, avec un code entièrement nouveau. Ce projet est indépendant : il n'est pas publié par Colombbus.
+
+Tangara Écarlate est un logiciel libre, sous [licence GNU GPL version 3](LICENSE) ou ultérieure. Les logiciels et la police qu'il utilise sont cités dans le [guide du code](app/README.md#licences).

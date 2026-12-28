@@ -1,0 +1,9 @@
+# Electron ne démarre pas sur Mac si le nom de ses fichiers porte un accent.
+# macOS affiche quand même « Tangara Écarlate » : ce nom est écrit dans nom-mac.strings.
+extends: ./electron-builder.yml
+productName: Tangara Ecarlate
+mac:
+  extraResources:
+    - { from: nom-mac.strings, to: fr.lproj/InfoPlist.strings }
+  extendInfo:
+    LSHasLocalizedDisplayName: true
