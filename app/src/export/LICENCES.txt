@@ -1,0 +1,6 @@
+Ce programme a été créé avec Tangara (GNU GPL version 3 ou ultérieure).
+Code source de Tangara : https://github.com/colombbus/tangara
+
+Il contient Rhino 1.9.3, de la fondation Mozilla (Mozilla Public License 2.0).
+Licence : https://www.mozilla.org/MPL/2.0/
+Code source de Rhino : https://github.com/mozilla/rhino

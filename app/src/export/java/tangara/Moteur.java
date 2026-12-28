@@ -1,0 +1,150 @@
+package tangara;
+
+import java.awt.EventQueue;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.mozilla.javascript.BaseFunction;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.NativeArray;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
+import org.mozilla.javascript.Undefined;
+
+/**
+ * Fait tourner le même moteur que Tangara (moteur.js, fabriqué à partir de src/moteur) dans son propre fil.
+ * Rien n'est interprété en Java : les deux donnent donc le même résultat.
+ */
+class Moteur {
+  /** Une fonction très récursive a besoin de place. Le moteur s'arrête lui-même bien avant cette limite. */
+  private static final long PILE = 256L << 20;
+
+  private final ScheduledExecutorService fil = Executors.newSingleThreadScheduledExecutor(r -> {
+    Thread t = new Thread(null, r, "programme", PILE);
+    t.setDaemon(true);
+    return t;
+  });
+  private final Consumer<List<Dessin>> montrer;
+  private final Consumer<String> ecrire;
+  private final Consumer<String> expliquer;
+  private Scriptable portee;
+  private Scriptable moteur;
+  private Scriptable squelettes;
+  private ScheduledFuture<?> suite;
+
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer) {
+    this.montrer = montrer;
+    this.ecrire = ecrire;
+    this.expliquer = expliquer;
+    dansLeFil(this::demarrer);
+  }
+
+  static String lire(String nom) throws IOException {
+    try (InputStream entree = Moteur.class.getResourceAsStream("/" + nom)) {
+      if (entree == null) throw new IOException(nom + " manque");
+      return new String(entree.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
+  void cliquer(int objet) {
+    demander("{genre:'clic',objet:" + objet + "}");
+  }
+
+  void imageAffichee() {
+    demander("{genre:'imageAffichee'}");
+  }
+
+  private interface Action {
+    void faire(Context contexte) throws IOException;
+  }
+
+  private void dansLeFil(Action action) {
+    fil.execute(() -> executer(action));
+  }
+
+  private void executer(Action action) {
+    Context contexte = Context.enter();
+    try {
+      contexte.setLanguageVersion(Context.VERSION_ES6);
+      action.faire(contexte);
+    } catch (Throwable e) {
+      e.printStackTrace();
+      EventQueue.invokeLater(() -> expliquer.accept("Ce programme ne peut pas continuer. Essaie-le dans Tangara."));
+    } finally {
+      Context.exit();
+    }
+  }
+
+  private void demander(String demande) {
+    dansLeFil(c -> {
+      c.evaluateString(portee, "moteur.recevoir(" + demande + ")", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
+  private void demarrer(Context c) throws IOException {
+    ScriptableObject s = c.initStandardObjects();
+    portee = s;
+    s.put("horloge", s, fonction(valeurs -> System.nanoTime() / 1e6));
+    s.put("annoncer", s, fonction(valeurs -> {
+      recevoir((Scriptable) valeurs[0]);
+      return Undefined.instance;
+    }));
+    s.put("source", s, lire("programme.tgr"));
+    c.evaluateString(s, "var globalThis = this, console = { error: function () {} };", "depart", 1, null);
+    c.evaluateString(s, lire("moteur.js"), "moteur.js", 1, null);
+    moteur = (Scriptable) c.evaluateString(s, "var moteur = creerMoteur(horloge, annoncer); moteur", "depart", 1, null);
+    squelettes = (Scriptable) s.get("SQUELETTES", s);
+    c.evaluateString(s, "moteur.recevoir({ genre: 'executer', source: String(source), numero: 1 })", "depart", 1, null);
+    avancer(c);
+  }
+
+  private void avancer(Context c) {
+    if (suite != null) suite.cancel(false);
+    Object delai = ScriptableObject.callMethod(c, moteur, "avancer", new Object[0]);
+    if (delai != null) suite = fil.schedule(() -> executer(this::avancer), (long) Math.ceil(Context.toNumber(delai)), TimeUnit.MILLISECONDS);
+  }
+
+  private void recevoir(Scriptable annonce) {
+    if (!texte(annonce, "genre").equals("image")) return;
+    Object scene = ScriptableObject.getProperty(annonce, "scene");
+    List<Dessin> dessins = scene instanceof NativeArray ? Dessin.lire((NativeArray) scene, squelettes) : null;
+    var messages = new java.util.ArrayList<String[]>();
+    for (Object m : (NativeArray) ScriptableObject.getProperty(annonce, "messages")) messages.add(new String[] {texte((Scriptable) m, "genre"), texte((Scriptable) m, "texte")});
+    EventQueue.invokeLater(() -> {
+      if (dessins != null) montrer.accept(dessins);
+      imageAffichee();
+      for (String[] m : messages) {
+        if (m[0].equals("message")) ecrire.accept(m[1]);
+        else if (m[0].equals("erreur")) expliquer.accept(m[1]);
+      }
+    });
+  }
+
+  static String texte(Scriptable objet, String cle) {
+    return Context.toString(ScriptableObject.getProperty(objet, cle));
+  }
+
+  static double nombre(Scriptable objet, String cle) {
+    return Context.toNumber(ScriptableObject.getProperty(objet, cle));
+  }
+
+  private interface Corps {
+    Object faire(Object[] valeurs);
+  }
+
+  private static BaseFunction fonction(Corps corps) {
+    return new BaseFunction() {
+      @Override
+      public Object call(Context c, Scriptable s, Scriptable ici, Object[] valeurs) {
+        return corps.faire(valeurs);
+      }
+    };
+  }
+}

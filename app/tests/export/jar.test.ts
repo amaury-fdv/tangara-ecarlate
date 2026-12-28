@@ -1,0 +1,66 @@
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { availableParallelism, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { jarSansProgramme } from '../../construire-export.mjs'
+import { empreinteJava } from '../../src/export/empreinte'
+import { Moteur } from '../../src/moteur/moteur'
+import type { Annonce } from '../../src/moteur/protocole'
+import { contenuDuJar } from '../../src/principal/jar'
+
+const ici = import.meta.dirname
+const lancer = promisify(execFile)
+const javaPresent = (() => {
+  try {
+    execFileSync('java', ['-version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})()
+
+const dossier = mkdtempSync(join(tmpdir(), 'tangara-jar-'))
+afterAll(() => rmSync(dossier, { recursive: true, force: true }))
+let lecteur: Buffer
+beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
+
+const exporter = (nom: string, programme: string) => {
+  const chemin = join(dossier, `${nom}.jar`)
+  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme))
+  return chemin
+}
+
+test('lecteur.jar correspond aux sources Java (sinon : node compiler-java.mjs)', () => {
+  expect(readFileSync(join(ici, '../../src/export/lecteur.txt'), 'utf8').trim()).toBe(empreinteJava(join(ici, '../../src/export/java/tangara')))
+})
+
+describe.skipIf(!javaPresent)('avec Java', () => {
+  test('le .jar et Tangara donnent les mêmes résultats', async () => {
+    const programmes: string[] = JSON.parse(readFileSync(join(ici, 'programmes.json'), 'utf8'))
+    const passer = new Function(`${readFileSync(join(ici, 'passer.js'), 'utf8')}; return passer`)()
+    const jar = exporter('comparer', '')
+    const parts = Math.min(4, availableParallelism())
+    await Promise.all(
+      Array.from({ length: parts }, async (_, k) => {
+        const liste = programmes.filter((_, i) => i % parts === k)
+        const [entree, sortie] = [join(dossier, `${k}.json`), join(dossier, `${k}.txt`)]
+        writeFileSync(entree, JSON.stringify(liste))
+        await lancer('java', ['-cp', jar, join(ici, 'Comparer.java'), join(ici, 'passer.js'), entree, sortie])
+        const attendu: string[] = passer((h: () => number, a: (x: Annonce) => void) => new Moteur(h, a), liste)
+        const obtenu = readFileSync(sortie, 'utf8').split('\n')
+        expect(obtenu).toHaveLength(liste.length)
+        attendu.forEach((ligne, i) => expect(JSON.parse(obtenu[i]!)).toEqual(JSON.parse(ligne)))
+      }),
+    )
+  }, 120_000)
+
+  test('la vraie fenêtre montre le programme et répond aux clics', async () => {
+    const programme = 'Bouton b = new Bouton("Dire bonjour"); b.définirPosition(200, 100); b.ajouterCommande("tangara.écrire(\\"Élève, bonjour\\")"); Personnage p = new Personnage("chat"); p.définirPosition(100, 200);'
+    const jar = exporter('mon été', programme)
+    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', jar, join(ici, 'Cliquer.java'), '220', '115', process.env.TANGARA_IMAGE ?? join(dossier, 'fenetre.png')])
+    expect(stdout).toContain('TITRE mon été')
+    expect(stdout).toContain('MESSAGES Élève, bonjour')
+  }, 60_000)
+})

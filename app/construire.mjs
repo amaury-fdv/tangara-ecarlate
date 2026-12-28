@@ -1,8 +1,9 @@
 /** Fabrique Tangara dans dist/ : `interface` pour la page, `principal` pour la partie qui parle à l'ordinateur. */
 import react from '@vitejs/plugin-react'
-import { copyFileSync, rmSync } from 'node:fs'
+import { copyFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { jarSansProgramme } from './construire-export.mjs'
 
 const ici = (chemin) => fileURLToPath(new URL(chemin, import.meta.url))
 rmSync(ici('dist'), { recursive: true, force: true })
@@ -19,6 +20,8 @@ await Promise.all([
     }),
   ),
 ])
+
+writeFileSync(ici('dist/principal/lecteur.jar'), await jarSansProgramme())
 
 // Icône de la fenêtre sous Linux.
 copyFileSync(ici('src/ressources/icone.png'), ici('dist/interface/tangara.png'))

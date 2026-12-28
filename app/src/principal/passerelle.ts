@@ -13,6 +13,7 @@ const pont: Pont = {
   lire: demander('lire'),
   enregistrer: demander('enregistrer'),
   enregistrerSous: demander('enregistrerSous'),
+  exporter: demander('exporter'),
   renommer: demander('renommer'),
   montrerDossier: demander('montrerDossier'),
   garderSession: demander('garderSession'),

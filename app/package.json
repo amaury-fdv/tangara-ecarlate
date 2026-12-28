@@ -13,13 +13,16 @@
   "scripts": {
     "construire": "node construire.mjs",
     "types": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run tests/unites",
     "test:application": "npm run construire && playwright test",
-    "verifier": "npm run types && npm run test && npm run test:application",
+    "test:jar": "vitest run tests/export",
+    "verifier": "npm run types && npm run test && npm run test:jar && npm run test:application",
     "demarrer": "npm run construire && electron .",
     "installateur": "npm run construire && electron-builder"
   },
   "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/preset-env": "8.1.5",
     "@fontsource/atkinson-hyperlegible-mono": "6.0.0",
     "@fontsource/atkinson-hyperlegible-next": "6.0.0",
     "@playwright/test": "1.66.1",

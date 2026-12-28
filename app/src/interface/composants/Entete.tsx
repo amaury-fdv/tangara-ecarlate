@@ -31,6 +31,7 @@ export function Entete() {
       ['Ouvrir un dossier', touche('O'), () => app.ouvrirDossier()],
       ['Enregistrer', touche('S'), () => app.toutEnregistrer(), sansProgramme],
       ['Enregistrer sous', '', () => app.enregistrerSous(), sansProgramme],
+      ['Exporter en .jar', '', () => app.exporter(), sansProgramme],
       ['Renommer', '', () => app.changer({ renommage: actif }), sansProgramme],
       ['Voir ce dossier sur l\'ordinateur', '', () => app.montrerDossier()],
       ['Fermer l\'onglet', '', () => actif && app.fermer(actif), !actif],

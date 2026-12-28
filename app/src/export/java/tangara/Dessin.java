@@ -1,0 +1,198 @@
+package tangara;
+
+import static tangara.Moteur.nombre;
+import static tangara.Moteur.texte;
+
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Composite;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.RoundRectangle2D;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javax.imageio.ImageIO;
+import org.mozilla.javascript.Context;
+import org.mozilla.javascript.NativeArray;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
+
+/** Le dessin d'un objet. C'est l'équivalent de ObjetDessine dans src/interface/composants/Ecran.tsx : les deux vont ensemble. */
+abstract class Dessin {
+  private static final Color ENCRE = new Color(0x13232a);
+  private static final Font POLICE = new Font(Font.SANS_SERIF, Font.BOLD, 18);
+  private static final Map<String, Image> IMAGES = new HashMap<>();
+  /** Morceaux qui tournent : la valeur qui donne l'angle, et le point autour duquel tourner. */
+  private static final Map<String, String[]> MOBILES = Map.of(
+      "leftArm", new String[] {"brasGauche", "leftShoulder"},
+      "rightArm", new String[] {"brasDroit", "rightShoulder"},
+      "tail", new String[] {"queue", "tailBasis"});
+
+  final int id;
+  final double x, y, largeur, hauteur;
+
+  private Dessin(Scriptable d) {
+    id = (int) nombre(d, "id");
+    x = nombre(d, "x");
+    y = nombre(d, "y");
+    largeur = nombre(d, "largeur");
+    hauteur = nombre(d, "hauteur");
+  }
+
+  abstract void dessiner(Graphics2D g);
+
+  boolean estBouton() {
+    return false;
+  }
+
+  boolean cliquable(double px, double py) {
+    return px >= x && px < x + largeur && py >= y && py < y + hauteur;
+  }
+
+  static List<Dessin> lire(NativeArray scene, Scriptable squelettes) {
+    List<Dessin> dessins = new ArrayList<>();
+    for (Object o : scene) {
+      Scriptable d = (Scriptable) o;
+      switch (texte(d, "genre")) {
+        case "personnage": dessins.add(new Personnage(d, (Scriptable) ScriptableObject.getProperty(squelettes, texte(d, "modele")))); break;
+        case "texte": dessins.add(new Texte(d)); break;
+        case "bouton": dessins.add(new Bouton(d)); break;
+        default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
+      }
+    }
+    return dessins;
+  }
+
+  private static Color couleur(Scriptable d, Color sinon) {
+    Object c = ScriptableObject.getProperty(d, "couleur");
+    return c == null ? sinon : Color.decode(c.toString());
+  }
+
+  private static class Texte extends Dessin {
+    private final String[] lignes;
+    private final float taille;
+    private final Color couleur;
+
+    Texte(Scriptable d) {
+      super(d);
+      lignes = texte(d, "texte").split("\n", -1);
+      taille = (float) nombre(d, "tailleTexte");
+      couleur = Dessin.couleur(d, Color.BLACK);
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      g.setColor(couleur);
+      g.setFont(police(g, lignes, taille, largeur));
+      FontMetrics m = g.getFontMetrics();
+      double ligne = hauteur / lignes.length;
+      for (int i = 0; i < lignes.length; i++) g.drawString(lignes[i], (float) x, (float) (y + i * ligne + (ligne - m.getHeight()) / 2 + m.getAscent()));
+    }
+  }
+
+  private static class Bouton extends Dessin {
+    private final String contenu;
+    private final float taille;
+    private final Color fond;
+    private final boolean actif;
+
+    Bouton(Scriptable d) {
+      super(d);
+      contenu = texte(d, "texte");
+      taille = (float) nombre(d, "tailleTexte");
+      fond = Dessin.couleur(d, Color.WHITE);
+      actif = Context.toBoolean(ScriptableObject.getProperty(d, "actif"));
+    }
+
+    @Override
+    boolean estBouton() {
+      return actif;
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return actif && super.cliquable(px, py);
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      Composite avant = g.getComposite();
+      if (!actif) g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.45f));
+      Shape forme = new RoundRectangle2D.Double(x + 1, y + 1, largeur - 2, hauteur - 2, 14, 14);
+      g.setColor(fond);
+      g.fill(forme);
+      g.setColor(ENCRE);
+      g.setStroke(new BasicStroke(2));
+      g.draw(forme);
+      g.setColor(fond.getRed() * 0.299 + fond.getGreen() * 0.587 + fond.getBlue() * 0.114 > 140 ? Color.BLACK : Color.WHITE);
+      g.setFont(police(g, new String[] {contenu}, taille, largeur - 12));
+      FontMetrics m = g.getFontMetrics();
+      g.drawString(contenu, (float) (x + (largeur - m.stringWidth(contenu)) / 2), (float) (y + (hauteur - m.getHeight()) / 2 + m.getAscent()));
+      g.setComposite(avant);
+    }
+  }
+
+  /** La police change d'un ordinateur à l'autre : si le texte dépasse la place prévue par le moteur, on la réduit. */
+  private static Font police(Graphics2D g, String[] lignes, float taille, double place) {
+    Font police = POLICE.deriveFont(taille);
+    FontMetrics m = g.getFontMetrics(police);
+    int largeur = 1;
+    for (String ligne : lignes) largeur = Math.max(largeur, m.stringWidth(ligne));
+    return largeur <= place || place <= 0 ? police : police.deriveFont((float) (taille * place / largeur));
+  }
+
+  private static class Personnage extends Dessin {
+    private final List<Image> images = new ArrayList<>();
+    private final List<AffineTransform> places = new ArrayList<>();
+
+    Personnage(Scriptable d, Scriptable squelette) {
+      super(d);
+      Scriptable points = (Scriptable) ScriptableObject.getProperty(squelette, "points");
+      for (Object o : (NativeArray) ScriptableObject.getProperty(squelette, "elements")) {
+        Scriptable e = (Scriptable) o;
+        String nom = texte(e, "nom");
+        Image image = image(texte(d, "modele") + "/" + texte(e, "image"));
+        AffineTransform place = AffineTransform.getTranslateInstance(x + nombre(d, "margeGauche"), y + nombre(d, "margeHaut"));
+        String[] mobile = MOBILES.get(nom);
+        if (mobile != null) {
+          Scriptable pivot = (Scriptable) ScriptableObject.getProperty(points, mobile[1]);
+          place.rotate(Math.toRadians(nombre(d, mobile[0])), Context.toNumber(pivot.get(0, pivot)), Context.toNumber(pivot.get(1, pivot)));
+        } else if (nom.equals("chest")) place.translate(0, nombre(d, "torse"));
+        place.translate(nombre(e, "x"), nombre(e, "y"));
+        place.scale(nombre(e, "largeur") / image.getWidth(null), nombre(e, "hauteur") / image.getHeight(null));
+        images.add(image);
+        places.add(place);
+      }
+    }
+
+    /** Un personnage laisse passer les clics, comme dans Tangara. */
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      for (int i = 0; i < images.size(); i++) g.drawImage(images.get(i), places.get(i), null);
+    }
+
+    private static Image image(String nom) {
+      return IMAGES.computeIfAbsent(nom, cle -> {
+        try {
+          return ImageIO.read(Dessin.class.getResource("/personnages/" + cle));
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+      });
+    }
+  }
+}

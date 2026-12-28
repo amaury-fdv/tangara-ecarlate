@@ -14,6 +14,8 @@ export interface Pont {
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
+  /** Fabrique une petite application Java qui lance ce programme. Null si l'élève a annulé. */
+  exporter(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>

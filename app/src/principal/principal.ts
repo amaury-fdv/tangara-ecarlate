@@ -1,8 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { contenuDuJar } from './jar'
 import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 
@@ -183,6 +185,19 @@ function installerDemandes() {
     if (!choix.filePath) return null
     const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
     return essayer(() => enregistrerProgramme(chemin, contenu, false))
+  })
+  repondre('exporter', async (nom: string, contenu: string) => {
+    const titre = nom.replace(/\.tgr$/i, '')
+    const choix = await dialog.showSaveDialog(fenetre!, { title: 'Exporter en .jar', buttonLabel: 'Exporter', defaultPath: join(dossierOuvert(), `${titre}.jar`), filters: [{ name: 'Application Java', extensions: ['jar'] }] })
+    if (!choix.filePath) return null
+    const complet = /\.jar$/i.test(choix.filePath)
+    const chemin = complet ? choix.filePath : `${choix.filePath}.jar`
+    return essayer(async () => {
+      // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
+      if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
+      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu))
+      return fiche(chemin)
+    })
   })
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
   repondre('montrerDossier', async () => {

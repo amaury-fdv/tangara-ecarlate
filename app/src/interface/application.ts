@@ -1,3 +1,5 @@
+import { analyser } from '../langage'
+import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
 import { REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Pont, type Reglages, type Session } from '../principal/pont'
 
@@ -456,6 +458,20 @@ export class Application {
     this.changerProgramme(reponse.valeur.chemin, { surDisque: true, enregistrement: 'enregistre', message: null, heure: heureActuelle() })
     await this.actualiserListe()
     this.prevoirSession()
+  }
+
+  /** Un programme mal écrit n'est pas exporté : l'élève voit l'erreur tout de suite, pas ceux à qui il l'envoie. */
+  async exporter() {
+    const programme = this.programmeActif
+    if (!programme) return
+    try {
+      analyser(programme.contenu)
+    } catch (erreur) {
+      const affichee = versErreurAffichee(erreur, programme.contenu)
+      return this.changer({ plein: this.etat.plein && 'code', erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée sous ton programme, puis exporte-le.' })
+    }
+    const reponse = await this.pont.exporter(programme.nom, programme.contenu)
+    if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
   }
 
   /** Renvoie un message si le nom ne convient pas. */

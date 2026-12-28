@@ -2,3 +2,4 @@ node_modules/
 dist/
 resultats/
 installateurs/
+!src/export/lecteur.jar
