@@ -46,7 +46,7 @@ class Moteur {
   private ScheduledFuture<?> suite;
 
   Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro) {
-    sons = new Sons(ouvert -> EventQueue.invokeLater(() -> montrerMicro.accept(ouvert)));
+    sons = new Sons(ouvert -> EventQueue.invokeLater(() -> montrerMicro.accept(ouvert)), () -> fermerMicro("Le micro ne répond plus. Ce qui a été enregistré avant est gardé."));
     this.montrer = montrer;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
@@ -101,6 +101,11 @@ class Moteur {
 
   void repondre(int dialogue, int choix) {
     demander("{genre:'repondre',dialogue:" + dialogue + ",choix:" + choix + "}");
+  }
+
+  /** `probleme` est vide si l'élève l'a voulu. */
+  void fermerMicro(String probleme) {
+    demander("{genre:'fermerMicro',probleme:String(valeur)||null}", probleme);
   }
 
   void imageAffichee() {

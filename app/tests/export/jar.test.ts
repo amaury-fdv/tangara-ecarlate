@@ -113,8 +113,24 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     // Sans haut-parleur, le programme marche quand même, mais rien ne se compte.
     if (!process.env.CI) expect(stdout).toContain('SONS 2')
     rmSync(join(dossier, 'Ma note.wav'))
+    // L'avance prise par un son est le retard avec lequel on entend un changement de volume.
+    expect(Number(/AVANCE (\d+)/.exec(stdout)![1])).toBeLessThan(200)
     // Le fichier voyage maintenant à côté du .jar, et le micro ouvert se voit.
     expect(await ouvrir('micro', 'v = new Son("ma voix.wav"); v.supprimerAvant(100); tangara.écrire("retrouvé"); w = new Son(); w.enregistrer();', 5, 5)).toContain('MESSAGES retrouvé')
+  }, 60_000)
+
+  test('fermer le micro d\'un clic, ou en le débranchant, garde ce qu\'il a entendu', async () => {
+    const programme = 'v = new Son(); v.enregistrer(); k = new CommandesClavier(); k.ajouterCommande("a", "v.sauvegarderSon(\\"clic\\"); tangara.écrire(\\"gardé\\")");'
+    expect(await ouvrir('micro-clic', programme, 5, 5, 'micro:', 'touche:a')).toContain('MESSAGES gardé')
+    expect(lireWav(readFileSync(join(dossier, 'clic.wav')))!.mesures.length).toBeGreaterThan(44_100)
+    rmSync(join(dossier, 'clic.wav'))
+    expect(await ouvrir('micro-perdu', programme, 5, 5, 'debrancher:', 'touche:a')).toContain('MESSAGES Le micro ne répond plus. Ce qui a été enregistré avant est gardé.|gardé')
+    rmSync(join(dossier, 'clic.wav'))
+  }, 60_000)
+
+  test('la fenêtre d\'une erreur ne retarde pas les messages suivants', async () => {
+    const programme = 'b = new Bouton("Essai"); b.définirPosition(200, 100); b.ajouterCommande("x = rien;"); b.ajouterCommande("tangara.écrire(\\"suite\\")"); b.ajouterCommande("tangara.attendre(300); tangara.écrire(\\"fin\\")");'
+    expect(await ouvrir('ordre', programme, 220, 115)).toMatch(/MESSAGES .*rien.*\|suite\|fin/)
   }, 60_000)
 
   test('un tableau, et ses lignes qui défilent avec la molette', async () => {

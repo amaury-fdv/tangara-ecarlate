@@ -755,7 +755,7 @@ export class Application {
       const [joue, micro] = [bruits.some((b) => b.joue), bruits.some((b) => b.micro)]
       if (joue !== this.etat.joue || micro !== this.etat.micro) this.changer({ joue, micro })
     }
-    const sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), probleme })
+    const sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), microPerdu: () => dedans.demander({ genre: 'fermerMicro', probleme: 'Le micro ne répond plus. Ce qui a été enregistré avant est gardé.' }), probleme })
     const dedans = this.creerMoteur((annonce) => {
       if (annonce.genre === 'micro') return void suivreMicro(annonce)
       if (annonce.genre === 'image' && annonce.sons) sono.montrer(annonce.sons)
@@ -801,6 +801,11 @@ export class Application {
   /** Une musique continue après la fin du programme : l'élève peut l'arrêter. */
   couperSons() {
     for (const { moteur } of this.bruits.values()) moteur.demander({ genre: 'couperSons' })
+  }
+
+  /** Le programme peut finir sans fermer le micro. Ce qui est enregistré est gardé, comme avec arrêter(). */
+  fermerMicro() {
+    for (const { moteur, micro } of this.bruits.values()) if (micro) moteur.demander({ genre: 'fermerMicro', probleme: null })
   }
 
   /** Donne au moteur les images et les sons du dossier. Il attend cette liste avant de commencer, même si elle est vide. */

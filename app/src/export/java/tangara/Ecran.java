@@ -48,6 +48,7 @@ class Ecran extends JPanel {
   private final List<int[]> geste = new ArrayList<>();
   private Moteur moteur;
   private boolean micro;
+  private final java.awt.Rectangle signeMicro = new java.awt.Rectangle();
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
   Ecran() {
@@ -60,6 +61,11 @@ class Ecran extends JPanel {
       @Override
       public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
+        if (surMicro(e)) {
+          enfonce = null;
+          moteur.fermerMicro("");
+          return;
+        }
         enfonce = sous(e);
         if (enfonce != null && enfonce.suitSouris()) {
           if (e.getButton() == MouseEvent.BUTTON1) signaler("appui", e);
@@ -120,7 +126,7 @@ class Ecran extends JPanel {
       @Override
       public void mouseMoved(MouseEvent e) {
         Dessin d = sous(e);
-        setCursor(Cursor.getPredefinedCursor(d != null && d.montreMain() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+        setCursor(Cursor.getPredefinedCursor(surMicro(e) || d != null && d.montreMain() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
       }
     };
     addKeyListener(new KeyAdapter() {
@@ -330,23 +336,31 @@ class Ecran extends JPanel {
     repaint();
   }
 
-  /** Un signe rouge, tant que le micro écoute. */
+  /** Un signe rouge, tant que le micro écoute. Un clic dessus le ferme : le programme a pu finir sans le faire. */
   void montrerMicro(boolean ouvert) {
     micro = ouvert;
     repaint();
   }
 
+  private boolean surMicro(MouseEvent e) {
+    return micro && signeMicro.contains(e.getPoint());
+  }
+
   private void peindreMicro(Graphics2D g) {
     String texte = "Micro ouvert";
     g.setFont(getFont().deriveFont(java.awt.Font.BOLD, 14f));
-    int large = g.getFontMetrics().stringWidth(texte) + 38;
+    int large = g.getFontMetrics().stringWidth(texte) + 60;
     int x = getWidth() - large - 10;
+    signeMicro.setBounds(x, 10, large, 28);
     g.setColor(new Color(0x11191d));
     g.fillRoundRect(x, 10, large, 28, 14, 14);
     g.setColor(new Color(0xe5342c));
     g.fillOval(x + 10, 18, 12, 12);
     g.setColor(Color.WHITE);
     g.drawString(texte, x + 28, 29);
+    g.setStroke(new java.awt.BasicStroke(2f));
+    g.drawLine(x + large - 20, 20, x + large - 12, 28);
+    g.drawLine(x + large - 20, 28, x + large - 12, 20);
   }
 
   private double echelle() {

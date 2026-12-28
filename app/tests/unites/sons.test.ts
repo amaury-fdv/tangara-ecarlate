@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile, truncate } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { SONS_DEMO } from '../../src/aide/sons'
+import { lireSon } from '../../src/principal/fichiers'
 import { enregistrerSon, sonsDuDossier, sonsPourJar } from '../../src/principal/sons'
 import { couperWav, ecrireWav, lireWav, mesurerWav } from '../../src/principal/wav'
 import { Banc, erreur } from './aide'
@@ -144,6 +145,25 @@ describe('micro', () => {
       expect(b.micro).toEqual(['commencer', 'abandonner'])
     }
   })
+  test('le programme est fini : fermer le micro garde ce qu\'il a entendu', () => {
+    for (const [fin, messages] of [['', 0], ['x = inconnu;', 1]] as const) {
+      const b = new Banc().lancer(`v = new Son(); v.enregistrer(); ${fin}`, 1000)
+      b.demander({ genre: 'fermerMicro', probleme: null }).passer(50)
+      expect(b.micro).toEqual(['commencer', 'finir'])
+      b.demander({ genre: 'commande', source: 'v.écouter()', numero: 1 }).passer(50)
+      expect(b.sons).toMatchObject([{ source: 'micro:1' }])
+      // Un deuxième clic, trop tard, ne fait rien.
+      b.demander({ genre: 'fermerMicro', probleme: 'perdu' }).passer(50)
+      expect([b.micro.length, b.messages.length]).toEqual([2, messages])
+    }
+  })
+  test('micro débranché : ce qui précède est gardé, et le programme continue', () => {
+    const b = new Banc().lancer('v = new Son(); v.enregistrer(); tangara.attendre(1000); v.arrêter(); v.écouter(); tangara.écrire("suite");', 500)
+    b.demander({ genre: 'fermerMicro', probleme: 'Le micro ne répond plus.' }).passer(1000)
+    expect(b.micro).toEqual(['commencer', 'finir'])
+    expect(b.messages).toEqual(['Le micro ne répond plus.', 'suite'])
+    expect(b.sons).toMatchObject([{ source: 'micro:1' }])
+  })
   test('deux minutes au maximum, un seul enregistrement à la fois', () => {
     const b = new Banc().lancer('v = new Son(); v.enregistrer();', 119_000)
     expect(b.micro).toEqual(['commencer'])
@@ -237,5 +257,15 @@ describe('sons du dossier', () => {
     expect(entrees.map((e) => e.nom)).toEqual(['sons.json', 'sons/0.wav', 'sons/1.wav'])
     expect(JSON.parse(entrees[0]!.contenu.toString())[0]).toEqual({ nom: 'voix.wav', source: 'sons/0.wav', duree: 100 })
     expect(await sonsDuDossier('/n/existe/pas')).toEqual([])
+    // Trop gros : il n'est pas lu en entier, l'élève sait quoi faire, et le .jar se fait sans lui.
+    const [gros] = SONS_DEMO.map((s) => ({ ...s, nom: 'long.wav', tropGros: true as const }))
+    await truncate(join(dossier, 'voix.wav'), 106_000_000)
+    expect((await sonsDuDossier(dossier)).find((s) => s.nom === 'voix.wav')).toMatchObject({ tropGros: true })
+    await expect(lireSon(join(dossier, 'voix.wav'))).rejects.toThrow('il pèse 106 Mo. Tangara accepte 100 Mo au maximum.')
+    expect(JSON.parse((await sonsPourJar(dossier, 's = new Son("voix");'))[0]!.contenu.toString())).toContainEqual(expect.objectContaining({ nom: 'voix.wav', source: '', tropGros: true }))
+    const b = new Banc()
+    b.demander({ genre: 'images', numero: 1, images: [], sons: [gros!] })
+    b.lancer('x = 1;\ns = new Son("long");')
+    expect(b.erreurs).toMatchObject([{ ligne: 2, titre: 'le son "long.wav" est trop gros', aide: expect.stringContaining('100 Mo') }])
   })
 })

@@ -1,12 +1,13 @@
 import { constants, promises as fs, realpath } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
+import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
 import { estImage, estSon, IMAGES, DISPOSITION_DEPART, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
 export const TAILLE_MAX_IMAGE = 30_000_000
-export const TAILLE_MAX_SON = 100_000_000
+export const TAILLE_MAX_SON = SON_MAX_MO * 1_000_000
 /** Images d'un côté, sons de l'autre. */
 export const POIDS_MAX_JAR = 40_000_000
 const FICHIERS_MAX = 500
@@ -165,7 +166,8 @@ export async function lireMedia(chemin: string): Promise<string> {
 
 export async function lireSon(chemin: string): Promise<Wav> {
   if (typeof chemin !== 'string' || !isAbsolute(chemin) || !estSon(chemin)) throw new Error('Ce fichier n\'est pas un son que Tangara connaît.')
-  if ((await fs.stat(chemin)).size > TAILLE_MAX_SON) throw new Error('Ce son est trop gros pour Tangara.')
+  const { size } = await fs.stat(chemin)
+  if (size > TAILLE_MAX_SON) throw new Error(`Ce son est trop gros : il pèse ${Math.ceil(size / 1_000_000)} Mo. ${CONSEIL_SON_TROP_GROS}`)
   const wav = lireWav(await fs.readFile(chemin))
   if (!wav) throw new Error('Tangara n\'arrive pas à lire ce son.')
   return wav

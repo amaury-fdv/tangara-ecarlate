@@ -6,6 +6,8 @@ export interface Signes {
   /** Un son dure depuis un moment. */
   joue(actif: boolean): void
   micro(ouvert: boolean): void
+  /** Le micro s'est arrêté tout seul, par exemple parce qu'il est débranché. */
+  microPerdu(): void
   /** Un son n'a pas pu être écouté. */
   probleme(texte: string): void
 }
@@ -41,7 +43,7 @@ export class Sono {
   private static numeroVoix = 0
   /** Change à chaque ouverture et à chaque fermeture : une réponse tardive du système est alors ignorée. */
   private ouverture = 0
-  private micro: { flux: MediaStream; appareil: MediaRecorder; morceaux: Blob[]; limite: ReturnType<typeof setTimeout> } | null = null
+  private micro: { flux: MediaStream; appareil: MediaRecorder; morceaux: Blob[]; arrete: Promise<unknown>; limite: ReturnType<typeof setTimeout> } | null = null
   private readonly lireFichier: (source: string) => Promise<Wav>
   private readonly signes: Signes
 
@@ -161,7 +163,14 @@ export class Sono {
       const morceaux: Blob[] = []
       appareil.ondataavailable = (e) => void morceaux.push(e.data)
       const limite = setTimeout(() => this.eteindreMicro(), MICRO_MAX_MS)
-      this.micro = { flux, appareil, morceaux, limite }
+      const arrete = new Promise((suite) => (appareil.onstop = suite))
+      const micro = { flux, appareil, morceaux, arrete, limite }
+      this.micro = micro
+      for (const piste of flux.getTracks()) piste.onended = () => {
+        if (this.micro !== micro) return
+        this.eteindreMicro()
+        this.signes.microPerdu()
+      }
       const parti = new Promise((suite) => (appareil.onstart = suite))
       appareil.start()
       await parti
@@ -179,16 +188,10 @@ export class Sono {
   /** Ce qui a été enregistré, ou null si le micro n'était pas ouvert. */
   async finirMicro(): Promise<{ son: FichierSon | null; probleme: string | null }> {
     const { micro } = this
-    if (!micro) {
-      this.fermerMicro()
-      return { son: null, probleme: null }
-    }
-    if (micro.appareil.state !== 'inactive') {
-      const arrete = new Promise((suite) => (micro.appareil.onstop = suite))
-      this.eteindreMicro()
-      await arrete
-    }
+    // Tout de suite : pendant l'attente, un autre enregistrement peut commencer.
     this.fermerMicro()
+    if (!micro) return { son: null, probleme: null }
+    await micro.arrete
     try {
       const octets = await new Blob(micro.morceaux).arrayBuffer()
       const lu = await new OfflineAudioContext(1, 1, FREQUENCE_MICRO).decodeAudioData(octets)

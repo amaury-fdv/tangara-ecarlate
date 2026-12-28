@@ -1,8 +1,8 @@
 import { Attente, ErreurTangara, type Classe, type Objet } from '../langage'
-import type { FichierSon } from '../moteur/protocole'
+import { CONSEIL_SON_TROP_GROS, type FichierSon } from '../moteur/protocole'
 import type { Ecoute } from './ecoutes'
 import { chercherFichier, enregistrerFichier, type Sorte } from './fichiers'
-import type { Minuterie, Monde } from './monde'
+import type { Enregistreur, Minuterie, Monde } from './monde'
 
 const SONS: Sorte = {
   fins: ['wav'],
@@ -17,10 +17,17 @@ const SONS: Sorte = {
   remplacer: (nom) => `Le son ${nom} existe déjà. Le remplacer ?`,
   garder: 'Garder l\'ancien',
 }
+
+function chercherSon(monde: Monde, nom: string): FichierSon {
+  const fichier = chercherFichier(monde.sons, nom, SONS)
+  if (fichier.tropGros) throw new ErreurTangara(`le son "${fichier.nom}" est trop gros`, CONSEIL_SON_TROP_GROS)
+  return fichier
+}
+
 export const ENREGISTREMENT_MAX_MS = 120_000
 
 /** Un son : un fichier, ou la voix de l'élève. Il ne se voit pas à l'écran. */
-export class Son implements Objet, Minuterie {
+export class Son implements Enregistreur, Minuterie {
   readonly classe = CLASSE_SON
   /** Moment où l'enregistrement s'arrête de lui-même. */
   reveil: number | null = null
@@ -32,12 +39,14 @@ export class Son implements Objet, Minuterie {
   private gain = 0
   private muet = false
   private ecoute: Ecoute | null = null
+  /** Le micro est fermé, mais ce qu'il a entendu n'est pas encore arrivé. */
+  private attendu = false
   /** Où le son reprendra après une pause. */
   private pauseA: number | null = null
 
   constructor(monde: Monde, nom: string | null) {
     this.monde = monde
-    if (nom !== null) this.prendre(chercherFichier(monde.sons, nom, SONS))
+    if (nom !== null) this.prendre(chercherSon(monde, nom))
   }
 
   private get enregistre() {
@@ -76,19 +85,18 @@ export class Son implements Objet, Minuterie {
 
   /** Un enregistrement en cours se termine d'abord : l'action porte alors sur ce qu'il a donné. */
   private apres(action: () => Attente | void): Attente | void {
-    if (!this.enregistre) return action()
-    return this.finirEnregistrement(action)
+    if (this.enregistre) this.finir()
+    return this.attendu ? new Attente(0, () => !this.attendu, action) : action()
   }
 
-  private finirEnregistrement(suite: () => Attente | void): Attente {
+  finir() {
     this.reveil = null
     this.monde.micro = null
-    let fini = false
+    this.attendu = true
     this.monde.fermerMicro((fichier) => {
       if (fichier) this.prendre(fichier)
-      fini = true
+      this.attendu = false
     })
-    return new Attente(0, () => fini, suite)
   }
 
   private contenu(): FichierSon {
@@ -157,7 +165,7 @@ export class Son implements Objet, Minuterie {
   }
 
   charger(nom: string) {
-    const fichier = chercherFichier(this.monde.sons, nom, SONS)
+    const fichier = chercherSon(this.monde, nom)
     return this.apres(() => {
       this.taire()
       this.prendre(fichier)
@@ -168,6 +176,7 @@ export class Son implements Objet, Minuterie {
   enregistrer(): Attente | void {
     const { monde } = this
     if (this.enregistre) return monde.avertir(`${this.nom()} est déjà en train d'enregistrer.`, `Pour finir, écris ${this.nom()}.arrêter();`)
+    if (this.attendu) return new Attente(0, () => !this.attendu, () => this.enregistrer())
     if (monde.micro) throw new ErreurTangara('le micro sert déjà à un autre son', 'Arrête d\'abord l\'autre enregistrement avec arrêter().')
     this.taire()
     monde.micro = this
@@ -184,7 +193,7 @@ export class Son implements Objet, Minuterie {
 
   /** L'enregistrement dure depuis trop longtemps. */
   sonner() {
-    this.finirEnregistrement(() => undefined)
+    this.finir()
     this.monde.avertir(`${this.nom()} n'enregistre plus.`, 'Un enregistrement dure deux minutes au maximum.')
   }
 

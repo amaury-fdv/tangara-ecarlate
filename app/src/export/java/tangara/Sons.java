@@ -18,10 +18,8 @@ import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.Clip;
-import javax.sound.sampled.FloatControl;
-import javax.sound.sampled.LineEvent;
 import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.SourceDataLine;
 import javax.sound.sampled.TargetDataLine;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
@@ -36,6 +34,8 @@ class Sons {
   private static final boolean ESSAI = Boolean.getBoolean("tangara.essai");
   /** Combien de sons ont vraiment commencé : lu par les tests. */
   static volatile int joues;
+  /** La plus longue avance prise par un son, en millièmes de seconde : lue par les tests. */
+  static volatile int avance;
 
   /** Un son lu, prêt à être écouté. */
   static class Contenu {
@@ -48,7 +48,11 @@ class Sons {
     }
 
     int place(double ms) {
-      return (int) Math.max(0, Math.min(octets.length, (long) (ms * format.getFrameRate() / 1000) * format.getFrameSize()));
+      return place(ms, octets.length);
+    }
+
+    int place(double ms, int max) {
+      return (int) Math.max(0, Math.min(max, (long) (ms * format.getFrameRate() / 1000) * format.getFrameSize()));
     }
 
     /** Une mesure du premier canal, de -32768 à 32767. */
@@ -84,16 +88,18 @@ class Sons {
     t.setDaemon(true);
     return t;
   });
-  /** Les sons connus. Null : fini, ou impossible à écouter. */
-  private final Map<Integer, Clip> lectures = new HashMap<>();
+  /** Les sons connus. Null : impossible à écouter. */
+  private final Map<Integer, Voix> lectures = new HashMap<>();
   private static final Map<String, Contenu> LUS = new ConcurrentHashMap<>();
   private final Consumer<Boolean> signe;
+  private final Runnable perdu;
   private Ecouteur micro;
   private int numeroVoix;
 
-  /** `signe` reçoit vrai quand le micro s'ouvre, faux quand il se ferme. */
-  Sons(Consumer<Boolean> signe) {
+  /** `signe` reçoit vrai quand le micro s'ouvre, faux quand il se ferme. `perdu` : le micro s'est arrêté tout seul. */
+  Sons(Consumer<Boolean> signe, Runnable perdu) {
     this.signe = signe;
+    this.perdu = perdu;
   }
 
   // ----- Écouter -----
@@ -102,47 +108,89 @@ class Sons {
     fil.execute(() -> {
       for (Integer numero : List.copyOf(lectures.keySet())) {
         if (voulues.stream().anyMatch(v -> v.numero == numero)) continue;
-        Clip clip = lectures.remove(numero);
-        if (clip != null) clip.close();
+        Voix voix = lectures.remove(numero);
+        if (voix != null) voix.arreter();
       }
       for (Lecture v : voulues) {
         if (!lectures.containsKey(v.numero)) lectures.put(v.numero, jouer(v));
-        else if (lectures.get(v.numero) != null) regler(lectures.get(v.numero), v.volume);
+        else if (lectures.get(v.numero) != null) lectures.get(v.numero).volume = v.volume;
       }
     });
   }
 
   /** Null si on ne peut pas l'écouter, par exemple sans haut-parleur : le programme continue sans bruit. */
-  private Clip jouer(Lecture v) {
+  private Voix jouer(Lecture v) {
     Contenu contenu = lire(v.source);
     if (contenu == null) return null;
     int debut = contenu.place(v.depuis);
     int longueur = contenu.place(v.fin) - debut;
     if (longueur <= 0) return null;
     try {
-      Clip clip = AudioSystem.getClip();
-      clip.open(contenu.format, contenu.octets, debut, longueur);
-      regler(clip, v.volume);
-      clip.addLineListener(e -> {
-        // Pas ici : fermer un son depuis son propre fil peut tout bloquer.
-        if (e.getType() == LineEvent.Type.STOP) fil.execute(() -> {
-          clip.close();
-          if (lectures.get(v.numero) == clip) lectures.put(v.numero, null);
-        });
-      });
-      clip.start();
+      Voix voix = new Voix(contenu, debut, debut + longueur, v.volume);
+      voix.start();
       joues++;
-      return clip;
+      return voix;
     } catch (LineUnavailableException | IllegalArgumentException | IllegalStateException | SecurityException e) {
       return null;
     }
   }
 
-  private static void regler(Clip clip, double volume) {
-    if (!clip.isOpen() || !clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) return;
-    FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-    double decibels = volume <= 0 ? gain.getMinimum() : 20 * Math.log10(volume);
-    gain.setValue((float) Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), decibels)));
+  /**
+   * Un son en train de jouer, dans son propre fil. Le Clip de Java prend une seconde d'avance : un changement de volume
+   * s'entendrait aussi tard. Ici le son part par petits morceaux, et le volume est appliqué juste avant.
+   */
+  private static class Voix extends Thread {
+    private static final int AVANCE_MS = 100;
+    private static final int MORCEAU_MS = 10;
+    private final SourceDataLine ligne;
+    private final Contenu contenu;
+    private final int fin;
+    private int place;
+    volatile double volume;
+    private volatile boolean arretee;
+
+    Voix(Contenu contenu, int debut, int fin, double volume) throws LineUnavailableException {
+      super("son");
+      setDaemon(true);
+      setPriority(MAX_PRIORITY);
+      this.contenu = contenu;
+      this.fin = fin;
+      this.volume = volume;
+      place = debut;
+      ligne = AudioSystem.getSourceDataLine(contenu.format);
+      ligne.open(contenu.format, contenu.place(AVANCE_MS, Integer.MAX_VALUE));
+      avance = Math.max(avance, (int) (ligne.getBufferSize() / contenu.format.getFrameSize() * 1000L / (long) contenu.format.getFrameRate()));
+      ligne.start();
+    }
+
+    @Override
+    public void run() {
+      byte[] morceau = new byte[contenu.place(MORCEAU_MS, Integer.MAX_VALUE)];
+      double force = volume;
+      while (!arretee && place < fin) {
+        int n = Math.min(morceau.length, fin - place);
+        double voulue = volume;
+        for (int i = 0; i + 1 < n; i += 2) {
+          // D'un volume à l'autre peu à peu : un saut ferait un petit bruit.
+          int v = (int) Math.round(contenu.mesure(place + i) * (force + (voulue - force) * i / n));
+          v = Math.max(-32768, Math.min(32767, v));
+          morceau[i] = (byte) v;
+          morceau[i + 1] = (byte) (v >> 8);
+        }
+        force = voulue;
+        // Moins que demandé : la ligne vient d'être arrêtée, ou le haut-parleur est débranché.
+        if (ligne.write(morceau, 0, n) < n) break;
+        place += n;
+      }
+      if (!arretee) ligne.drain();
+      ligne.close();
+    }
+
+    void arreter() {
+      arretee = true;
+      ligne.stop();
+      ligne.flush();
+    }
   }
 
   /** Null si ce son ne peut pas être lu. */
@@ -170,10 +218,12 @@ class Sons {
   private static class Ecouteur extends Thread {
     private final TargetDataLine ligne;
     private final ByteArrayOutputStream entendu = new ByteArrayOutputStream();
+    private final Runnable perdu;
     private volatile boolean ouvert = true;
 
-    Ecouteur() throws LineUnavailableException {
+    Ecouteur(Runnable perdu) throws LineUnavailableException {
       super("micro");
+      this.perdu = perdu;
       setDaemon(true);
       ligne = ESSAI ? null : AudioSystem.getTargetDataLine(VOIX);
       if (ligne != null) {
@@ -191,6 +241,7 @@ class Sons {
         entendu.write(morceau, 0, n);
       }
       if (ligne != null) ligne.close();
+      if (ouvert && entendu.size() < MICRO_MAX) perdu.run();
     }
 
     private int note(byte[] morceau) {
@@ -225,7 +276,7 @@ class Sons {
       fermer();
       String probleme = null;
       try {
-        micro = new Ecouteur();
+        micro = new Ecouteur(perdu);
         micro.start();
         signe.accept(true);
       } catch (LineUnavailableException | IllegalArgumentException | SecurityException e) {

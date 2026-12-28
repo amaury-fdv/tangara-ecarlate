@@ -66,8 +66,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .entete.simple > button { flex: none; height: 40px; }
 .entete-nom, .entete-droite { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .entete-droite { min-width: max-content; justify-content: flex-end; }
-.micro-ouvert { flex: none; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 600; }
-.tangara .couper-son { flex: none; height: 34px; min-height: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tangara .micro-ouvert, .tangara .couper-son { flex: none; height: 34px; min-height: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tangara .micro-ouvert { font-weight: 600; }
 .micro-ouvert::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #e5342c; }
 .avis { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 18px; color: #13232a; background: #f3d27a; }
 .avis span { flex: 1; }

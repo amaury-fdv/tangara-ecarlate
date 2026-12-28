@@ -68,6 +68,12 @@ export interface Services {
   fermerMicro(suite: ((fichier: FichierSon | null) => void) | null): void
 }
 
+/** Un objet qui se sert du micro. */
+export interface Enregistreur extends Objet {
+  /** Ferme le micro et garde ce qu'il a entendu. */
+  finir(): void
+}
+
 /** Tout ce qui se trouve à l'écran, et ce que les objets peuvent demander au moteur. */
 export class Monde {
   private readonly objets = new Map<number, ObjetVisible>()
@@ -86,7 +92,7 @@ export class Monde {
   sons: FichierSon[] = []
   readonly ecoutes = new Ecoutes()
   /** L'objet qui enregistre, ou null si le micro est fermé. */
-  micro: Objet | null = null
+  micro: Enregistreur | null = null
   private readonly minuteries = new Set<Minuterie>()
   private fenetres: FenetreMonde[] = []
   /** Null tant que la réponse n'est pas arrivée. */

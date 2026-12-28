@@ -14,6 +14,8 @@ export type Demande =
   | { genre: 'microOuvert'; numero: number; probleme: string | null }
   /** Réponse à « micro » quand il finit, et à « enregistrerSon ». */
   | { genre: 'sonPret'; numero: number; son: FichierSon | null; probleme: string | null }
+  /** L'élève ferme le micro, ou le micro ne répond plus : `probleme` le dit. Ce qui est déjà enregistré est gardé. */
+  | { genre: 'fermerMicro'; probleme: string | null }
   /** Le programme est fini, mais sa musique continue : l'élève veut le silence. */
   | { genre: 'couperSons' }
   /** Le moteur répond toujours « arrete » : sans réponse, l'interface le remplace. */
@@ -59,6 +61,10 @@ export interface FichierImage {
   coupee?: true
 }
 
+/** En millions d'octets. */
+export const SON_MAX_MO = 100
+export const CONSEIL_SON_TROP_GROS = `Tangara accepte ${SON_MAX_MO} Mo au maximum. Garde seulement une partie du son avec un logiciel de son, ou choisis un autre fichier.`
+
 export interface FichierSon {
   /** Depuis le dossier du programme : « miaou.wav » ou « Sons/miaou.wav ». Vide si le son vient du micro. */
   nom: string
@@ -68,6 +74,8 @@ export interface FichierSon {
   duree: number
   /** Le fichier existe, mais Tangara ne sait pas le lire. */
   abimee?: true
+  /** Plus de SON_MAX_MO : il n'est jamais lu en entier. */
+  tropGros?: true
 }
 
 /** Un son qui doit s'entendre en ce moment. */

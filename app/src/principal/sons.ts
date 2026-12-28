@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { FichierSon } from '../moteur/protocole'
-import { ecrireSurement, lireSon, listerFichiers, nommesDAbord, POIDS_MAX_JAR } from './fichiers'
+import { ecrireSurement, lireSon, listerFichiers, nommesDAbord, POIDS_MAX_JAR, TAILLE_MAX_SON } from './fichiers'
 import type { Entree } from './jar'
 import { ecrireWav, mesurerWav, type Wav } from './wav'
 
@@ -21,7 +21,7 @@ async function mesurer(dossier: string, nom: string): Promise<FichierSon> {
     const { size } = await fichier.stat()
     const { buffer, bytesRead } = await fichier.read(Buffer.alloc(Math.min(size, DEBUT_LU)), 0, Math.min(size, DEBUT_LU), 0)
     const duree = mesurerWav(buffer.subarray(0, bytesRead), size)
-    return duree === null ? { nom, source, duree: 0, abimee: true } : { nom, source, duree }
+    return duree === null ? { nom, source, duree: 0, abimee: true } : { nom, source, duree, ...(size > TAILLE_MAX_SON ? { tropGros: true as const } : {}) }
   } finally {
     await fichier.close()
   }
@@ -44,7 +44,7 @@ export async function sonsPourJar(dossier: string, programme: string): Promise<E
   const liste: FichierSon[] = []
   let poids = 0
   for (const { fichier, nomme } of nommesDAbord(await sonsDuDossier(dossier), programme)) {
-    if (fichier.abimee) {
+    if (fichier.abimee || fichier.tropGros) {
       liste.push({ ...fichier, source: '' })
       continue
     }

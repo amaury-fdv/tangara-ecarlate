@@ -164,6 +164,10 @@ export class Moteur {
         this.repondre(demande.numero, son)
         return
       }
+      case 'fermerMicro':
+        if (this.monde.micro && demande.probleme) this.ajouterMessage({ genre: 'erreur', texte: demande.probleme })
+        this.monde.micro?.finir()
+        return
       case 'couperSons':
         this.monde.ecoutes.vider()
         return

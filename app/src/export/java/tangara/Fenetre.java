@@ -12,6 +12,7 @@ import java.util.Deque;
 import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
@@ -105,12 +106,14 @@ public class Fenetre extends JFrame {
     ecran.moteur().repondre(d.id, Boite.demander(this, d.texte, d.boutons));
   }
 
-  /** Une seule boîte à la fois : une erreur dans une boucle ne doit pas en ouvrir cent. */
+  /** Une seule boîte : une erreur dans une boucle ne doit pas en ouvrir cent. Elle n'arrête rien : les messages suivants arrivent, et le programme peut continuer. */
   private void expliquer(String erreur) {
     ajouter(erreur);
     if (erreurMontree) return;
     erreurMontree = true;
     cadrer();
-    JOptionPane.showMessageDialog(this, erreur, "Il y a une erreur dans le programme", JOptionPane.WARNING_MESSAGE);
+    JDialog boite = new JOptionPane(erreur, JOptionPane.WARNING_MESSAGE).createDialog(this, "Il y a une erreur dans le programme");
+    boite.setModal(false);
+    boite.setVisible(true);
   }
 }

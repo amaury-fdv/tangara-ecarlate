@@ -90,6 +90,42 @@ test('enregistrer sa voix, la réécouter et la garder', async ({ tangara: t }) 
   expect(mesures.length / frequence).toBeLessThan(2.5)
   expect(mesures.some((m) => Math.abs(m) > 1000)).toBe(true)
 
+  // Le programme finit sans fermer le micro : un clic sur le signe le ferme, et garde la voix.
+  await t.coller('voix = new Son();\nvoix.enregistrer();\ntangara.écrire("à toi");')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.getByTestId('journal')).toContainText('à toi')
+  await t.page.waitForTimeout(500)
+  await photo(t, 'son-micro-fini')
+  await t.bouton('Micro ouvert').click()
+  await expect(t.page.getByText('Micro ouvert')).toBeHidden()
+  await t.onglet('Commandes').click()
+  const commande = async (texte: string) => {
+    await t.page.getByLabel('Commande à essayer').fill(texte)
+    await t.page.keyboard.press('Enter')
+  }
+  await commande('voix.sauvegarderSon("clic")')
+  await expect(t.fichier('clic.wav')).toBeVisible()
+
+  // Le micro est débranché.
+  await t.page.evaluate(() => {
+    const demander = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (voulu) => {
+      const flux = await demander(voulu)
+      Object.assign(window, { debrancher: () => flux.getTracks().forEach((piste) => { piste.stop(); piste.dispatchEvent(new Event('ended')) }) })
+      return flux
+    }
+  })
+  await commande('autre = new Son(); autre.enregistrer()')
+  await expect(t.page.getByText('Micro ouvert')).toBeVisible()
+  await t.page.waitForTimeout(500)
+  await t.page.evaluate(() => (window as unknown as { debrancher: () => void }).debrancher())
+  await expect(t.page.getByText('Micro ouvert')).toBeHidden()
+  await t.onglet('Console').click()
+  await expect(t.page.getByTestId('journal')).toContainText('Le micro ne répond plus.')
+  await t.onglet('Commandes').click()
+  await commande('autre.sauvegarderSon("avant")')
+  await expect(t.fichier('avant.wav')).toBeVisible()
+
   // Arrêter le programme ferme le micro.
   await t.coller('voix = new Son();\nvoix.enregistrer();\ntangara.attendre(60000);')
   await t.bouton('Exécuter').click()

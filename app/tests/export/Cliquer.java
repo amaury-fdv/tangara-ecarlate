@@ -50,16 +50,17 @@ public class Cliquer {
         throw new RuntimeException(e);
       }
       System.out.println("TITRE " + f.getTitle());
-      System.out.println("SONS " + sons());
+      System.out.println("SONS " + lu("joues"));
+      System.out.println("AVANCE " + lu("avance"));
       System.out.println("TAILLE " + ecran.getWidth() + " " + ecran.getHeight());
       System.out.println("MESSAGES " + messages(f.getContentPane()).replace('\n', '|'));
     });
     System.exit(0);
   }
 
-  private static Object sons() {
+  private static Object lu(String nom) {
     try {
-      var joues = Class.forName("tangara.Sons").getDeclaredField("joues");
+      var joues = Class.forName("tangara.Sons").getDeclaredField(nom);
       joues.setAccessible(true);
       return joues.get(null);
     } catch (ReflectiveOperationException e) {
@@ -68,7 +69,13 @@ public class Cliquer {
   }
 
   private static void faire(Component ecran, String genre, String valeur) {
-    if (genre.equals("trait") || genre.equals("clic")) {
+    if (genre.equals("debrancher")) {
+      // Ce faux micro s'arrête quand on interrompt son fil.
+      for (Thread t : Thread.getAllStackTraces().keySet()) if (t.getName().equals("micro")) t.interrupt();
+    } else if (genre.equals("micro")) {
+      // Le signe « Micro ouvert », en haut à droite.
+      for (int sens : new int[] {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED}) ecran.dispatchEvent(new MouseEvent(ecran, sens, System.currentTimeMillis(), 0, ecran.getWidth() - 40, 24, 1, false, MouseEvent.BUTTON1));
+    } else if (genre.equals("trait") || genre.equals("clic")) {
       String[] points = valeur.split(" ");
       double k = ecran.getWidth() / 640.0;
       for (int i = 0; i <= points.length; i++) {

@@ -115,14 +115,14 @@ export function EnteteSimple() {
   )
 }
 
-/** Le micro ouvert se voit toujours. Une musique qui continue après le programme peut être coupée. */
+/** Le micro ouvert se voit toujours, et se ferme d'un clic. Une musique qui continue après le programme peut être coupée. */
 function Bruits() {
   const app = useApplication()
   const joue = useEtat((e) => e.joue)
   const micro = useEtat((e) => e.micro)
   return (
     <>
-      <span role="status" className={micro ? 'micro-ouvert' : ''}>{micro && 'Micro ouvert'}</span>
+      <span role="status">{micro && <button className="borde micro-ouvert" title="Fermer le micro" onClick={() => app.fermerMicro()}><span>Micro ouvert</span><Icone nom="fermer" trait={2} /></button>}</span>
       {joue && <button className="borde couper-son" onClick={() => app.couperSons()}><Icone nom="muet" trait={2} /><span>Couper le son</span></button>}
     </>
   )
