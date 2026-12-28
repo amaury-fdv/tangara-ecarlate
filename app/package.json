@@ -8,10 +8,11 @@
   "homepage": "https://github.com/colombbus/tangara",
   "desktopName": "tangara.desktop",
   "private": true,
+  "engines": { "node": ">=22.18" },
   "type": "module",
   "main": "dist/principal/principal.cjs",
   "scripts": {
-    "construire": "node construire.mjs",
+    "construire": "node --experimental-strip-types construire.mjs",
     "types": "tsc --noEmit",
     "test": "vitest run tests/unites",
     "test:application": "npm run construire && playwright test",

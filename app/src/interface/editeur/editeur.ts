@@ -5,6 +5,7 @@ import { LANGAGE, monaco } from './monaco'
 
 const ATTENTE_SOULIGNAGE_MS = 600
 const ATTENTE_SUGGESTIONS_MS = 250
+const ESSAIS_CLAVIER = 300
 
 interface Page {
   modele: monaco.editor.ITextModel
@@ -45,10 +46,10 @@ export class EditeurMonaco implements Editeur {
 
   fermer() {
     this.desabonner()
+    this.nePlusViser()
     clearTimeout(this.rappel)
     clearTimeout(this.soulignage)
     this.app.editeur = null
-    clearTimeout(this.soulignage)
     this.vue.dispose()
     for (const page of this.pages.values()) page.modele.dispose()
   }
@@ -74,14 +75,49 @@ export class EditeurMonaco implements Editeur {
     this.pageDe(chemin)?.modele.setValue(contenu)
   }
 
-  private visee = 0
+  private visee: ReturnType<typeof setTimeout> | undefined
+  /** Ce que l'élève tape avant que l'éditeur soit prêt. Null : rien à retenir. */
+  private avance: string | null = null
+
+  retenir() {
+    if (this.avance !== null) return
+    this.avance = ''
+    addEventListener('keydown', this.garderLettre, true)
+  }
+
   viser() {
-    this.nePlusViser()
-    this.visee = requestAnimationFrame(() => this.vue.focus())
+    clearTimeout(this.visee)
+    this.retenir()
+    this.visee = setTimeout(() => this.prendreLeClavier(ESSAIS_CLAVIER), 0)
   }
 
   nePlusViser() {
-    cancelAnimationFrame(this.visee)
+    clearTimeout(this.visee)
+    this.avance = null
+    removeEventListener('keydown', this.garderLettre, true)
+  }
+
+  /** La page peut mettre un moment à montrer l'éditeur : tant qu'il est caché, il ne peut pas prendre le clavier. */
+  private prendreLeClavier(essais: number) {
+    this.vue.focus()
+    if (essais > 0 && !this.vue.getContainerDomNode().contains(document.activeElement)) {
+      this.visee = setTimeout(() => this.prendreLeClavier(essais - 1), 10)
+      return
+    }
+    const texte = this.avance
+    this.nePlusViser()
+    if (texte && this.vue.getModel()) this.vue.trigger('keyboard', 'type', { text: texte })
+  }
+
+  private readonly garderLettre = (e: KeyboardEvent) => {
+    // Sous Windows, AltGr compte aussi comme Ctrl : il sert à écrire { et #.
+    if (this.avance === null || ((e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph'))) return
+    if ([...e.key].length === 1) this.avance += e.key
+    else if (e.key === 'Enter') this.avance += '\n'
+    else if (e.key === 'Backspace') this.avance = [...this.avance].slice(0, -1).join('')
+    else return
+    e.preventDefault()
+    e.stopImmediatePropagation()
   }
 
   private pageDe(chemin: string): Page | undefined {

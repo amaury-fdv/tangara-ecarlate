@@ -6,7 +6,7 @@ Une seule base de code en TypeScript, avec Electron et Monaco (l'éditeur de VS 
 
 ## Commandes
 
-Il faut Node (développé et testé avec la version 26), puis `npm ci` (qui, contrairement à `npm install`, ne réécrit pas `package-lock.json`). Pour `npm run verifier` et pour changer l'export, il faut aussi un JDK 11 ou plus récent.
+Il faut Node 22.18 ou plus récent (développé et testé avec la version 26), puis `npm ci` (qui, contrairement à `npm install`, ne réécrit pas `package-lock.json`). Pour `npm run verifier` et pour changer l'export, il faut aussi un JDK 11 ou plus récent.
 
 | Commande | Effet |
 | --- | --- |

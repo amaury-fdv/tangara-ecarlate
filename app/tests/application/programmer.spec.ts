@@ -14,6 +14,24 @@ test('écrire un programme avec l\'aide, puis l\'exécuter', async ({ tangara: t
   await expect(t.page.getByRole('contentinfo')).toContainText('Programme terminé')
 })
 
+test('les lettres tapées avant que l\'éditeur soit prêt ne sont pas perdues', async ({ tangara: t }) => {
+  // Aucune attente entre le clic et la frappe, et un ordinateur qui met une demi-seconde à trouver un nom de fichier.
+  await t.app.evaluate(({ ipcMain }) => {
+    const { _invokeHandlers: actions } = ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> }
+    const [nom, action] = [...actions].find(([n]) => n.endsWith('proposer'))!
+    actions.set(nom, async (...a) => {
+      await new Promise((suite) => setTimeout(suite, 500))
+      return action(...a)
+    })
+  })
+  await t.page.getByRole('main').getByRole('button', { name: 'Nouveau fichier' }).click()
+  await t.page.keyboard.type('minoux')
+  await t.page.keyboard.press('Backspace')
+  await t.page.keyboard.type(' = new Personnage("chat");\nminou.avancer(10);', { delay: 15 })
+  await expect.poll(t.code).toBe('minou = new Personnage("chat");\nminou.avancer(10);')
+  await expect.poll(t.programmes).toEqual(['sans-titre.tgr'])
+})
+
 test('la liste de suggestions s\'ouvre même si Monaco l\'oublie', async ({ tangara: t }) => {
   await t.nouveau('minou = new Personnage("chat");\n')
   // Monaco se croit au milieu d'une lettre composée : il n'ouvre plus la liste pendant la frappe.

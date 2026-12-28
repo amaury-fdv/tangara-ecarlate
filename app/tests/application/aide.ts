@@ -58,7 +58,7 @@ export class Tangara {
   }
 
   /** Texte de l'éditeur, tel qu'affiché. */
-  async code() {
+  code = async () => {
     const lignes = await this.page.locator('.monaco-editor .view-line').evaluateAll((l) => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((x) => x.textContent))
     return lignes.join('\n').replaceAll('\u00a0', ' ')
   }

@@ -42,8 +42,16 @@ export function positionVersLigne(source: string, position: number): { ligne: nu
 
 /** Retire les accents : `écrire` et `ecrire` désignent la même commande. */
 export function sansAccents(texte: string): string {
-  return texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  // Le programme cherche les mêmes noms des milliers de fois.
+  let court = DEJA_VUS.get(texte)
+  if (court === undefined) {
+    court = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    if (DEJA_VUS.size >= 2000) DEJA_VUS.clear()
+    if (texte.length <= 100) DEJA_VUS.set(texte, court)
+  }
+  return court
 }
+const DEJA_VUS = new Map<string, string>()
 
 function distance(a: string, b: string): number {
   let precedente = Array.from({ length: b.length + 1 }, (_, i) => i)

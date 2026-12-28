@@ -8,9 +8,9 @@ export class Lecteur {
   private fil: Worker
   private minuterie: ReturnType<typeof setTimeout> | undefined
   private readonly recevoir: (annonce: Annonce) => void
-  private readonly perdu: () => void
+  private readonly perdu: (seul: boolean) => void
 
-  constructor(recevoir: (annonce: Annonce) => void, perdu: () => void) {
+  constructor(recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void) {
     this.recevoir = recevoir
     this.perdu = perdu
     this.fil = this.creer()
@@ -24,7 +24,7 @@ export class Lecteur {
   arreter() {
     this.demander({ genre: 'arreter' })
     clearTimeout(this.minuterie)
-    this.minuterie = setTimeout(() => this.remplacer(), DELAI_ARRET_MS)
+    this.minuterie = setTimeout(() => this.remplacer(false), DELAI_ARRET_MS)
   }
 
   fermer() {
@@ -43,16 +43,16 @@ export class Lecteur {
     }
     fil.onerror = (evenement) => {
       evenement.preventDefault()
-      if (fil === this.fil) this.remplacer()
+      if (fil === this.fil) this.remplacer(true)
     }
     return fil
   }
 
-  private remplacer() {
+  private remplacer(seul: boolean) {
     clearTimeout(this.minuterie)
     this.fil.terminate()
     this.fil = this.creer()
-    this.perdu()
+    this.perdu(seul)
   }
 }
 

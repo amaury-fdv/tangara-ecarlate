@@ -118,7 +118,7 @@ describe('objets', () => {
 test('des textes immenses sont coupés avant d\'arriver à l\'interface', () => {
   const banc = new Banc()
   banc.accuser = false
-  banc.usure = 0.01
+  banc.usure = 0.05
   banc.lancer('String s = "a"; while (s.length() < 500000) s = s + s; while (true) tangara.écrire(s);', 200)
   banc.demander({ genre: 'imageAffichee' }).passer(50)
   expect(banc.messages.some((m) => m.includes('texte coupé : il a 524288 caractères'))).toBe(true)

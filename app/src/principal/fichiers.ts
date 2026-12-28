@@ -7,6 +7,7 @@ const TAILLE_MAX = 5_000_000
 const TAILLE_MAX_IMAGE = 30_000_000
 const ENTETE = '//<tangara version="1.0" encoding="UTF-8">//\n'
 const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/[^\n]*\r?\n?/
+const OCCUPE = 'Ce fichier est ouvert dans un autre logiciel. Ferme-le dans ce logiciel, puis réessaie.'
 const NOMS_INTERDITS = /^(con|prn|aux|nul|com\d|lpt\d)$/i
 
 /** Les anciens Tangara écrivaient dans l'encodage de l'ordinateur, indiqué sur la première ligne. */
@@ -83,7 +84,12 @@ async function remplacer(source: string, cible: string) {
     try {
       return await fs.rename(source, cible)
     } catch (erreur) {
-      if (essai >= 6 || !['EPERM', 'EACCES', 'EBUSY'].includes((erreur as NodeJS.ErrnoException).code ?? '')) throw erreur
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes((erreur as NodeJS.ErrnoException).code ?? '')) throw erreur
+      if (essai >= 6) {
+        // On vient d'écrire juste à côté : si ce fichier n'est pas protégé, c'est qu'un autre logiciel le tient.
+        const libre = await fs.access(cible, constants.W_OK).then(() => true, () => false)
+        throw libre ? new Error(OCCUPE) : erreur
+      }
       await new Promise((suite) => setTimeout(suite, 30 * 2 ** essai))
     }
   }
@@ -268,6 +274,7 @@ export function messagePourEleve(erreur: unknown): string {
   switch ((erreur as NodeJS.ErrnoException).code) {
     case 'ENOENT': return 'Le fichier ou le dossier n\'existe plus.'
     case 'EACCES': case 'EPERM': case 'EROFS': return 'Tangara n\'a pas le droit d\'écrire à cet endroit.'
+    case 'EBUSY': return OCCUPE
     case 'ENOSPC': case 'EDQUOT': return 'Il n\'y a plus de place sur le disque.'
     case undefined: return erreur instanceof Error ? erreur.message : 'Un problème est survenu.'
     default: return 'Le disque ne répond pas.'

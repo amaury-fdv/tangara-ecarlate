@@ -83,10 +83,12 @@ class FauxPont {
 let pont: FauxPont
 let demandes: Demande[]
 let annoncer: (a: Annonce) => void
+let perdre: (seul: boolean) => void
 const lancer = async () => {
   demandes = []
-  const app = new Application(pont as unknown as Pont, (recevoir) => {
+  const app = new Application(pont as unknown as Pont, (recevoir, perdu) => {
     annoncer = recevoir
+    perdre = perdu
     return { demander: (d) => void demandes.push(d), arreter: () => void demandes.push({ genre: 'arreter' }), fermer: () => undefined }
   })
   await app.demarrer()
@@ -303,13 +305,25 @@ describe('exécution', () => {
   })
 })
 
+test('un programme qui s\'arrête de lui-même dit pourquoi', async () => {
+  const app = await lancer()
+  await app.nouveau('x = 1;')
+  app.executer()
+  perdre(false)
+  expect(app.etat.messages).toEqual([])
+  app.executer()
+  perdre(true)
+  expect(app.etat.messages[0]).toMatchObject({ genre: 'erreur', texte: expect.stringContaining('trop de mémoire') })
+  expect(app.etat).toMatchObject({ marche: 'repos', bas: 'messages' })
+})
+
 describe('mode construction', () => {
   const texte = { genre: 'texte' as const, id: 1, nom: 't', classe: 'Texte', x: 10, y: 20, largeur: 50, hauteur: 30, texte: 'a', tailleTexte: 20, couleur: '#000000', largeurTexte: 100, rogne: false, main: false }
   const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, titre: null, dialogue: null, clavier: false, scene: [{ ...texte, x }] })
   const enConstruction = async (source: string) => {
     const app = await lancer()
     await app.nouveau(source)
-    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, viser: () => undefined, nePlusViser: () => undefined }
+    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, nePlusViser: () => undefined }
     app.executer()
     const numero = demandes.findLast((d) => d.genre === 'executer')!.numero
     const recevoir = (a: Annonce) => annoncer(a.genre === 'image' ? { ...a, programme: numero } : a)

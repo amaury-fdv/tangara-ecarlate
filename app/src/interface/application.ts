@@ -107,7 +107,9 @@ export interface Modification {
 export interface Editeur {
   modifier(chemin: string, modifications: Modification[]): void
   remplacer(chemin: string, contenu: string): void
-  /** Met le curseur dans le code, au prochain affichage. */
+  /** Garde les lettres tapées jusqu'à « viser » : l'élève n'attend pas que l'éditeur soit prêt. */
+  retenir(): void
+  /** Met le curseur dans le code dès qu'il est affiché, puis y écrit les lettres retenues. */
   viser(): void
   nePlusViser(): void
 }
@@ -117,7 +119,7 @@ export interface Moteur {
   arreter(): void
   fermer(): void
 }
-export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: () => void) => Moteur
+export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void) => Moteur
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
@@ -159,7 +161,7 @@ export class Application {
   constructor(pont: Pont, creerMoteur: CreerMoteur) {
     this.pont = pont
     this.creerMoteur = creerMoteur
-    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), () => this.moteurPerdu())
+    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), (seul) => this.moteurPerdu(seul))
   }
 
   // ----- État -----
@@ -488,7 +490,14 @@ export class Application {
   }
 
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
-    const fiche = await this.pont.proposer(await this.endroit(), nom, Object.keys(this.etat.programmes))
+    this.editeur?.retenir()
+    let fiche: Fiche
+    try {
+      fiche = await this.pont.proposer(await this.endroit(), nom, Object.keys(this.etat.programmes))
+    } catch (erreur) {
+      this.editeur?.nePlusViser()
+      throw erreur
+    }
     this.ajouterProgramme({ ...fiche, contenu }, false, contenu ? 'attente' : 'enregistre')
     if (contenu) this.prevoirEnregistrement(fiche.chemin)
   }
@@ -756,9 +765,12 @@ export class Application {
     this.changer({ commandes: garderFin([...this.etat.commandes, ...lignes], COMMANDES_MAX) })
   }
 
-  private moteurPerdu() {
+  /** `seul` : le programme s'est arrêté de lui-même, sans que l'élève l'ait demandé. */
+  private moteurPerdu(seul: boolean) {
     this.dernierPlacement = 0
     this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
+    if (seul) this.ajouterMessages([{ genre: 'erreur', texte: 'Ce programme a demandé trop de mémoire : Tangara l\'a arrêté. Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
+    if (seul && !this.messagesPourCommandes) this.changer({ bas: 'messages' })
     this.cheminLance = null
   }
 

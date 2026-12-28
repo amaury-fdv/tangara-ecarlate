@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -112,4 +112,19 @@ test('un même fichier a toujours le même chemin', async () => {
   const minuscules = vrai.replace('Jeu', 'jeu')
   if (await fs.access(minuscules).then(() => true, () => false)) expect(await vraiChemin(minuscules)).toBe(vrai)
   expect(await vraiChemin(join(dossier, 'absent.tgr'))).toBe(join(dossier, 'absent.tgr'))
+})
+
+test('un fichier tenu par un autre logiciel ne passe pas pour un manque de droits', async () => {
+  const chemin = join(dossier, 'jeu.tgr')
+  await fs.writeFile(chemin, 'avant')
+  const remplacer = vi.spyOn(fs, 'rename').mockRejectedValue(Object.assign(new Error(), { code: 'EPERM' }))
+  try {
+    expect(messagePourEleve(await ecrireSurement(chemin, Buffer.from('après')).catch((e) => e))).toContain('ouvert dans un autre logiciel')
+    await fs.chmod(chemin, 0o444)
+    expect(messagePourEleve(await ecrireSurement(chemin, Buffer.from('après')).catch((e) => e))).toContain('pas le droit')
+  } finally {
+    remplacer.mockRestore()
+    await fs.chmod(chemin, 0o644)
+  }
+  expect(await fs.readdir(dossier)).toEqual(['jeu.tgr'])
 })

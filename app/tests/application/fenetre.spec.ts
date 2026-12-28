@@ -45,6 +45,6 @@ test('sur un petit écran, le programme reste visible sous une erreur', async ({
   await t.nouveau('minou = new Personnage("chat");\nminou.avence(100);')
   await t.bouton('Exécuter').click()
   await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 2')
-  expect((await t.page.getByTestId('editeur').boundingBox())!.height).toBeGreaterThan(89)
+  expect((await t.page.getByTestId('editeur').boundingBox())!.height).toBeGreaterThan(119)
   await expect(t.bouton('Essayer')).toBeInViewport({ ratio: 1 })
 })

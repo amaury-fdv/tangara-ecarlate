@@ -7,14 +7,14 @@ test('tout est enregistré sans rien faire, et rouvert au démarrage', async ({ 
   await t.fermer()
   await t.lancer()
   await expect(t.page.getByText('Ton travail est là.')).toBeVisible()
-  expect(await t.code()).toBe('int été = 1;')
+  await expect.poll(t.code).toBe('int été = 1;')
   await t.bouton('Réglages').click()
   await t.page.getByLabel('Rouvrir mon dernier programme au démarrage').uncheck()
   await t.fermer()
   await t.lancer()
   await expect(t.page.getByRole('heading', { name: 'Premiers pas' })).toBeVisible()
   await t.fichier('sans-titre.tgr').click()
-  expect(await t.code()).toBe('int été = 1;')
+  await expect.poll(t.code).toBe('int été = 1;')
 })
 
 test('fermer juste après la dernière lettre ne perd rien', async ({ tangara: t }) => {
@@ -28,7 +28,7 @@ test('coupure de courant une seconde après la dernière frappe', async ({ tanga
   await t.page.waitForTimeout(1000)
   await t.couper()
   await t.lancer()
-  expect(await t.code()).toBe('// avant la coupure')
+  await expect.poll(t.code).toBe('// avant la coupure')
   expect(await t.programmes()).toEqual(['sans-titre.tgr'])
 })
 
@@ -82,7 +82,7 @@ test('dossier interdit : l\'élève est prévenu, et rien n\'est perdu', async (
   await t.couper()
   await chmod(programmes, 0o700)
   await t.lancer()
-  expect(await t.code()).toBe('// précieux')
+  await expect.poll(t.code).toBe('// précieux')
   await expect.poll(() => t.lire('sans-titre.tgr').catch(() => '')).toContain('// précieux')
 })
 

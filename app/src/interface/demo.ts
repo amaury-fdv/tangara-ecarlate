@@ -28,7 +28,7 @@ export class Demo {
   constructor(code: string, creerMoteur: CreerMoteur, surCode: (code: string) => void) {
     this.etat = { code, marche: 'repos', ligne: null, erreur: null, scene: [], dialogue: null, clavier: false, dit: null }
     this.surCode = surCode
-    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), () => this.oublier())
+    this.moteur = creerMoteur((annonce) => this.recevoir(annonce), (seul) => this.oublier(seul))
   }
 
   abonner = (suite: () => void) => {
@@ -96,9 +96,9 @@ export class Demo {
   }
 
   /** Le moteur a été remplacé : ses objets n'existent plus. */
-  private oublier() {
+  private oublier(seul: boolean) {
     this.codeLance = null
     this.enAttente = null
-    this.changer({ marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false })
+    this.changer({ marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, ...(seul ? { dit: { texte: 'Ce programme a demandé trop de mémoire. Vérifie que tes boucles s\'arrêtent bien.', erreur: true } } : {}) })
   }
 }
