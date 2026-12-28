@@ -1,5 +1,5 @@
 import { ErreurTangara, type Objet } from '../langage'
-import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type DemandeArbre, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type ReponseArbre, type ReponseProgramme, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
+import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type DemandeArbre, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type ReponseArbre, type ReponseProgramme, type ReponseVideo, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
 import type { Cadre } from './cadre'
 import { Ecoutes } from './ecoutes'
 import { Masque } from './masque'
@@ -25,6 +25,8 @@ export interface ObjetVisible extends Objet {
   /** L'élève a arrêté le programme. */
   immobiliser?(): void
   souris?(etape: EtapeSouris, x: number, y: number): void
+  /** L'élève ne veut plus rien entendre. */
+  couper?(): void
 }
 
 /** Un objet qui agit de lui-même à un moment choisi, comme Minuteur. */
@@ -70,6 +72,7 @@ export interface Services {
   garderPhoto(nom: string, largeur: number, hauteur: number, pixels: Pixels): FichierImage
   choisirFichier(enregistrer: boolean, suite: (choix: FichierChoisi | null) => void): void
   lireProgramme(nom: string, suite: (reponse: ReponseProgramme) => void): void
+  lireVideo(nom: string, suite: (reponse: ReponseVideo) => void): void
   /** Lance un programme entier. Renvoie de quoi savoir s'il est fini. */
   charger(monde: Monde, nom: string, source: string): () => boolean
   /** Arrête tout ce qui s'exécute dans cette fenêtre. */
@@ -148,6 +151,7 @@ export class Monde {
   readonly enregistrerSon: Services['enregistrerSon']
   readonly fichierArbre: Services['fichierArbre']
   readonly lireProgramme: Services['lireProgramme']
+  readonly lireVideo: Services['lireVideo']
   readonly ouvrirMicro: Services['ouvrirMicro']
   readonly fermerMicro: Services['fermerMicro']
 
@@ -168,6 +172,7 @@ export class Monde {
     this.enregistrerSon = services.enregistrerSon
     this.fichierArbre = services.fichierArbre
     this.lireProgramme = services.lireProgramme
+    this.lireVideo = services.lireVideo
     this.ouvrirMicro = services.ouvrirMicro
     this.fermerMicro = services.fermerMicro
   }
@@ -177,7 +182,11 @@ export class Monde {
   set change(change: boolean) { this.partage.change = change }
   /** Vrai après tangara.pause() : les objets ne bougent plus. */
   get fige() { return this.partage.fige }
-  set fige(fige: boolean) { this.partage.fige = fige }
+  set fige(fige: boolean) {
+    // Les vidéos s'arrêtent aussi.
+    if (fige !== this.partage.fige) this.partage.change = true
+    this.partage.fige = fige
+  }
   /** Temps passé en millisecondes, sans compter les pauses. */
   get temps() { return this.partage.temps }
   /** Les images du dossier du programme. */
@@ -403,6 +412,12 @@ export class Monde {
     if (this.fige) return null
     const moments = this.mondes.flatMap((monde) => [...monde.minuteries]).flatMap((m) => m.reveil ?? [])
     return moments.length === 0 ? null : Math.max(0, Math.min(...moments) - this.temps)
+  }
+
+  /** Arrête les sons et les vidéos. */
+  couperSons() {
+    this.ecoutes.vider()
+    for (const m of this.mondes) for (const objet of m.objets.values()) objet.couper?.()
   }
 
   /** Affiche la question dès que les précédentes sont fermées. */

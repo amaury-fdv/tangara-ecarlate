@@ -8,6 +8,7 @@ const JPG: Morceau[] = [
   ['M6 14.5l3.5-4.5 3 3 2-2 3.5 3.5z', 'jpg'],
   ['M8 6.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z', 'jpg'],
 ]
+const VIDEO: Morceau[] = [['M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5zM9.5 8.2v7.6l6.5-3.8z', 'video']]
 const ICONES: Record<string, Morceau[]> = {
   tgr: [
     ['M22.5 21.5l-3.2-1-5.3-3.4C8 17.6 4.8 14 4.7 9.6L1.2 8.2l3.9-1.6C6 4 8 2.4 10.5 2.5c3 .1 4.9 1.9 5.7 4.7l2 6.7z', 'oiseau'],
@@ -26,6 +27,10 @@ const ICONES: Record<string, Morceau[]> = {
   bmp: [['M3 3h6v6H3zM15 3h6v6h-6zM9 9h6v6H9zM3 15h6v6H3zM15 15h6v6h-6z', 'bmp'], ['M9 3h6v6H9zM3 9h6v6H3zM15 9h6v6h-6zM9 15h6v6H9z', 'bmp2']],
   webp: [['M4 4h11l7 7v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4.5 6.5v11h15V12H14V6.5z', 'webp'], ['M6 16.5l3.8-5 3.2 3.5 1.5-1.5 3 3z', 'webp']],
   wav: [['M9 4.5l11-2.5v14.2a3.3 2.9 0 1 1-2-2.7V7.2l-7 1.6v9.4a3.3 2.9 0 1 1-2-2.7z', 'wav']],
+  mov: VIDEO,
+  mp4: VIDEO,
+  m4v: VIDEO,
+  webm: VIDEO,
   fiche: [['M3 4.5C6 3.3 9 3.5 11.3 5v15C9 18.6 6 18.4 3 19.5zM21 4.5c-3-1.2-6-1-8.3.5v15c2.3-1.4 5.3-1.6 8.3-.5z', 'fiche']],
   dossier: [[DOSSIER, 'dossier']],
   dossierOuvert: [['M2.5 5.5A1.5 1.5 0 0 1 4 4h5.2l2.3 2.5H19A1.5 1.5 0 0 1 20.5 8v1.5H7L3.8 19.8A1.5 1.5 0 0 1 2.5 18.5z', 'dossier'], ['M8 11h15l-3 9H5z', 'dossier']],

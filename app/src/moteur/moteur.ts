@@ -125,6 +125,7 @@ export class Moteur {
       choisirFichier: (enregistrer, suite) => this.annoncer({ genre: 'choisirFichier', numero: this.attendre(suite), enregistrer }),
       fichierArbre: (demande, suite) => this.annoncer({ genre: 'arbre', numero: this.attendre(suite), demande }),
       lireProgramme: (nom, suite) => this.annoncer({ genre: 'lireProgramme', numero: this.attendre(suite), nom }),
+      lireVideo: (nom, suite) => this.annoncer({ genre: 'lireVideo', numero: this.attendre(suite), nom }),
       charger: (monde, nom, source) => {
         this.charges.set(source, nom)
         const tache = this.lancer('evenement', source, { monde, max: ENCHAINEES_MAX })
@@ -200,7 +201,7 @@ export class Moteur {
         this.monde.micro?.finir()
         return
       case 'couperSons':
-        this.monde.ecoutes.vider()
+        this.monde.couperSons()
         return
       case 'photoPrise':
         this.repondre(demande.numero, demande.pixels)
@@ -209,6 +210,7 @@ export class Moteur {
         this.repondre(demande.numero, demande.choix)
         return
       case 'programmeLu':
+      case 'videoLue':
         this.repondre(demande.numero, demande.reponse)
         return
       case 'fermerFenetre':

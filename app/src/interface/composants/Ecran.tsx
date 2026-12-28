@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierImage, type Geste } from '../../moteur/protocole'
 import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from '../dessins'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
+import { suivre } from '../video'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, Oiseau, useApplication, useEtat } from './commun'
 import { Atelier, Prises, Regles, type Glisse, type Vue } from './Construction'
@@ -260,6 +261,7 @@ function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste
   if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={cliquer}>{d.texte}</div>
   if (d.genre === 'figure') return <Figure d={d} place={place} />
   if (d.genre === 'image') return <ImageObjet d={d} place={place} agir={agir} />
+  if (d.genre === 'video') return <Film d={d} place={place} />
   if (d.genre === 'dessin') return <Feuille d={d} place={place} agir={agir} />
   if (d.genre === 'tableau') return <div className="objet rogne tableau" data-nom={d.nom} style={place}><Rangees d={d} /></div>
   if (d.genre === 'couleurs') return <Couleurs d={d} place={place} agir={agir} />
@@ -327,6 +329,21 @@ function ImageObjet({ d, place, agir }: { d: Extract<Dessin, { genre: 'image' }>
       {zone && <div className="zone-collision" style={{ left: zone.x, top: zone.y, width: Math.max(1, zone.largeur), height: Math.max(1, zone.hauteur), borderRadius: zone.forme === 'ovale' ? '50%' : 0 }} />}
       {d.encadre && <div className="cadre-image" />}
       {d.repere && <svg className="repere" width={11} height={11} style={{ left: d.repere.x - 5.5, top: d.repere.y - 5.5 }}><path d="M.5.5l10 10M.5 10.5l10-10" stroke="#f00" /></svg>}
+    </div>
+  )
+}
+
+/** Une vidéo. Chaque nouveau dessin dit où elle en est, et si elle avance. */
+function Film({ d, place }: { d: Extract<Dessin, { genre: 'video' }>; place: CSSProperties }) {
+  const volume = useEtat((e) => e.reglages.volume)
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => (video.current ? suivre(video.current, d) : undefined), [d])
+  useEffect(() => {
+    if (video.current) video.current.volume = volume / 100
+  }, [volume, d.video?.source])
+  return (
+    <div className="objet film rogne" role="img" aria-label={`${d.nom ?? 'projecteur'}, ${d.video?.nom ?? 'sans vidéo'}`} data-nom={d.nom} style={place}>
+      {d.video && <video key={d.video.source} ref={video} src={d.video.source} preload="auto" playsInline disablePictureInPicture disableRemotePlayback />}
     </div>
   )
 }

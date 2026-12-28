@@ -115,6 +115,7 @@ abstract class Dessin {
         case "bouton": dessins.add(new Bouton(d)); break;
         case "figure": dessins.add(new Figure(d)); break;
         case "image": dessins.add(new Photo(d)); break;
+        case "video": dessins.add(new Film(d)); break;
         case "dessin": dessins.add(new Papier(d)); break;
         case "saisie": dessins.add(new Saisie(d)); break;
         case "couleurs": dessins.add(new Couleurs(d)); break;
@@ -330,6 +331,60 @@ abstract class Dessin {
       g.setColor(Color.BLACK);
       g.setStroke(new BasicStroke(1));
       g.draw(new Rectangle2D.Double(x + 0.5, y + 0.5, largeur - 1, hauteur - 1));
+    }
+  }
+
+  /** Une vidéo. Le moteur dit où elle en est, puis l'écran la fait avancer seul : voir « suivre » dans video.ts. */
+  static class Film extends Dessin {
+    final Videos.Bande bande;
+    final double moment;
+    final double vitesse;
+    final boolean marche;
+    private final boolean boucle;
+    private final double duree;
+    private final long recu = System.nanoTime();
+
+    Film(Scriptable d) {
+      super(d);
+      Object video = ScriptableObject.getProperty(d, "video");
+      bande = video instanceof Scriptable ? Videos.bande(texte((Scriptable) video, "source")) : null;
+      duree = video instanceof Scriptable ? nombre((Scriptable) video, "duree") : 1;
+      moment = nombre(d, "moment");
+      vitesse = nombre(d, "vitesse");
+      marche = Context.toBoolean(ScriptableObject.getProperty(d, "marche"));
+      boucle = Context.toBoolean(ScriptableObject.getProperty(d, "boucle"));
+    }
+
+    private double lieu() {
+      double place = moment + (marche ? (System.nanoTime() - recu) / 1e6 * vitesse : 0);
+      return boucle ? (place % duree + duree) % duree : Math.max(0, Math.min(duree, place));
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void photographier(Graphics2D g) {
+      peindre(g, moment);
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      peindre(g, lieu());
+    }
+
+    /** L'image entière, au milieu, sur un fond noir. */
+    private void peindre(Graphics2D g, double moment) {
+      g.setColor(Color.BLACK);
+      g.fill(new Rectangle2D.Double(x, y, largeur, hauteur));
+      BufferedImage image = bande == null ? null : bande.image(moment);
+      if (image == null) return;
+      double k = Math.min(largeur / image.getWidth(), hauteur / image.getHeight());
+      AffineTransform place = AffineTransform.getTranslateInstance(x + (largeur - image.getWidth() * k) / 2, y + (hauteur - image.getHeight() * k) / 2);
+      place.scale(k, k);
+      g.drawImage(image, place, null);
     }
   }
 

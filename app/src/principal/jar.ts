@@ -3,6 +3,8 @@ import { crc32, deflateRawSync } from 'node:zlib'
 export interface Entree {
   nom: string
   contenu: Buffer
+  /** Faux pour des photos, qui sont déjà aussi petites que possible. */
+  serre?: boolean
 }
 
 const FIN = 0x06054b50
@@ -18,9 +20,9 @@ export function ajouterAuJar(jar: Buffer | null, entrees: Entree[]): Buffer {
   const morceaux = [contenu]
   const lignes = [table]
   let place = contenu.length
-  for (const { nom, contenu: brut } of entrees) {
+  for (const { nom, contenu: brut, serre = true } of entrees) {
     const octetsNom = Buffer.from(nom, 'utf8')
-    const compresse = deflateRawSync(brut, { level: 9 })
+    const compresse = deflateRawSync(brut, { level: serre ? 9 : 0 })
     // Partie commune aux deux en-têtes : version, noms en UTF-8, compression, date, contrôle, tailles, longueur du nom.
     const commun = Buffer.alloc(26)
     commun.writeUInt16LE(20, 0)

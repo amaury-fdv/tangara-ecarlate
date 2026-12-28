@@ -2,13 +2,13 @@
 .tangara {
   --chrome: #11191d; --side: #162025; --ed: #1b262c; --line: #2c3b43; --tx: #e6eff2; --mu: #a3b6be; --hov: #22313a; --sel: #2e434d;
   --ac: #cd1713; --acx: #ff9285; --sky: #9cc7d5; --k: #ff9a8c; --c: #8fd3e8; --f: #f3d27a; --s: #b7dda0; --n: #e3b8f2; --cm: #93a7b0; --pop: #22313a;
-  --i-oiseau: #f0473f; --i-aile: #8e1410; --i-oeil: #fff; --i-png: #5cc49a; --i-jpg: #f0a544; --i-gif: #bc95f2; --i-svg: #f2c744; --i-bmp: #62b0f0; --i-bmp2: #2c6da6; --i-webp: #4fc3d6; --i-wav: #f28bb5; --i-dossier: var(--f); --i-fiche: var(--sky);
+  --i-oiseau: #f0473f; --i-aile: #8e1410; --i-oeil: #fff; --i-png: #5cc49a; --i-jpg: #f0a544; --i-gif: #bc95f2; --i-svg: #f2c744; --i-bmp: #62b0f0; --i-bmp2: #2c6da6; --i-webp: #4fc3d6; --i-wav: #f28bb5; --i-video: #ef7d5a; --i-dossier: var(--f); --i-fiche: var(--sky);
   color-scheme: dark;
 }
 .tangara.clair {
   --chrome: #d3e8ee; --side: #eaf5f8; --ed: #ffffff; --line: #bcd6de; --tx: #13232a; --mu: #48606a; --hov: #dcedf2; --sel: #c3e0e9;
   --acx: #b3150f; --sky: #17607a; --k: #b3150f; --c: #0b6481; --f: #7a5200; --s: #2e6b1f; --n: #7a2e93; --cm: #566e78; --pop: #ffffff;
-  --i-oiseau: #cd1713; --i-aile: #6e0b08; --i-png: #1c8560; --i-jpg: #b4640a; --i-gif: #7b47c4; --i-svg: #967000; --i-bmp: #1f74bd; --i-bmp2: #8dbde6; --i-webp: #0f7f94; --i-wav: #b8336f;
+  --i-oiseau: #cd1713; --i-aile: #6e0b08; --i-png: #1c8560; --i-jpg: #b4640a; --i-gif: #7b47c4; --i-svg: #967000; --i-bmp: #1f74bd; --i-bmp2: #8dbde6; --i-webp: #0f7f94; --i-wav: #b8336f; --i-video: #b8431c;
   color-scheme: light;
 }
 
@@ -240,6 +240,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .objet.image canvas { display: block; }
 .objet.image .cadre-image { border: 1px solid #000; }
 .objet.image > .zone-collision { inset: auto; border: 1px solid #f00; }
+.objet.film { background: #000; pointer-events: none; }
+.objet.film video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .objet.feuille { outline: 1px solid #000; background: #fff; cursor: crosshair; touch-action: none; }
 .objet.feuille.remplir { cursor: cell; }
 .objet.bouton canvas { vertical-align: middle; }
@@ -330,6 +332,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .apercu { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .apercu > div { flex: 1; min-height: 0; display: grid; place-items: center; padding: 32px; }
 .apercu img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; border: 1px solid var(--line); background: repeating-conic-gradient(#d5dee2 0 25%, #f6f9fa 0 50%) 0 0 / 24px 24px; }
+.apercu video { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; background: #000; }
 .apercu audio { width: min(420px, 100%); }
 .apercu p { flex: none; min-height: 60px; display: flex; align-items: center; gap: 20px; padding: 12px 18px; background: var(--side); border-top: 1px solid var(--line); }
 
@@ -366,12 +369,12 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .fiche-lien { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .page-fiche { flex: 1; min-height: 0; overflow-y: auto; line-height: 1.55; user-select: text; }
 .page-fiche article { max-width: 940px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 34px; }
-.page-fiche header { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 20px; }
-.page-fiche header > div { flex: 1 1 300px; min-width: 0; }
+.page-fiche > article > header { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 20px; }
+.page-fiche > article > header > div { flex: 1 1 300px; min-width: 0; }
 .page-fiche h1 { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.015em; }
 .page-fiche h2 { font-size: 22px; }
-.page-fiche header p { margin-top: 4px; font-size: 17px; color: var(--mu); }
-.page-fiche section { display: flex; flex-direction: column; gap: 12px; }
+.page-fiche > article > header p { margin-top: 4px; font-size: 17px; color: var(--mu); }
+.page-fiche section:not(.fenetre-programme) { display: flex; flex-direction: column; gap: 12px; }
 .page-fiche ul { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; max-width: 64ch; }
 .fiche-dessin { flex: none; width: 64px; height: 64px; display: grid; place-items: center; color: #13232a; background: #e6f5f8; border-radius: 12px; }
 .fiche-intro { max-width: 64ch; font-size: 18px; }

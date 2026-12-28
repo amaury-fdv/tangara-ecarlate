@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { estSon, type Media } from '../../principal/pont'
+import { estSon, estVideo, type Media } from '../../principal/pont'
 import { BIENVENUE, FICHE, REGLAGES } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
@@ -32,15 +32,15 @@ export function Centre() {
   )
 }
 
-/** Une image ou un son du dossier : on le découvre, sans pouvoir le modifier. */
+/** Une image, un son ou une vidéo du dossier : on le découvre, sans pouvoir le modifier. */
 function Apercu({ image }: { image: Media }) {
   const app = useApplication()
   const [taille, setTaille] = useState('')
   const volume = useEtat((e) => e.reglages.volume)
   return (
     <div className="apercu">
-      <div>{estSon(image.nom) ? <audio ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
-      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp|wav)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
+      <div>{estVideo(image.nom) ? <video ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" disablePictureInPicture aria-label={image.nom} src={image.source} onLoadedMetadata={({ currentTarget: v }) => setTaille(v.videoWidth ? `${v.videoWidth} × ${v.videoHeight} pixels, ${Number.isFinite(v.duration) ? `${v.duration.toFixed(1).replace('.', ',')} s` : 'durée inconnue'}` : 'Tangara n\'arrive pas à lire cette vidéo.')} onError={() => setTaille('Tangara n\'arrive pas à lire cette vidéo.')} /> : estSon(image.nom) ? <audio ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
+      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp|wav|mov|mp4|m4v|webm)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
     </div>
   )
 }

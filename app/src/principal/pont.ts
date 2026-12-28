@@ -26,6 +26,10 @@ export interface Pont {
   /** `adresse` : l'image elle-même, dans une adresse « data: ». Sans `remplacer`, une image déjà là est gardée. */
   enregistrerImage(dossier: string, nom: string, adresse: string, remplacer: boolean): Promise<Reponse<FichierImage>>
   enregistrerSon(dossier: string, nom: string, wav: Wav, remplacer: boolean): Promise<Reponse<FichierSon>>
+  /** Une vidéo de ce dossier. */
+  trouverVideo(dossier: string, nom: string): Promise<Reponse<VideoTrouvee>>
+  /** Copie la vidéo d'une démo. Une vidéo déjà là est gardée. */
+  copierVideo(dossier: string, nom: string, octets: Uint8Array): Promise<Reponse<Fiche>>
   /** Un programme de ce dossier, à lancer dans une Fenêtre. */
   lireAutreProgramme(dossier: string, nom: string): Promise<Reponse<ReponseProgramme>>
   /** Les fichiers .nod, qui gardent les arbres des objets NoeudTexte et NoeudTableau. */
@@ -34,8 +38,12 @@ export interface Pont {
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
-  /** Fabrique une petite application Java qui lance ce programme. Null si l'élève a annulé. */
-  exporter(nom: string, contenu: string, dossier: string): Promise<Reponse<Fiche & { laisses: string[] }> | null>
+  /** Demande où ranger le .jar. Null si l'élève a annulé. */
+  choisirJar(nom: string): Promise<Reponse<null> | null>
+  /** Les vidéos que ce programme montre : seule la page sait les lire, elle les prépare pour le .jar. */
+  videosDemandees(dossier: string, contenu: string): Promise<{ nom: string; source: string }[]>
+  /** Fabrique, à l'endroit choisi avec choisirJar, une petite application Java qui lance ce programme. `laissees` : les vidéos trop longues. */
+  exporter(contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]): Promise<Reponse<Fiche & { laisses: string[] }>>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
@@ -74,7 +82,7 @@ export interface Fichier extends Fiche {
 }
 
 export interface Media extends Fiche {
-  /** Adresse « data: », la seule que la page a le droit d'afficher. */
+  /** Adresse « data: », ou une adresse de Tangara pour une vidéo. */
   source: string
 }
 
@@ -83,6 +91,33 @@ export const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'im
 export const estImage = (nom: string) => Object.hasOwn(IMAGES, /\.[^.]*$/.exec(nom)?.[0].toLowerCase() ?? '')
 
 export const estSon = (nom: string) => /\.wav$/i.test(nom)
+
+export const VIDEOS: Record<string, string> = { '.mov': 'video/mp4', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm' }
+export const estVideo = (nom: string) => Object.hasOwn(VIDEOS, /\.[^.]*$/.exec(nom)?.[0].toLowerCase() ?? '')
+
+/** `source` : l'adresse à lire, ou null si elle n'existe pas. */
+export interface VideoTrouvee {
+  nom: string
+  source: string | null
+  noms: string[]
+}
+
+/** Toutes les vidéos d'un .jar, ensemble, en secondes. Une minute pèse environ 40 Mo. */
+export const FILM_MAX_S = 120
+
+/** Une vidéo devenue une suite de photos, l'une derrière l'autre dans `images`. */
+export interface VideoPourJar {
+  nom: string
+  largeur: number
+  hauteur: number
+  duree: number
+  imagesParSeconde: number
+  /** Le nombre d'octets de chaque photo. */
+  tailles: number[]
+  images: Uint8Array
+  /** Un fichier .wav. */
+  son: Uint8Array | null
+}
 
 export type Reponse<T> = { ok: true; valeur: T } | { ok: false; message: string }
 

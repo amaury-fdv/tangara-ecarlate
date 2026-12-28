@@ -51,6 +51,8 @@ class Ecran extends JPanel {
   private Moteur moteur;
   private boolean micro;
   private final java.awt.Rectangle signeMicro = new java.awt.Rectangle();
+  /** Fait avancer les vidéos entre deux images du moteur. */
+  private final javax.swing.Timer films = new javax.swing.Timer(33, e -> repaint());
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
   Ecran(int fenetre) {
@@ -326,6 +328,8 @@ class Ecran extends JPanel {
 
   void montrer(List<Dessin> dessins) {
     this.dessins = dessins;
+    if (dessins.stream().anyMatch(d -> d instanceof Dessin.Film && ((Dessin.Film) d).marche)) films.start();
+    else films.stop();
     partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
     // Comme dans l'ancien Tangara, le plus grand Cadre décide.
     double plusGrand = 0;

@@ -2,7 +2,7 @@ import { constants, promises as fs, realpath } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
-import { estImage, estSon, IMAGES, DISPOSITION_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { estImage, estSon, estVideo, IMAGES, DISPOSITION_DEPART, type Dossier, type Fiche, type Session } from './pont'
 import { REGLAGES_DEPART, verifierReglages } from './reglages'
 
 const EXTENSION = '.tgr'
@@ -202,7 +202,7 @@ export async function explorerDossier(chemin: string, deplies: string[], maximum
     const noms = contenu.filter((e) => !ignore(e.name))
     dossier.lu = true
     dossier.dossiers = noms.filter((e) => e.isDirectory()).map((e) => e.name).sort(parNom).map((nom) => vide(join(dossier.chemin, nom)))
-    dossier.fichiers = noms.filter((e) => !e.isDirectory() && (extname(e.name).toLowerCase() === EXTENSION || estImage(e.name) || estSon(e.name))).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
+    dossier.fichiers = noms.filter((e) => !e.isDirectory() && (extname(e.name).toLowerCase() === EXTENSION || estImage(e.name) || estSon(e.name) || estVideo(e.name))).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
   }
   for (let niveau = [racine]; niveau.length > 0; niveau = niveau.flatMap((d) => d.dossiers)) {
     await Promise.all(niveau.filter((d) => d === racine || demandes.has(d.chemin) || restants-- > 0).map(lire))

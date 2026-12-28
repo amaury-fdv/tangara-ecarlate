@@ -84,6 +84,7 @@ export class Banc {
       this.moteur.recevoir({ genre: 'fichierChoisi', numero: a.numero, choix: this.fichier })
     }
     else if (a.genre === 'lireProgramme') this.moteur.recevoir({ genre: 'programmeLu', numero: a.numero, reponse: { nom: a.nom, contenu: this.programmes.get(a.nom) ?? null, noms: [...this.programmes.keys()] } })
+    else if (a.genre === 'lireVideo') this.moteur.recevoir({ genre: 'videoLue', numero: a.numero, reponse: { video: /^video(\.mov)?$/.test(a.nom) ? { nom: 'video.mov', source: 'v', largeur: 320, hauteur: 240, duree: 5000 } : null, noms: ['video.mov', 'abimee.mp4'] } })
     else if (a.genre === 'arbre') {
       const { nom, ecrire } = a.demande
       const existe = ecrire !== null && !ecrire.remplacer && this.arbres.has(nom)

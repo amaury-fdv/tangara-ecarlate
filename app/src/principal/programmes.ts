@@ -11,9 +11,19 @@ const simplifier = (nom: string) => nom.trim().replaceAll('\\', '/').normalize()
 const nomSeul = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1)
 
 /** Même règle que chercherFichier dans src/objets/fichiers.ts : la fin du nom et le dossier peuvent manquer. */
-function chercher(noms: string[], nom: string): string | undefined {
-  const voulu = extname(nom).toLowerCase() === '.tgr' ? simplifier(nom) : `${simplifier(nom)}.tgr`
-  return noms.find((n) => simplifier(n) === voulu) ?? noms.find((n) => nomSeul(simplifier(n)) === nomSeul(voulu))
+export function chercher(noms: string[], nom: string, fins = ['.tgr']): string | undefined {
+  const essais = extname(nom) ? [simplifier(nom)] : fins.map((fin) => simplifier(nom) + fin)
+  for (const voulu of essais) {
+    const trouve = noms.find((n) => simplifier(n) === voulu) ?? noms.find((n) => nomSeul(simplifier(n)) === nomSeul(voulu))
+    if (trouve) return trouve
+  }
+}
+
+/** Les noms de fichiers donnés à une commande. `fabrique` : au moins un n'est pas écrit en entier, comme "niveau" + n. */
+export function nomsDemandes(programme: string, appel: RegExp): { noms: string[]; fabrique: boolean } {
+  const demandes = [...programme.normalize().matchAll(appel)].map((m) => m[1]!.trim()).filter(Boolean)
+  const entiers = demandes.flatMap((d) => /^\\?"([^"\\]*)\\?"$/.exec(d)?.[1] ?? [])
+  return { noms: entiers, fabrique: entiers.length < demandes.length }
 }
 
 export async function lireAutreProgramme(dossier: string, nom: string): Promise<ReponseProgramme> {
@@ -36,11 +46,10 @@ export async function programmesPourJar(dossier: string, programme: string): Pro
   const aLire = [programme]
   let noms: string[] | null = null
   for (let texte = aLire.pop(); texte !== undefined; texte = aLire.pop()) {
-    const demandes = [...texte.normalize().matchAll(APPEL)].map((m) => m[1]!.trim()).filter(Boolean)
-    if (demandes.length === 0) continue
+    const { noms: demandes, fabrique } = nomsDemandes(texte, APPEL)
+    if (demandes.length === 0 && !fabrique) continue
     noms ??= await listerFichiers(dossier, ['.tgr'])
-    const fabrique = demandes.some((d) => !/^\\?"[^"]*"$/.test(d))
-    const voulus = fabrique ? noms : demandes.map((d) => chercher(noms!, d.replace(/^\\?"|\\?"$/g, '')))
+    const voulus = fabrique ? noms : demandes.map((d) => chercher(noms!, d))
     for (const nom of voulus) {
       if (!nom || pris.has(nom) || pris.size >= PROGRAMMES_MAX) continue
       const { contenu } = await lireAutreProgramme(dossier, nom)

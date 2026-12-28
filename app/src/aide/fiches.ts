@@ -247,6 +247,15 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     aSavoir: ['Les fils se comptent à partir de 1.', 'Tous les nœuds d\'un arbre sont du même genre : un NoeudTableau n\'accepte pas un NoeudTexte comme fils.'],
     exemple: demo('notes = new Tableau(2);\nnotes.définirValeur(1, 15);\n\ndepart = new NoeudTableau(notes);\nsuite = new NoeudTableau();\ndepart.ajouterFils(suite);\ntangara.écrire("Nombre de fils : " + depart.récupérerNombreFils());\n\nchiffres = depart.récupérerContenu();\ntangara.écrire("Première note : " + chiffres.récupérerValeur(1));'),
   },
+  Projecteur: {
+    aSavoir: [
+      'Tangara lit les vidéos .mp4, .mov et .webm. Range la vidéo dans le même dossier que ton programme.',
+      'Le projecteur mesure 300 sur 200. La vidéo s\'agrandit ou se réduit pour y tenir en entier : change sa taille avec définirLargeur et définirHauteur.',
+      'À l\'envers, la vidéo n\'a pas de son.',
+      'Dans un programme exporté, toutes les vidéos ensemble doivent durer moins de 2 minutes, et on n\'entend leur son qu\'à la vitesse 1.',
+    ],
+    exemple: demo('film = new Projecteur("video.mov");\nfilm.définirPosition(60, 40);\nfilm.définirLargeur(480);\nfilm.définirHauteur(360);\nfilm.démarrer();\n\nlent = new Bouton("Ralenti");\nlent.définirPosition(60, 420);\nlent.ajouterCommande("film.définirVitesse(0.3)");\nenvers = new Bouton("À l\'envers");\nenvers.définirPosition(200, 420);\nenvers.ajouterCommande("film.définirVitesse(-1)");\nenvers.ajouterCommande("film.démarrer()");\nnormal = new Bouton("Normal");\nnormal.définirPosition(360, 420);\nnormal.ajouterCommande("film.définirVitesse(1)");\nnormal.ajouterCommande("film.démarrer()");', 'Essaie les boutons pendant que la vidéo passe.'),
+  },
   Fenêtre: {
     intro: 'Une autre fenêtre s\'ouvre par-dessus, avec son propre écran. Tu peux y lancer un programme ou des commandes. Déplace-la par sa barre, et ferme-la avec sa croix.',
     aSavoir: [

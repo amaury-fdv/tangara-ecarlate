@@ -43,7 +43,7 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 
 ## Exporter en .jar
 
-Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont environ dix fois plus lents. La fenêtre a la taille du plus grand `Cadre`, ou de l'écran entier s'il n'y en a pas.
+Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont environ dix fois plus lents. La fenêtre a la taille du plus grand `Cadre`, ou de l'écran entier s'il n'y en a pas. Java ne lit aucune vidéo : à l'export, l'interface en fait une suite de photos et un son (`src/interface/video.ts`), pour deux minutes de vidéo au plus.
 
 ## Mode construction
 
@@ -71,7 +71,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` de l'objet `tangara` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Projecteur, les objets du réseau et les objets 3D) ; les langues autres que le français.
+`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` de l'objet `tangara` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (les objets du réseau, volontairement laissés de côté, et les objets 3D) ; les langues autres que le français.
 
 ## Distribuer
 

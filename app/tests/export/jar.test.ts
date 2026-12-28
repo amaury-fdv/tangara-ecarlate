@@ -1,6 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
+import { crc32, deflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -11,6 +12,7 @@ import type { Annonce } from '../../src/moteur/protocole'
 import { arbresPourJar } from '../../src/principal/arbres'
 import { imagesPourJar } from '../../src/principal/images'
 import { contenuDuJar } from '../../src/principal/jar'
+import { videosEnEntrees } from '../../src/principal/videos'
 import { programmesPourJar } from '../../src/principal/programmes'
 import { sonsPourJar } from '../../src/principal/sons'
 import { ecrireWav, lireWav } from '../../src/principal/wav'
@@ -34,9 +36,30 @@ afterAll(() => rmSync(dossier, { recursive: true, force: true }))
 let lecteur: Buffer
 beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
 
+/** Deux secondes : une rouge, puis une bleue, avec un son. Ces petites images .png se lisent comme des photos. */
+const film = () => {
+  const images = [...Array<string>(15).fill('ff0000'), ...Array<string>(15).fill('0000ff')].map((c) => pngUni(c))
+  return { nom: 'video.mov', largeur: 320, hauteur: 240, duree: 2000, imagesParSeconde: 15, tailles: images.map((i) => i.length), images: Buffer.concat(images), son: new Uint8Array(ecrireWav({ frequence: 44_100, canaux: 1, mesures: new Int16Array(88_200) })) }
+}
+/** Une image de 32 sur 24, d'une seule couleur. */
+const pngUni = (couleur: string) => {
+  const morceau = (nom: string, contenu: Buffer) => {
+    const corps = Buffer.concat([Buffer.from(nom, 'latin1'), contenu])
+    const [taille, controle] = [Buffer.alloc(4), Buffer.alloc(4)]
+    taille.writeUInt32BE(contenu.length)
+    controle.writeUInt32BE(crc32(corps))
+    return Buffer.concat([taille, corps, controle])
+  }
+  const entete = Buffer.from([0, 0, 0, 32, 0, 0, 0, 24, 8, 2, 0, 0, 0])
+  const ligne = Buffer.from('00' + couleur.repeat(32), 'hex')
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), morceau('IHDR', entete), morceau('IDAT', deflateSync(Buffer.concat(Array<Buffer>(24).fill(ligne)))), morceau('IEND', Buffer.alloc(0))])
+}
+
 const exporter = async (nom: string, programme: string, images = dossier) => {
   const chemin = join(dossier, `${nom}.jar`)
   const { textes, entrees } = await programmesPourJar(dossier, programme)
+  // Seule la page de Tangara sait préparer une vidéo : ici, elle est faite d'images unies. Voir aussi projecteur.spec.ts.
+  if (/Projecteur/.test(programme)) entrees.push(...videosEnEntrees([film()], ['longue.mp4']))
   writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...entrees, ...(await imagesPourJar(images, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes))]))
   return chemin
 }
@@ -170,6 +193,15 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     const [largeurImage, ...suite] = /MESSAGES (.*)/.exec(stdout)![1]!.split('|')
     expect(Number(largeurImage)).toBeGreaterThan(100)
     expect(suite).toEqual(['touche', 'oui'])
+  }, 60_000)
+  test('un projecteur montre sa vidéo, avec son bruit, et l\'objet Photo la voit', async () => {
+    const voir = 'p = new Photo(0, 0, 300, 200); x = new Pixel(p, 150, 100); y = new Pixel(p, 5, 100); tangara.écrire(x.récupérerCouleur() + y.récupérerCouleur());'
+    const programme = `f = new Projecteur("video"); f.démarrer(); tangara.attendre(300); ${voir} tangara.attendre(1200); ${voir} f.arrêter(); f.définirVitesse(-1); f.démarrer(); tangara.attendre(1000); ${voir} f.boucler(true); f.définirVitesse(1); g = new Projecteur(); g.chargerVidéo("longue");`
+    const stdout = await ouvrir('projecteur', programme, 5, 475, 'touche:a', 'touche:a', 'touche:a', 'touche:a')
+    const [un, deux, trois, quatre] = /MESSAGES (.*)/.exec(stdout)![1]!.split('|')
+    expect([un, deux, trois]).toEqual(['rougenoir', 'bleunoir', 'rougenoir'])
+    expect(quatre).toContain('la vidéo "longue" est trop longue pour un programme exporté')
+    expect(Number(/SONS (\d+)/.exec(stdout)![1])).toBeGreaterThanOrEqual(2)
   }, 60_000)
   test('un long message se lit en entier, et un message répété ne s\'écrit qu\'une fois', async () => {
     const programme = 'for (i = 0; i < 23; i++) { tangara.écrire("La plus grande vitesse est 100."); } s = new Son("ce son porte un nom vraiment très long, bien plus long que la largeur de la petite fenêtre, et il continue encore un peu.wav");'

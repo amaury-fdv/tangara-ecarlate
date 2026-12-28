@@ -64,7 +64,10 @@ class FauxPont {
   images = async (dossier: string) => [{ nom: 'a.png', source: `${dossier}/a.png`, largeur: 2, hauteur: 2 }]
   sons = async (dossier: string) => [{ nom: 'a.wav', source: `${dossier}/a.wav`, duree: 500 }]
   exportes: string[] = []
-  exporter = async (nom: string, contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${nom}.jar`, nom: `${nom}.jar`, dossier: '/', laisses: this.laisses } } }
+  nomDuJar = ''
+  choisirJar = async (nom: string) => { this.nomDuJar = `${nom}.jar`; return { ok: true as const, valeur: null } }
+  videosDemandees = async () => []
+  exporter = async (contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${this.nomDuJar}`, nom: this.nomDuJar, dossier: '/', laisses: this.laisses } } }
   laisses: string[] = []
   renommer = async (chemin: string, nom: string, surDisque: boolean) => {
     const cible = `/p/${nom}.tgr`

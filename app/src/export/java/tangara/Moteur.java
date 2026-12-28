@@ -332,27 +332,65 @@ class Moteur {
     });
   }
 
-  /** Un autre programme pour une Fenêtre. Même règle que « chercher » dans programmes.ts. */
-  private void lireProgramme(int numero, String nom) {
-    dansLeFil(c -> {
-      String voulu = simplifier(nom.trim().replace('\\', '/'));
-      if (!voulu.endsWith(".tgr")) voulu += ".tgr";
-      String seul = voulu.substring(voulu.lastIndexOf('/') + 1);
-      ScriptableObject.putProperty(portee, "programmes", lire("programmes.json"));
-      NativeArray connus = (NativeArray) c.evaluateString(portee, "JSON.parse(String(programmes))", "programmes", 1, null);
-      Scriptable trouve = null;
+  private NativeArray liste(Context c, String fichier) throws IOException {
+    ScriptableObject.putProperty(portee, "liste", lire(fichier));
+    return (NativeArray) c.evaluateString(portee, "JSON.parse(String(liste))", fichier, 1, null);
+  }
+
+  /** Même règle que « chercher » dans programmes.ts : la fin du nom et le dossier peuvent manquer. */
+  private static Scriptable chercher(NativeArray connus, String nom, String... fins) {
+    String simple = simplifier(nom.trim().replace('\\', '/'));
+    String fin = simple.substring(simple.lastIndexOf('/') + 1);
+    for (String essai : fin.lastIndexOf('.') > 0 ? new String[] {""} : fins) {
+      String voulu = simple + essai;
+      Scriptable proche = null;
       for (Object o : connus) {
         String connu = simplifier(texte((Scriptable) o, "nom"));
-        if (connu.equals(voulu)) {
-          trouve = (Scriptable) o;
-          break;
-        }
-        if (trouve == null && connu.substring(connu.lastIndexOf('/') + 1).equals(seul)) trouve = (Scriptable) o;
+        if (connu.equals(voulu)) return (Scriptable) o;
+        if (proche == null && connu.substring(connu.lastIndexOf('/') + 1).equals(fin + essai)) proche = (Scriptable) o;
       }
+      if (proche != null) return proche;
+    }
+    return null;
+  }
+
+  private static Object noms(Context c, Scriptable portee, NativeArray connus) {
+    return c.newArray(portee, connus.stream().map(o -> texte((Scriptable) o, "nom")).toArray());
+  }
+
+  private void lireVideo(int numero, String nom) {
+    dansLeFil(c -> {
+      NativeArray connues = liste(c, "videos.json");
+      Scriptable trouvee = chercher(connues, nom, ".mov", ".mp4", ".m4v", ".webm");
+      boolean longue = trouvee != null && Boolean.TRUE.equals(ScriptableObject.getProperty(trouvee, "tropLongue"));
+      if (trouvee != null && !longue) {
+        NativeArray lues = (NativeArray) ScriptableObject.getProperty(trouvee, "tailles");
+        int[] tailles = new int[(int) lues.getLength()];
+        for (int n = 0; n < tailles.length; n++) tailles[n] = (int) Context.toNumber(lues.get(n));
+        Object son = ScriptableObject.getProperty(trouvee, "son");
+        Videos.ajouter(texte(trouvee, "source"), nombre(trouvee, "imagesParSeconde"), tailles, son == null ? null : son.toString());
+        // Le moteur n'en a pas besoin, et les recopierait à chaque image.
+        ScriptableObject.deleteProperty(trouvee, "tailles");
+      }
+      Scriptable reponse = c.newObject(portee);
+      ScriptableObject.putProperty(reponse, "video", longue ? null : trouvee);
+      ScriptableObject.putProperty(reponse, "noms", noms(c, portee, connues));
+      if (longue) ScriptableObject.putProperty(reponse, "tropLongue", true);
+      ScriptableObject.putProperty(portee, "valeur", reponse);
+      c.evaluateString(portee, "moteur.recevoir({ genre: 'videoLue', numero: " + numero + ", reponse: valeur })", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
+  /** Un autre programme pour une Fenêtre. */
+  private void lireProgramme(int numero, String nom) {
+    dansLeFil(c -> {
+      NativeArray connus = liste(c, "programmes.json");
+      Scriptable trouve = chercher(connus, nom, ".tgr");
       Scriptable reponse = c.newObject(portee);
       ScriptableObject.putProperty(reponse, "nom", trouve == null ? nom : texte(trouve, "nom"));
       ScriptableObject.putProperty(reponse, "contenu", trouve == null ? null : lire(texte(trouve, "source")));
-      ScriptableObject.putProperty(reponse, "noms", c.newArray(portee, connus.stream().map(o -> texte((Scriptable) o, "nom")).toArray()));
+      ScriptableObject.putProperty(reponse, "noms", noms(c, portee, connus));
       ScriptableObject.putProperty(portee, "valeur", reponse);
       c.evaluateString(portee, "moteur.recevoir({ genre: 'programmeLu', numero: " + numero + ", reponse: valeur })", "demande", 1, null);
       avancer(c);
@@ -449,6 +487,7 @@ class Moteur {
     if (texte(annonce, "genre").equals("garderPhoto")) Images.garder(texte(annonce, "source"), ((Cliche) ScriptableObject.getProperty(annonce, "pixels")).image);
     if (texte(annonce, "genre").equals("choisirFichier")) choisirFichier((int) nombre(annonce, "numero"), Boolean.TRUE.equals(ScriptableObject.getProperty(annonce, "enregistrer")));
     if (texte(annonce, "genre").equals("arbre")) arbre((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "demande"));
+    if (texte(annonce, "genre").equals("lireVideo")) lireVideo((int) nombre(annonce, "numero"), texte(annonce, "nom"));
     if (texte(annonce, "genre").equals("lireProgramme")) lireProgramme((int) nombre(annonce, "numero"), texte(annonce, "nom"));
     if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
     if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
@@ -465,6 +504,12 @@ class Moteur {
     var fenetres = new java.util.ArrayList<Ouverte>();
     Object ouvertes = ScriptableObject.getProperty(annonce, "fenetres");
     if (ouvertes instanceof NativeArray) for (Object f : (NativeArray) ouvertes) fenetres.add(new Ouverte((Scriptable) f, squelettes));
+    if (dessins != null) {
+      var films = new java.util.ArrayList<Dessin.Film>();
+      for (Dessin d : dessins) if (d instanceof Dessin.Film) films.add((Dessin.Film) d);
+      for (Ouverte f : fenetres) for (Dessin d : f.dessins) if (d instanceof Dessin.Film) films.add((Dessin.Film) d);
+      sons.suivre(films);
+    }
     Object ouvert = ScriptableObject.getProperty(annonce, "dialogue");
     Dialogue dialogue = ouvert instanceof Scriptable ? new Dialogue((Scriptable) ouvert) : null;
     var messages = new java.util.ArrayList<String[]>();

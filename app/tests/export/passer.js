@@ -21,7 +21,7 @@ function passer(creerMoteur, programmes) {
           sorties.push(a)
           if (a.genre === 'enregistrerImage') aEcrire.push(a)
           if (a.genre === 'masque') masques.push(a)
-          if (a.genre === 'photo' || a.genre === 'choisirFichier' || a.genre === 'arbre' || a.genre === 'lireProgramme') autres.push(a)
+          if (a.genre === 'photo' || a.genre === 'choisirFichier' || a.genre === 'arbre' || a.genre === 'lireProgramme' || a.genre === 'lireVideo') autres.push(a)
           if (a.genre === 'enregistrerSon' || a.genre === 'micro') sons.push(a)
         }
       })
@@ -42,6 +42,8 @@ function passer(creerMoteur, programmes) {
           moteur.recevoir({ genre: 'arbreFini', numero: autre.numero, reponse: { contenu: voulu.ecrire ? null : connu, existe: existe, noms: Object.keys(arbres), probleme: null } })
         } else if (autre && autre.genre === 'lireProgramme') {
           moteur.recevoir({ genre: 'programmeLu', numero: autre.numero, reponse: { nom: autre.nom, contenu: PROGRAMMES[autre.nom] || null, noms: Object.keys(PROGRAMMES) } })
+        } else if (autre && autre.genre === 'lireVideo') {
+          moteur.recevoir({ genre: 'videoLue', numero: autre.numero, reponse: { video: autre.nom === 'video.mov' ? { nom: 'video.mov', source: 'v', largeur: 320, hauteur: 240, duree: 5000 } : null, noms: ['video.mov', 'abimee.mp4'] } })
         } else if (autre) moteur.recevoir({ genre: 'fichierChoisi', numero: autre.numero, choix: { nom: 'Images/lune.png', image: { nom: 'Images/lune.png', source: 'l', largeur: 60, hauteur: 60 }, son: null, existants: [] } })
         var son = sons.shift()
         if (son && son.etape === 'commencer') moteur.recevoir({ genre: 'microOuvert', numero: son.numero, probleme: null })

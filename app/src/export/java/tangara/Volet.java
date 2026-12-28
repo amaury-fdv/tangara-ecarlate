@@ -53,6 +53,7 @@ class Volet extends JDialog {
 
   void fermer() {
     cadrage.stop();
+    ecran.montrer(List.of());
     dispose();
   }
 

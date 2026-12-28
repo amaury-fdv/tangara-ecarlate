@@ -2,17 +2,19 @@ import { ficheParNom, type PageAide } from '../aide/fiches'
 import { IMAGES_DEMO } from '../aide/images'
 import { EXEMPLES } from './exemples'
 import { SONS_DEMO } from '../aide/sons'
+import { VIDEOS_DEMO } from '../aide/videos'
+import { convertirVideo, mesurerVideo } from './video'
 import { analyser, sansAccents } from '../langage'
 import { remettreEnRetrait } from '../langage/retrait'
 import { versErreurAffichee } from '../moteur/moteur'
-import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type ReponseArbre, type ReponseProgramme, type FenetreOuverte, type Annonce, type Demande, type DemandeArbre, type Geste, type SonAEnregistrer } from '../moteur/protocole'
+import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type ReponseArbre, type ReponseProgramme, type ReponseVideo, type FenetreOuverte, type Annonce, type Demande, type DemandeArbre, type Geste, type SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
 import { enImage, photographier } from './photo'
 import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
 import { ajoutCadre, aUnCadre, ecrirePlacement, placements, planifier } from './placement'
 import { lireSonFourni, Sono } from './sono'
-import { estImage, estSon, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reponse, type Session } from '../principal/pont'
+import { estImage, estSon, estVideo, FILM_MAX_S, type VideoPourJar, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reponse, type Session } from '../principal/pont'
 import { REGLAGES_DEPART, type Reglages } from '../principal/reglages'
 import type { Wav } from '../principal/wav'
 
@@ -245,7 +247,7 @@ export class Application {
   private readonly moteur: Moteur
   private readonly sono: Sono
   /** Ce qu'on entend, et si le micro est ouvert : pour le programme, et pour la démo d'une fiche. */
-  private readonly bruits = new Map<Sono, { moteur: Moteur; joue: boolean; micro: boolean }>()
+  private readonly bruits = new Map<Sono, { moteur: Moteur; joue: boolean; film: boolean; micro: boolean }>()
   private readonly creerMoteur: CreerMoteur
 
   constructor(pont: Pont, creerMoteur: CreerMoteur) {
@@ -574,7 +576,7 @@ export class Application {
 
   async ouvrir(chemin: string) {
     if (chemin === BIENVENUE || chemin === REGLAGES || ficheDe(chemin) || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
-    if (estImage(chemin) || estSon(chemin)) return this.ouvrirMedia(chemin)
+    if (estImage(chemin) || estSon(chemin) || estVideo(chemin)) return this.ouvrirMedia(chemin)
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
     else {
@@ -614,6 +616,8 @@ export class Application {
         const { nom, ecrire } = annonce.demande
         if (ecrire) arbres.set(nom, ecrire.contenu)
         moteur.demander({ genre: 'arbreFini', numero: annonce.numero, reponse: { contenu: ecrire ? null : arbres.get(nom) ?? null, existe: false, noms: [...arbres.keys()], probleme: null } })
+      } else if (annonce.genre === 'lireVideo') {
+        moteur.demander({ genre: 'videoLue', numero: annonce.numero, reponse: { video: VIDEOS_DEMO.find((v) => v.nom === annonce.nom.replace(/(\.mov)?$/i, '.mov')) ?? null, noms: VIDEOS_DEMO.map((v) => v.nom) } })
       } else if (annonce.genre === 'lireProgramme') {
         const exemples = Object.values(EXEMPLES)
         const nom = annonce.nom.replace(/(\.tgr)?$/i, '.tgr')
@@ -627,12 +631,13 @@ export class Application {
     return moteur
   }
 
-  /** Copie une démo dans un nouveau programme, que l'élève peut garder, avec les images et les sons dont elle a besoin. */
+  /** Copie une démo dans un nouveau programme, que l'élève peut garder, avec les images, les sons et les vidéos dont elle a besoin. */
   async ouvrirDemo(fiche: PageAide, code: string) {
     const utile = ({ nom }: { nom: string }) => code.includes(nom)
     const copies = [
       ...IMAGES_DEMO.filter(utile).map(({ nom, source }) => async (dossier: string) => this.pont.enregistrerImage(dossier, nom, await enAdresse(source), false)),
       ...SONS_DEMO.filter(utile).map(({ nom, source }) => async (dossier: string) => this.pont.enregistrerSon(dossier, nom, await lireSonFourni(source), false)),
+      ...VIDEOS_DEMO.filter(utile).map(({ nom, source }) => async (dossier: string) => this.pont.copierVideo(dossier, nom, new Uint8Array(await (await fetch(source)).arrayBuffer()))),
     ]
     for (const copier of copies) {
       const copie = await copier(await this.endroit())
@@ -753,12 +758,32 @@ export class Application {
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
     // Les programmes lancés dans une Fenêtre sont lus sur le disque.
     if (/fen[êe]tre/i.test(programme.contenu)) await this.toutEnregistrer()
-    const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
-    if (!reponse) return
+    const choix = await this.pont.choisirJar(programme.nom)
+    if (!choix) return
+    if (!choix.ok) return this.changer({ avis: choix.message })
+    const { videos, laissees } = await this.preparerVideos(programme.dossier, programme.contenu)
+    const reponse = await this.pont.exporter(programme.contenu, programme.dossier, videos, laissees)
     if (!reponse.ok) return this.changer({ avis: reponse.message })
     const { nom, laisses } = reponse.valeur
     const manque = laisses.length > 0 ? ` Attention, il n'a pas ${laisses.join(', ')} : au-delà de ${SON_MAX_MO} Mo, un son est trop gros.` : ''
-    this.changer({ avis: `${nom} est prêt.${manque} Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` })
+    const film = laissees.length > 0 ? ` Attention, il n'a pas ${laissees.join(', ')} : toutes les vidéos ensemble doivent durer moins de ${FILM_MAX_S / 60} minutes.` : ''
+    this.changer({ avis: `${nom} est prêt.${manque}${film} Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` })
+  }
+
+  /** Java ne lit pas les vidéos : Tangara les lui prépare. */
+  private async preparerVideos(dossier: string, contenu: string): Promise<{ videos: VideoPourJar[]; laissees: string[] }> {
+    const demandees = await this.pont.videosDemandees(dossier, contenu).catch(() => [])
+    const [videos, laissees]: [VideoPourJar[], string[]] = [[], []]
+    let reste = FILM_MAX_S
+    for (const { nom, source } of demandees) {
+      // Une vidéo abîmée n'empêche pas d'exporter le reste.
+      const video = await convertirVideo(nom, source, reste, (part) => this.changer({ avis: `Préparation de ${nom} pour le .jar : ${Math.round(part * 100)} %` })).catch(() => undefined)
+      if (video) {
+        videos.push(video)
+        reste -= video.duree / 1000
+      } else if (video === null) laissees.push(nom)
+    }
+    return { videos, laissees }
   }
 
   /** Écrit un cadre au début du programme : une boucle sans fin l'empêcherait d'être créé s'il était à la fin. */
@@ -812,21 +837,23 @@ export class Application {
 
   /** Un moteur avec ses haut-parleurs et son micro. */
   private creerSonore(recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void, probleme: (texte: string) => void): { moteur: Moteur; sono: Sono } {
-    const signaler = (bruit: { joue?: boolean; micro?: boolean }) => {
+    const signaler = (bruit: { joue?: boolean; film?: boolean; micro?: boolean }) => {
       const avant = this.bruits.get(sono)
       if (!avant) return
       Object.assign(avant, bruit)
       const bruits = [...this.bruits.values()]
-      const [joue, micro] = [bruits.some((b) => b.joue), bruits.some((b) => b.micro)]
+      const [joue, micro] = [bruits.some((b) => b.joue || b.film), bruits.some((b) => b.micro)]
       if (joue !== this.etat.joue || micro !== this.etat.micro) this.changer({ joue, micro })
     }
     const sono: Sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), microPerdu: () => dedans.demander({ genre: 'fermerMicro', probleme: 'Le micro ne répond plus. Ce qui a été enregistré avant est gardé.' }), probleme })
     const dedans = this.creerMoteur((annonce) => {
       if (annonce.genre === 'micro') return void suivreMicro(annonce)
       if (annonce.genre === 'image' && annonce.sons) sono.montrer(annonce.sons)
+      if (annonce.genre === 'image' && annonce.scene) signaler({ film: [annonce.scene, ...(annonce.fenetres ?? []).map((f) => f.scene)].flat().some((d) => d.genre === 'video' && d.marche) })
       recevoir(annonce)
     }, (seul) => {
       sono.couper()
+      signaler({ film: false })
       perdu(seul)
     })
     const suivreMicro = async ({ numero, etape }: Extract<Annonce, { genre: 'micro' }>) => {
@@ -847,13 +874,13 @@ export class Application {
       arreter: () => dedans.arreter(),
       fermer: () => {
         sono.couper()
-        signaler({ joue: false, micro: false })
+        signaler({ joue: false, film: false, micro: false })
         this.bruits.delete(sono)
         dedans.fermer()
       },
     }
     sono.reglerForce(this.etat.reglages.volume / 100)
-    this.bruits.set(sono, { moteur, joue: false, micro: false })
+    this.bruits.set(sono, { moteur, joue: false, film: false, micro: false })
     return { moteur, sono }
   }
 
@@ -986,6 +1013,17 @@ export class Application {
     const reponse: ReponseProgramme = lu?.ok ? lu.valeur : { nom, contenu: null, noms: [] }
     const ouvert = lu?.ok && Object.values(this.etat.programmes).find((p) => p.dossier.startsWith(dossier!) && p.chemin.replaceAll('\\', '/') === `${dossier!.replaceAll('\\', '/')}/${reponse.nom}`)
     this.moteur.demander({ genre: 'programmeLu', numero, reponse: ouvert ? { ...reponse, contenu: ouvert.contenu } : reponse })
+  }
+
+  private async servirVideo(numero: number, nom: string) {
+    const lue = this.dossierLance === null ? null : await this.pont.trouverVideo(this.dossierLance, nom)
+    const reponse: ReponseVideo = { video: null, noms: lue?.ok ? lue.valeur.noms : [] }
+    if (lue?.ok && lue.valeur.source !== null) {
+      const { nom: trouve, source } = lue.valeur
+      const mesure = await mesurerVideo(source)
+      if (mesure) reponse.video = { nom: trouve, source, ...mesure }
+    }
+    this.moteur.demander({ genre: 'videoLue', numero, reponse })
   }
 
   executer() {
@@ -1171,6 +1209,7 @@ export class Application {
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
     else if (annonce.genre === 'arbre') void this.servirArbre(annonce.numero, annonce.demande)
+    else if (annonce.genre === 'lireVideo') void this.servirVideo(annonce.numero, annonce.nom)
     else if (annonce.genre === 'lireProgramme') void this.servirProgramme(annonce.numero, annonce.nom)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
@@ -1306,14 +1345,14 @@ export class Application {
 
   // ----- Aide à l'écriture -----
 
-  /** Écrit la commande qui montre cette image, ou qui charge ce son. */
+  /** Écrit la commande qui montre cette image ou cette vidéo, ou qui charge ce son. */
   async insererMedia(media: Fiche) {
     const programme = this.programmeActif ?? this.etat.programmes[this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? '']
     const dossier = programme?.dossier ?? this.etat.racine?.chemin
     const suite = dossier && media.chemin.startsWith(dossier) ? media.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
     // Un programme ne voit que les fichiers de son dossier, et des dossiers juste à côté de lui.
     if (suite === null || suite.split('/').length > 2) return this.changer({ avis: `Range ${media.nom} dans le même dossier que ton programme pour pouvoir l'utiliser.` })
-    await this.inserer(`${nomDeVariable(media.nom, programme?.contenu ?? '')} = new ${estSon(media.nom) ? 'Son' : 'Image'}(${JSON.stringify(suite)});`)
+    await this.inserer(`${nomDeVariable(media.nom, programme?.contenu ?? '')} = new ${estSon(media.nom) ? 'Son' : estVideo(media.nom) ? 'Projecteur' : 'Image'}(${JSON.stringify(suite)});`)
   }
 
   /** Ajoute une commande à la fin du programme. */

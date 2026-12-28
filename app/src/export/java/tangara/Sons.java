@@ -114,21 +114,62 @@ class Sons {
         if (voix != null) voix.arreter();
       }
       for (Lecture v : voulues) {
-        if (!lectures.containsKey(v.numero)) lectures.put(v.numero, jouer(v));
+        if (!lectures.containsKey(v.numero)) lectures.put(v.numero, jouer(v.source, v.depuis, v.fin, v.volume));
         else if (lectures.get(v.numero) != null) lectures.get(v.numero).volume = v.volume;
       }
     });
   }
 
+  /** Le son d'une vidéo, et où il en est. */
+  private static class Bruit {
+    final Voix voix;
+    final String source;
+    final double depuis;
+    final long recu = System.nanoTime();
+
+    Bruit(Voix voix, String source, double depuis) {
+      this.voix = voix;
+      this.source = source;
+      this.depuis = depuis;
+    }
+
+    double lieu() {
+      return depuis + (System.nanoTime() - recu) / 1e6;
+    }
+  }
+
+  /** Un petit écart entre l'image et le son ne se remarque pas. Le corriger ferait sauter le son. */
+  private static final double ECART_MS = 350;
+  private final Map<Integer, Bruit> bruits = new HashMap<>();
+
+  /** Les vidéos à l'écran, dans toutes les fenêtres. Leur son ne s'entend qu'à la vitesse normale. */
+  void suivre(List<Dessin.Film> films) {
+    fil.execute(() -> {
+      Map<Integer, Bruit> avant = new HashMap<>(bruits);
+      bruits.clear();
+      for (Dessin.Film f : films) {
+        if (!f.marche || f.vitesse != 1 || f.bande == null || f.bande.son == null) continue;
+        Bruit ancien = avant.get(f.id);
+        if (ancien != null && ancien.source.equals(f.bande.son) && Math.abs(ancien.lieu() - f.moment) < ECART_MS) {
+          bruits.put(f.id, avant.remove(f.id));
+          continue;
+        }
+        // Pendant les tests, rien ne s'entend sur l'ordinateur de la personne qui travaille.
+        bruits.put(f.id, new Bruit(jouer(f.bande.son, f.moment, Integer.MAX_VALUE, ESSAI ? 0 : 1), f.bande.son, f.moment));
+      }
+      for (Bruit b : avant.values()) if (b.voix != null) b.voix.arreter();
+    });
+  }
+
   /** Null si on ne peut pas l'écouter, par exemple sans haut-parleur : le programme continue sans bruit. */
-  private Voix jouer(Lecture v) {
-    Contenu contenu = lire(v.source);
+  private Voix jouer(String source, double depuis, double jusque, double volume) {
+    Contenu contenu = lire(source);
     if (contenu == null) return null;
-    int debut = contenu.place(v.depuis);
-    int longueur = contenu.place(v.fin) - debut;
+    int debut = contenu.place(depuis);
+    int longueur = contenu.place(jusque) - debut;
     if (longueur <= 0) return null;
     try {
-      Voix voix = new Voix(contenu, debut, debut + longueur, v.volume);
+      Voix voix = new Voix(contenu, debut, debut + longueur, volume);
       voix.start();
       joues++;
       return voix;

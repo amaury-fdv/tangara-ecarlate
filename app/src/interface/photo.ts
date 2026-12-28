@@ -2,6 +2,7 @@ import { etendue, HAUTEUR_ECRAN, type Dessin, type Pixels, type ZonePhoto } from
 import { SQUELETTES } from '../objets/personnage'
 import type { Wav } from '../principal/wav'
 import { blanchir, enlever, peindre, type ChercherImage } from './feuille'
+import { peindreFilm } from './video'
 import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from './dessins'
 
 /**
@@ -129,6 +130,8 @@ async function dessiner(g: Pinceau, d: Dessin, { image, son }: Sources) {
       g.stroke()
       return
     }
+    case 'video':
+      return peindreFilm(g, d).catch(() => undefined)
     case 'image':
       return dessinerImage(g, d, lire)
     case 'dessin': {

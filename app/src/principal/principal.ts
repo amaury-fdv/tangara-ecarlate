@@ -6,6 +6,8 @@ import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
 import { lireAutreProgramme, programmesPourJar } from './programmes'
+import { adresseVideo, copierVideo, servirVideo, trouverVideo, videoPermise, videosDemandees, videosEnEntrees } from './videos'
+import { estVideo, type VideoPourJar } from './pont'
 import { arbresPourJar, ecrireArbre, lireArbre } from './arbres'
 import { decrireChoix } from './choix'
 import { contenuDuJar } from './jar'
@@ -16,7 +18,7 @@ import type { Wav } from './wav'
 
 const ADRESSE = 'tangara://app/'
 const INTERFACE = join(__dirname, '..', 'interface')
-const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src data:; font-src 'self' data:; connect-src 'self'"
+const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; connect-src 'self'"
 const ATTENTE_FERMETURE_MS = 3000
 const DELAI_BLOCAGE_MS = 10_000
 const FILTRE = [{ name: 'Programmes Tangara', extensions: ['tgr'] }]
@@ -45,9 +47,11 @@ function appliquerPlein(essais = 5) {
 }
 /** Dossier ouvert dans l'explorateur, s'il n'est pas le dossier habituel. */
 let dossierChoisi: string | null = null
+/** L'endroit que l'élève vient de choisir pour son .jar : la page ne peut pas en donner un autre. */
+let jarChoisi: { chemin: string; titre: string } | null = null
 const dossierOuvert = () => dossierChoisi ?? dossierHabituel()
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'tangara', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'tangara', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -62,8 +66,11 @@ else {
 
 function demarrer() {
   protocol.handle('tangara', async (requete) => {
+    const video = videoPermise(requete.url)
+    if (video) return servirVideo(video, requete.headers.get('Range'))
     const chemin = normalize(join(INTERFACE, decodeURIComponent(new URL(requete.url).pathname)))
     if (!chemin.startsWith(INTERFACE + sep)) return new Response(null, { status: 403 })
+    if (estVideo(chemin)) return servirVideo(chemin, requete.headers.get('Range'))
     const reponse = await net.fetch(pathToFileURL(chemin).href).catch(() => new Response(null, { status: 404 }))
     const entetes = new Headers(reponse.headers)
     entetes.set('Content-Security-Policy', SECURITE)
@@ -246,12 +253,14 @@ function installerDemandes() {
   repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ contenu: await lireProgramme(chemin), ...fiche(await vraiChemin(chemin)) })))
-  repondre('lireMedia', (chemin: string) => essayer(async () => ({ source: await lireMedia(chemin), ...fiche(await vraiChemin(chemin)) })))
+  repondre('lireMedia', (chemin: string) => essayer(async () => ({ source: await (estVideo(chemin) ? adresseVideo(chemin) : lireMedia(chemin)), ...fiche(await vraiChemin(chemin)) })))
   repondre('images', (dossier: string) => imagesDuDossier(dossier))
   repondre('sons', (dossier: string) => sonsDuDossier(dossier))
   repondre('lireSon', (chemin: string) => essayer(() => lireSon(chemin)))
   repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(() => enregistrerImage(dossier, nom, adresse, remplacer)))
   repondre('enregistrerSon', (dossier: string, nom: string, wav: Wav, remplacer: boolean) => essayer(() => enregistrerSon(dossier, nom, wav, remplacer)))
+  repondre('trouverVideo', (dossier: string, nom: string) => essayer(() => trouverVideo(dossier, nom)))
+  repondre('copierVideo', (dossier: string, nom: string, octets: Uint8Array) => essayer(() => copierVideo(dossier, nom, octets)))
   repondre('lireAutreProgramme', (dossier: string, nom: string) => essayer(() => lireAutreProgramme(dossier, nom)))
   repondre('lireArbre', (dossier: string, nom: string) => essayer(() => lireArbre(dossier, nom)))
   repondre('ecrireArbre', (dossier: string, nom: string, contenu: string, remplacer: boolean) => essayer(() => ecrireArbre(dossier, nom, contenu, remplacer)))
@@ -262,7 +271,8 @@ function installerDemandes() {
     const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
     return essayer(async () => enregistrerProgramme(await vraiChemin(chemin), contenu, false))
   })
-  repondre('exporter', async (nom: string, contenu: string, dossier: string) => {
+  repondre('choisirJar', async (nom: string) => {
+    jarChoisi = null
     const titre = nom.replace(/\.tgr$/i, '')
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Exporter en .jar', buttonLabel: 'Exporter', defaultPath: join(dossierOuvert(), `${titre}.jar`), filters: [{ name: 'Application Java', extensions: ['jar'] }] })
     if (!choix.filePath) return null
@@ -271,11 +281,19 @@ function installerDemandes() {
     return essayer(async () => {
       // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
       if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
-      const { textes, entrees } = await programmesPourJar(dossier, contenu)
-      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...entrees, ...(await imagesPourJar(dossier, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes))]))
-      return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes) }
+      jarChoisi = { chemin, titre }
+      return null
     })
   })
+  repondre('videosDemandees', async (dossier: string, contenu: string) => videosDemandees(dossier, (await programmesPourJar(dossier, contenu)).textes))
+  repondre('exporter', (contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]) => essayer(async () => {
+    if (!jarChoisi) throw new Error('Choisis d\'abord où ranger le .jar.')
+    const { chemin, titre } = jarChoisi
+    jarChoisi = null
+    const { textes, entrees } = await programmesPourJar(dossier, contenu)
+    await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...entrees, ...(await imagesPourJar(dossier, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes)), ...videosEnEntrees(videos, laissees)]))
+    return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes) }
+  }))
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
   repondre('copier', (texte: string) => clipboard.writeText(String(texte)))
   repondre('montrerDossier', async () => {

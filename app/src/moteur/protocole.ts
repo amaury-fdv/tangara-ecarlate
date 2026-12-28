@@ -45,6 +45,8 @@ export type Demande =
   | { genre: 'fichierChoisi'; numero: number; choix: FichierChoisi | null }
   /** Réponse à « lireProgramme ». */
   | { genre: 'programmeLu'; numero: number; reponse: ReponseProgramme }
+  /** Réponse à « lireVideo ». */
+  | { genre: 'videoLue'; numero: number; reponse: ReponseVideo }
   /** L'élève ferme une fenêtre ouverte par le programme, ou clique dedans. */
   | { genre: 'fermerFenetre'; fenetre: number }
   | { genre: 'fenetreDevant'; fenetre: number }
@@ -66,6 +68,25 @@ export interface ReponseProgramme {
   nom: string
   contenu: string | null
   noms: string[]
+}
+
+export interface FichierVideo {
+  nom: string
+  /** Où la lire. Seul ce qui la montre sait ce que c'est. */
+  source: string
+  largeur: number
+  hauteur: number
+  /** En millisecondes. */
+  duree: number
+}
+
+export interface ReponseVideo {
+  /** Null si elle n'existe pas ou ne peut pas être lue. */
+  video: FichierVideo | null
+  /** Les vidéos du dossier, pour aider l'élève. */
+  noms: string[]
+  /** Dans un .jar : elle n'a pas pu y être rangée. */
+  tropLongue?: true
 }
 
 /** Une fenêtre ouverte par le programme, avec son propre écran. `x`, `y`, `largeur` et `hauteur` : ce qu'elle en montre, c'est-à-dire son plus grand Cadre, ou tout. */
@@ -235,6 +256,8 @@ export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet
       torse: number
     }
   | { genre: 'cadre'; couleur: string | null }
+  /** `moment` : où elle en était quand ce dessin a été fait, en millisecondes. Ensuite, l'interface la fait avancer seule, à cette vitesse, si `marche` est vrai. */
+  | { genre: 'video'; video: FichierVideo | null; moment: number; vitesse: number; marche: boolean; boucle: boolean }
   | { genre: 'texte'; texte: string; tailleTexte: number; couleur: string; /** Place prévue pour le texte entier. */ largeurTexte: number; rogne: boolean; main: boolean }
   | { genre: 'figure'; couleur: string; /** Null pour un ovale, sinon les coins, de 0 à 1 dans la largeur et la hauteur. */ coins: [number, number][] | null }
   /** `version` change quand le programme écrit dans la case : l'interface remplace alors ce que l'élève tapait. */
@@ -303,6 +326,8 @@ export type Annonce =
   | { genre: 'arbre'; numero: number; demande: DemandeArbre }
   /** Lit un autre programme du dossier. */
   | { genre: 'lireProgramme'; numero: number; nom: string }
+  /** Trouve une vidéo du dossier, et la mesure. */
+  | { genre: 'lireVideo'; numero: number; nom: string }
   | { genre: 'enregistrerSon'; numero: number; son: SonAEnregistrer }
   /** Un seul enregistrement à la fois. « abandonner » n'attend pas de réponse. */
   | { genre: 'micro'; numero: number; etape: 'commencer' | 'finir' | 'abandonner' }
