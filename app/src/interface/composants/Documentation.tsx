@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ficheParNom, FICHES, type PageAide } from '../../aide/fiches'
+import { CATEGORIES, essai, ficheParNom, type Commande, type PageAide } from '../../aide/fiches'
 import { FICHE } from '../application'
 import { Code, useApplication } from './commun'
 import { Scene } from './Ecran'
@@ -10,17 +10,17 @@ export function DessinFiche({ dessin, taille }: { dessin: string; taille: number
   )
 }
 
-/** Le panneau Aide : toutes les fiches, rangées par genre. */
+/** Le panneau Aide : toutes les fiches, rangées par catégorie. */
 export function ListeFiches() {
   const app = useApplication()
   return (
     <>
-      {([['Guides', 'guide'], ['Objets', 'objet']] as const).map(([titre, genre]) => (
-        <section key={genre} className="liste">
-          <h3>{titre}</h3>
-          {FICHES.filter((f) => f.genre === genre).map((f) => (
+      {CATEGORIES.map(({ nom, fiches }) => (
+        <section key={nom} className="liste">
+          <h3>{nom}</h3>
+          {fiches.map((f) => (
             <button key={f.nom} onClick={() => app.ouvrirFiche(f.nom)}>
-              <span className="ciel"><DessinFiche dessin={f.dessin} taille={22} /></span>
+              <span className="ciel"><DessinFiche dessin={f.icone} taille={22} /></span>
               <span className="fiche-lien"><span className="fort">{f.nom}</span><span className="discret petit">{f.resume}</span></span>
             </button>
           ))}
@@ -33,53 +33,59 @@ export function ListeFiches() {
 /** Une fiche, ouverte dans un onglet comme un programme. */
 export function PageFiche({ fiche }: { fiche: PageAide }) {
   const app = useApplication()
-  const [demo] = useState(() => app.creerDemo(fiche))
+  const [demo] = useState(() => (fiche.exemple ? app.creerDemo(fiche) : null))
   const ecran = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    demo.lancer()
-    return () => demo.fermer()
+    demo?.lancer()
+    return () => demo?.fermer()
   }, [demo])
   const essayer = (commande: string) => {
-    demo.essayer(commande)
+    demo?.essayer(commande)
     ecran.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
   return (
     <div className="page-fiche">
       <article aria-label={fiche.nom}>
         <header>
-          <span className="fiche-dessin"><DessinFiche dessin={fiche.dessin} taille={36} /></span>
+          <span className="fiche-dessin"><DessinFiche dessin={fiche.icone} taille={36} /></span>
           <div><h1>{fiche.nom}</h1><p>{fiche.resume}</p></div>
-          {fiche.genre === 'objet' && <button className="borde fort" onClick={() => app.inserer(fiche.code.split('\n').find((l) => l.includes(`new ${fiche.nom}(`))!)}>Mettre dans le programme</button>}
+          {fiche.inserer && <button className="borde fort" onClick={() => app.inserer(fiche.inserer!)}>Mettre dans le programme</button>}
         </header>
         <p className="fiche-intro">{fiche.intro}</p>
-        <section aria-label="Démo" className="demo">
-          <CodeDemo demo={demo} fiche={fiche} ecran={ecran} />
-        </section>
-        {fiche.commandes.length > 0 && (
+        {demo && <section aria-label="Démo" className="demo"><CodeDemo demo={demo} fiche={fiche} ecran={ecran} /></section>}
+        {!!fiche.creer?.length && <section><h2>Le créer</h2><Commandes commandes={fiche.creer} /></section>}
+        {fiche.sections?.map((s) =>
+          s.repliee ? (
+            <details key={s.titre}><summary><h2>{s.titre}</h2></summary><Commandes commandes={s.commandes} essayer={essayer} /></details>
+          ) : <section key={s.titre}><h2>{s.titre}</h2><Commandes commandes={s.commandes} essayer={essayer} /></section>,
+        )}
+        {!!fiche.aSavoir?.length && <section><h2>À savoir</h2><ul>{fiche.aSavoir.map((s) => <li key={s}>{s}</li>)}</ul></section>}
+        {!!fiche.voirAussi?.length && (
           <section>
-            <h2>{fiche.genre === 'guide' ? 'À toi d\'essayer' : 'Ce qu\'il sait faire'}</h2>
-            <div>
-              {fiche.commandes.map(([commande, explication]) => (
-                <div key={commande} className="fiche-commande">
-                  <Code>{commande}</Code>
-                  <span>{explication}</span>
-                  <button className="borde ciel" aria-label={`Essayer ${commande}`} onClick={() => essayer(commande)}>Essayer</button>
-                </div>
-              ))}
+            <h2>Voir aussi</h2>
+            <div className="fiche-voir">
+              {fiche.voirAussi.map((nom) => <button key={nom} className="borde" onClick={() => app.ouvrir(FICHE + nom)}><DessinFiche dessin={ficheParNom(nom)!.icone} taille={20} /><span>{nom}</span></button>)}
             </div>
           </section>
         )}
-        <section>
-          <h2>À savoir</h2>
-          <ul>{fiche.savoir.map((s) => <li key={s}>{s}</li>)}</ul>
-        </section>
-        <section>
-          <h2>Voir aussi</h2>
-          <div className="fiche-voir">
-            {fiche.voir.map((nom) => <button key={nom} className="borde" onClick={() => app.ouvrir(FICHE + nom)}><DessinFiche dessin={ficheParNom(nom)!.dessin} taille={20} /><span>{nom}</span></button>)}
-          </div>
-        </section>
       </article>
+    </div>
+  )
+}
+
+function Commandes({ commandes, essayer }: { commandes: Commande[]; essayer?: (commande: string) => void }) {
+  return (
+    <div>
+      {commandes.map((c) => {
+        const commande = essayer && essai(c)
+        return (
+          <div key={c.code} className="fiche-commande">
+            <Code>{c.code}</Code>
+            <span>{c.texte}</span>
+            {commande && <button className="borde ciel" aria-label={`Essayer ${c.code}`} onClick={() => essayer(commande)}>Essayer</button>}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -93,7 +99,7 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
     <>
       <div className="demo-titre">
         <h2>Démo</h2>
-        {etat.code !== fiche.code && <button className="borde" onClick={() => demo.ecrire(fiche.code)}>Remettre l'exemple</button>}
+        {etat.code !== fiche.exemple!.code && <button className="borde" onClick={() => demo.ecrire(fiche.exemple!.code)}>Remettre l'exemple</button>}
         <button className="borde" onClick={() => app.ouvrirDemo(fiche, etat.code)}>Ouvrir dans un fichier</button>
         {etat.marche === 'repos' ? (
           <button className="principal" onClick={() => demo.lancer()}>
@@ -123,7 +129,7 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
         </div>
       </div>
       <p role="status" className={`demo-message ${erreur || dit?.erreur ? 'alerte' : ''}`}>
-        {erreur ? `Ligne ${erreur.ligne} : ${erreur.titre}. ${erreur.aide}` : (dit?.texte ?? fiche.consigne ?? 'Change le code si tu veux, puis appuie sur Lancer.')}
+        {erreur ? `Ligne ${erreur.ligne} : ${erreur.titre}. ${erreur.aide}` : (dit?.texte ?? fiche.exemple!.aide ?? 'Change le code si tu veux, puis appuie sur Lancer.')}
       </p>
     </>
   )

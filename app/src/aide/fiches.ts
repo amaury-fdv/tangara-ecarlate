@@ -1,100 +1,150 @@
+import { classeFournie, classeParNom } from '../objets'
+import documentation from './fiches.json'
+
 /**
- * Les fiches de documentation. Un test exécute chaque démo et chaque commande citée :
- * une fiche ne peut pas montrer quelque chose que Tangara ne sait pas faire.
+ * Les fiches de documentation. Les textes sont dans fiches.json, qui décrit tout l'ancien Tangara.
+ * Seul ce que Tangara sait déjà faire est montré : un objet ajouté dans src/objets fait apparaître sa fiche.
+ * Un test exécute chaque démo et chaque commande montrée.
  */
 export interface PageAide {
   nom: string
-  genre: 'guide' | 'objet'
-  /** Tracé de l'icône, dans un carré de 24 sur 24. */
-  dessin: string
+  /** automatique : existe toujours, comme tangara. */
+  sorte: 'guide' | 'objet' | 'automatique'
+  categorie: string
+  /** Une ligne, pour les listes et la recherche. */
   resume: string
   intro: string
-  /** La démo, que l'élève peut modifier et lancer. */
-  code: string
-  /** Quoi faire quand la démo est lancée. */
-  consigne?: string
+  /** Tracé de l'icône, dans un carré de 24 sur 24. */
+  icone: string
   /** Montre les coordonnées des coins et du centre dans l'écran de la démo. */
   reperes?: boolean
-  commandes: [commande: string, explication: string][]
-  savoir: string[]
-  voir: string[]
+  creer?: { code: string; texte: string }[]
+  sections?: Section[]
+  aSavoir?: string[]
+  voirAussi?: string[]
+  /** La démo, que l'élève peut modifier et lancer. */
+  exemple?: { code: string; objets: string[]; aide?: string }
+  /** Ce que « Mettre dans le programme » ajoute. */
+  inserer?: string
 }
 
-export const FICHES: PageAide[] = [
-  {
-    nom: 'Premières commandes', genre: 'guide', dessin: 'M6 4l13 8-13 8z',
-    resume: 'Crée un personnage et fais-le bouger, en trois commandes',
-    intro: 'Une commande est un ordre donné à un objet. On écrit le nom de l\'objet, un point, puis ce qu\'il doit faire. Chaque commande se termine par un point-virgule.',
-    code: 'felix = new Personnage("chat");\nfelix.définirPosition(200, 270);\nfelix.avancer(80);',
-    commandes: [['felix.avancer(80);', 'Avance de 80 vers la droite.'], ['felix.monter(50);', 'Monte de 50.'], ['felix.descendre(50);', 'Redescend de 50.']],
-    savoir: ['Tu choisis le nom de l\'objet : felix, minou, robot… Un nom s\'écrit sans espace.', 'Les textes, comme "chat", s\'écrivent entre guillemets. Les nombres, non.'],
-    voir: ['Se placer sur l\'écran', 'Personnage', 'Répéter avec for'],
+export interface Section {
+  titre: string
+  /** Fermée au départ. */
+  repliee?: boolean
+  commandes: Commande[]
+}
+
+export interface Commande {
+  code: string
+  texte: string
+  /** Répond une valeur : « Essayer » l'écrit. */
+  reponse?: boolean
+}
+
+const TEXTES = documentation as unknown as { categories: { nom: string; fiches: string[] }[]; fiches: Record<string, PageAide> }
+
+/**
+ * Ce qui change par rapport à fiches.json. Deux raisons :
+ * - les mouvements demandés à la suite se font en même temps, la démo attend donc pour qu'on les voie ;
+ * - le texte parle d'un objet pas encore repris (Hasard, Cercle, Minuteur…) : à enlever quand il le sera.
+ */
+const CHANGEMENTS: Record<string, Partial<PageAide>> = {
+  'La fenêtre de Tangara': {
+    aSavoir: [
+      'Exécuter efface l\'écran, puis lance ton programme depuis la première ligne.',
+      'Commandes, sous le programme, sert à essayer une commande tout de suite, sans changer ton programme. Si elle te plaît, clique sur Vers le programme pour l\'y ajouter.',
+      'Messages affiche ce que ton programme écrit avec tangara.écrire, et les erreurs.',
+      'S\'il y a une erreur, le programme s\'arrête à la ligne à corriger. Tangara t\'explique le problème et te propose souvent la correction.',
+      'Le plein écran s\'ouvre avec F11. Il donne accès au mode construction, pour placer les objets à la souris.',
+    ],
   },
-  {
-    nom: 'Se placer sur l\'écran', genre: 'guide', dessin: 'M4 3v17h17M9 15l6-6M10 9h5v5', reperes: true,
-    resume: 'Lire et choisir des coordonnées',
-    intro: 'L\'écran mesure 640 de large et 480 de haut. Le premier nombre compte vers la droite, le second vers le bas. Le point 0, 0 est en haut à gauche.',
-    code: 'minou = new Personnage("chat");\nminou.définirPosition(0, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 240);\ntangara.attendre(800);\nminou.définirPosition(80, 300);',
-    commandes: [['minou.définirPosition(0, 0);', 'En haut à gauche.'], ['minou.définirPosition(550, 0);', 'En haut à droite.'], ['minou.définirPosition(0, 360);', 'En bas à gauche.']],
-    savoir: ['La position est celle du coin en haut à gauche de l\'objet.', 'Pour trouver une position sans calculer, ouvre le mode construction dans le menu Affichage : tu déplaces l\'objet à la souris et tu lis ses coordonnées.'],
-    voir: ['Personnage', 'Cadre'],
+  'Se placer sur l\'écran': {
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(0, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 240);\ntangara.attendre(800);\nminou.définirPosition(80, 300);'),
   },
-  {
-    nom: 'Répéter avec for', genre: 'guide', dessin: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
-    resume: 'Exécuter plusieurs fois les mêmes commandes',
+  'Les variables': {
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 300);\n\npas = 40;\nminou.avancer(pas);\ntangara.attendre(800);\npas = pas + 60;\nminou.avancer(pas);\ntangara.écrire("Dernier pas : " + pas);'),
+  },
+  'Choisir avec if': {
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(260, 200);\nage = 12;\n\nif (age > 10) {\n    minou.avancer(200);\n} else {\n    minou.reculer(200);\n}', 'Remplace 12 par 8, puis relance : minou part de l\'autre côté.'),
+  },
+  'Répéter avec for': {
     intro: 'Une boucle for répète les commandes écrites entre ses accolades. Ici, i compte 0, 1, 2, 3 : ces commandes sont donc exécutées quatre fois.',
-    code: 'minou = new Personnage("chat");\nminou.définirPosition(20, 340);\n\nfor (i = 0; i < 4; i++) {\n    minou.avancer(110);\n    tangara.attendre(500);\n    minou.monter(70);\n    tangara.attendre(500);\n}',
-    commandes: [],
-    savoir: ['tangara.attendre(500); laisse au personnage le temps d\'arriver avant la commande suivante. Sans attente, il part en diagonale.', 'Change le 4 dans la démo, puis relance : l\'escalier a plus ou moins de marches.', 'Tu peux utiliser i dans une commande, par exemple minou.avancer(i * 20); pour avancer de plus en plus loin.'],
-    voir: ['Premières commandes', 'Personnage'],
+    aSavoir: [
+      'tangara.attendre(500); laisse au personnage le temps d\'arriver avant la commande suivante. Sans attente, il part en diagonale.',
+      'Change le 4 dans la démo, puis relance : l\'escalier a plus ou moins de marches.',
+      'Tu peux utiliser i dans une commande, par exemple minou.avancer(i * 20); pour avancer de plus en plus loin.',
+    ],
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 340);\n\nfor (i = 0; i < 4; i++) {\n    minou.avancer(110);\n    tangara.attendre(500);\n    minou.monter(70);\n    tangara.attendre(500);\n}'),
   },
-  {
-    nom: 'Personnage', genre: 'objet', dessin: 'M12 3a3.5 3.5 0 1 1 0 7a3.5 3.5 0 0 1 0-7zM5 21c0-4.5 3-8 7-8s7 3.5 7 8',
-    resume: 'Un personnage animé qui peut bouger et lever les bras',
+  'Répéter avec while': {
+    aSavoir: ['Une commande dans la boucle doit finir par rendre la condition fausse. Sinon, la boucle ne s\'arrête jamais : clique alors sur Arrêter.'],
+    exemple: demo('rex = new Personnage("chien");\nrex.définirPosition(20, 280);\n\ndistance = 160;\nwhile (distance > 10) {\n    rex.avancer(distance);\n    tangara.attendre(700);\n    distance = distance / 2;\n}\ntangara.écrire("Il reste " + distance);'),
+  },
+  'Écrire une fonction': {
+    aSavoir: ['Une fonction peut donner un résultat avec return : double(n) { return n * 2; }', 'Un bouton peut appeler ta fonction : bouton.ajouterCommande("sauter(80)");'],
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 300);\n\nsauter(hauteur) {\n    minou.monter(hauteur);\n    tangara.attendre(600);\n    minou.avancer(60);\n    minou.descendre(hauteur);\n    tangara.attendre(600);\n}\n\nsauter(60);\nsauter(120);\nsauter(180);'),
+  },
+  'Les couleurs': {
+    exemple: demo('titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(90);\ntitre.définirCouleur("rouge");'),
+    sections: TEXTES.fiches['Les couleurs']!.sections!.map((s) => ({ ...s, commandes: s.commandes.map((c) => ({ ...c, code: c.code.replace('rond.', 'titre.') })) })),
+  },
+  Personnage: {
     intro: 'Quatre personnages sont prêts à l\'emploi : "chat", "chien", "garçon" et "fille". Ils se déplacent et lèvent les bras.',
-    code: 'minou = new Personnage("chat");\nminou.définirPosition(60, 300);\n\nminou.avancer(200);\ntangara.attendre(1000);\nminou.leverBrasDroit(60);\nminou.monter(80);\ntangara.attendre(1000);\nminou.descendre(80);',
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(60, 300);\n\nminou.avancer(200);\ntangara.attendre(1000);\nminou.leverBrasDroit(60);\nminou.monter(80);\ntangara.attendre(1000);\nminou.descendre(80);'),
+  },
+  Texte: {
+    exemple: demo('titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(80);\ntangara.attendre(800);\n\ntitre.définirCouleur("rouge");\ntitre.définirTexte("Bravo !");'),
+  },
+  outils: {
+    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(260, 300);\n\nage = outils.convertirTexteEnNombre("10");\ntangara.écrire("L\'an prochain : " + (age + 1));'),
+  },
+}
+
+/** Commandes de Tangara absentes de fiches.json. */
+const AJOUTS: Record<string, Section> = {
+  tangara: {
+    titre: 'Le temps',
     commandes: [
-      ['minou.avancer(60);', 'Va vers la droite.'], ['minou.reculer(60);', 'Va vers la gauche.'], ['minou.monter(50);', 'Va vers le haut.'], ['minou.descendre(50);', 'Va vers le bas.'],
-      ['minou.définirPosition(60, 300);', 'Se place à 60 vers la droite et 300 vers le bas.'],
-      ['minou.leverBrasDroit(45);', 'Lève le bras droit de 45 degrés.'], ['minou.leverBrasGauche(45);', 'Lève le bras gauche de 45 degrés.'],
-      ['minou.baisserBrasDroit(45);', 'Baisse le bras droit de 45 degrés.'], ['minou.baisserBrasGauche(45);', 'Baisse le bras gauche de 45 degrés.'],
-      ['minou.changer("chien");', 'Prend l\'apparence d\'un autre personnage.'],
+      { code: 'tangara.attendre(1000);', texte: 'Attend avant la commande suivante. 1000 vaut une seconde.' },
+      { code: 'tangara.maintenant()', texte: 'Répond la date et l\'heure, dans un texte.', reponse: true },
     ],
-    savoir: ['Sans rien entre les parenthèses, new Personnage() crée un garçon.', 'Les angles se comptent en degrés : 90 fait un quart de tour.'],
-    voir: ['Se placer sur l\'écran', 'Bouton', 'Texte'],
   },
-  {
-    nom: 'Texte', genre: 'objet', dessin: 'M5 7V4h14v3M12 4v16M9 20h6',
-    resume: 'Affiche du texte',
-    intro: 'Un texte peut être un titre, un score ou la bulle d\'un personnage. Il se déplace comme les autres objets.',
-    code: 'titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(80);\ntangara.attendre(800);\n\ntitre.définirCouleur("rouge");\ntitre.définirTexte("Bravo !");',
-    commandes: [['titre.définirTexte("Gagné !");', 'Change ce qui est écrit.'], ['titre.définirTailleTexte(50);', 'Change la taille des lettres.'], ['titre.définirCouleur("bleu");', 'Change la couleur.'], ['titre.descendre(40);', 'Se déplace vers le bas.'], ['titre.définirCurseur("main");', 'Montre une main au-dessus du texte, comme pour un bouton.']],
-    savoir: ['Tu peux aussi afficher un nombre : titre.définirTexte(12);'],
-    voir: ['Personnage', 'Bouton'],
-  },
-  {
-    nom: 'Bouton', genre: 'objet', dessin: 'M4 5h16v7H4zM12 9.5v11l3-3h4z',
-    resume: 'Un bouton sur lequel on clique pour exécuter des commandes',
-    intro: 'Quand on clique sur le bouton, il exécute les commandes que tu lui as données.',
-    code: 'minou = new Personnage("chat");\nminou.définirPosition(60, 300);\n\nbouton = new Bouton("Avancer");\nbouton.définirPosition(60, 60);\nbouton.ajouterCommande("minou.avancer(40)");',
-    consigne: 'Clique sur « Avancer » dans l\'écran de la démo.',
-    commandes: [
-      ['bouton.ajouterCommande("minou.monter(20)");', 'Ajoute une commande à exécuter au clic.'], ['bouton.définirTexte("En avant !");', 'Change le texte du bouton.'],
-      ['bouton.définirTailleTexte(30);', 'Change la taille des lettres.'], ['bouton.colorier("rouge");', 'Change la couleur du bouton.'],
-      ['bouton.cacher();', 'Cache le bouton.'], ['bouton.montrer();', 'Le montre à nouveau.'],
-    ],
-    savoir: ['Un bouton peut exécuter plusieurs commandes, dans l\'ordre où tu les ajoutes.', 'La commande s\'écrit entre guillemets.'],
-    voir: ['Personnage', 'Texte'],
-  },
-  {
-    nom: 'Cadre', genre: 'objet', dessin: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4',
-    resume: 'Choisit la partie de l\'écran montrée par le programme exporté',
-    intro: 'Le cadre choisit la partie de l\'écran que montrera ton programme une fois exporté. Ce qui est en dehors ne se verra pas.',
-    code: 'cadre = new Cadre();\ncadre.définirPosition(80, 60);\ncadre.définirLargeur(480);\ncadre.définirHauteur(360);\n\nminou = new Personnage("chat");\nminou.définirPosition(120, 290);',
-    commandes: [['cadre.définirPosition(40, 40);', 'Déplace le cadre.'], ['cadre.définirLargeur(300);', 'Change sa largeur.'], ['cadre.définirHauteur(200);', 'Change sa hauteur.'], ['cadre.définirCouleur("blanc");', 'Colorie l\'intérieur.']],
-    savoir: ['En plein écran, le mode construction permet de régler le cadre à la souris.', 'S\'il y a plusieurs cadres, c\'est le plus grand qui compte.'],
-    voir: ['Se placer sur l\'écran'],
-  },
-]
+}
+
+function demo(code: string, aide?: string) {
+  return { code, objets: [], aide }
+}
+
+/** Le nom d'une fiche est exact : « Écran » n'est pas « écran ». */
+const classe = (nom: string) => classeParNom(nom) ?? classeFournie(nom)
+
+function preparer(brute: PageAide): PageAide | null {
+  const fiche = { ...brute, ...CHANGEMENTS[brute.nom] }
+  const objet = classe(brute.nom)
+  if (brute.sorte !== 'guide' && !objet) return null
+  // Une commande que l'objet n'a pas encore n'est pas montrée.
+  const connue = ({ code }: Commande) => !objet || objet.commandes.some((c) => c.nom === /\.([^.(]+)\(/.exec(code)?.[1])
+  const sections = [...(fiche.sections ?? []), ...(AJOUTS[brute.nom] ? [AJOUTS[brute.nom]!] : [])]
+    // Les lettres n'ont pas la même taille au départ que dans l'ancien Tangara.
+    .map((s) => ({ ...s, commandes: s.commandes.filter(connue).map((c) => ({ ...c, texte: c.texte.replace(' Au départ, elle est de 11.', '') })) }))
+    .filter((s) => s.commandes.length > 0)
+    .sort((a, b) => Number(!!a.repliee) - Number(!!b.repliee))
+  return { ...fiche, sections }
+}
+
+/** Le sommaire : seulement les catégories qui ont au moins une fiche. */
+export const CATEGORIES = TEXTES.categories
+  .map(({ nom, fiches }) => ({ nom, fiches: fiches.flatMap((f) => preparer(TEXTES.fiches[f]!) ?? []) }))
+  .filter((c) => c.fiches.length > 0)
+
+export const FICHES: PageAide[] = CATEGORIES.flatMap((c) => c.fiches)
+for (const f of FICHES) f.voirAussi = f.voirAussi?.filter((nom) => FICHES.some((autre) => autre.nom === nom))
 
 export const ficheParNom = (nom: string | null) => FICHES.find((f) => f.nom === nom)
+
+/** Ce que fait « Essayer », ou null si la ligne n'est pas une commande entière, comme « a == b ». */
+export function essai({ code, reponse }: Commande): string | null {
+  if (reponse) return `tangara.écrire(${code});`
+  return code.endsWith(';') ? code : null
+}

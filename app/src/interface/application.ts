@@ -461,7 +461,7 @@ export class Application {
   }
 
   creerDemo(fiche: PageAide): Demo {
-    return new Demo(this.demos.get(fiche.nom) ?? fiche.code, this.creerMoteur, (code) => this.demos.set(fiche.nom, code))
+    return new Demo(this.demos.get(fiche.nom) ?? fiche.exemple!.code, this.creerMoteur, (code) => this.demos.set(fiche.nom, code))
   }
 
   /** Copie une démo dans un nouveau programme, que l'élève peut garder. */

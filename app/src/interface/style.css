@@ -246,6 +246,9 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .fiche-commande:last-child { border-bottom: 1px solid var(--line); }
 .fiche-commande code { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
 .fiche-commande > span { flex: 1 1 240px; min-width: 0; line-height: 1.4; }
+.page-fiche summary { width: fit-content; cursor: pointer; }
+.page-fiche summary h2 { display: inline; margin-left: 6px; }
+.page-fiche summary + div { margin-top: 12px; }
 .fiche-voir { display: flex; flex-wrap: wrap; gap: 8px; }
 .fiche-voir button { display: flex; align-items: center; gap: 10px; }
 .page-fiche section.demo { gap: 0; overflow: hidden; background: var(--side); border: 1px solid var(--line); border-radius: 10px; }

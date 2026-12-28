@@ -27,3 +27,5 @@ export function classeParNom(nom: string): Classe | undefined {
   const cle = sansAccents(nom)
   return OBJETS.find((o) => sansAccents(o.classe.nom) === cle)?.classe
 }
+
+export const classeFournie = (nom: string): Classe | undefined => FOURNIS.find((f) => f.nom === nom)?.classe

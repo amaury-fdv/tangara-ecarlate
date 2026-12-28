@@ -23,7 +23,7 @@ Il faut Node (développé et testé avec la version 26), puis `npm ci` (qui, con
 src/langage/     Lit et exécute le pseudo-Java. Ne connaît rien du reste.
 src/objets/      Personnage, Texte, Bouton, Cadre, tangara, écran, outils.
 src/moteur/      Fait vivre le programme : tranches de temps, attentes, clics, animations.
-src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.ts.
+src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.json.
 src/export/      Le programme exporté en .jar : le même moteur, et une petite fenêtre en Java.
 src/interface/   La fenêtre (React). Toute la logique est dans application.ts.
 src/principal/   Fichiers, fenêtre du système, reprise après une panne (Electron).
@@ -64,13 +64,13 @@ En plein écran, l'élève déplace les objets pendant que le programme attend (
 2. L'ajouter à la liste `OBJETS` dans `src/objets/index.ts`.
 3. Si son dessin est d'un genre nouveau : l'ajouter à `Dessin` dans `src/moteur/protocole.ts`, et à `ObjetDessine` dans `src/interface/composants/Ecran.tsx`.
 
-4. Écrire sa fiche dans `src/aide/fiches.ts`. Un test exécute sa démo et chacune de ses commandes.
+4. Sa fiche, déjà écrite dans `src/aide/fiches.json`, apparaît toute seule. Un test exécute sa démo et chacune de ses commandes. Relire `CHANGEMENTS` dans `src/aide/fiches.ts` : certains textes attendent cet objet.
 
 L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seuls. Le test « chaque exemple de l'aide fonctionne vraiment » essaie chacune de ses commandes.
 
 ## Pas encore repris de l'ancien Tangara
 
-`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les objets Animation, Promeneur, Bloc, Dessin, Image, Son, Minuteur, Question, CommandesClavier, Hasard, Espace3D, Cube3D, Internet et les autres objets ; les commandes `quitter` et `chargerFichier` ; les langues autres que le français.
+`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les objets Animation, Promeneur, Bloc, Dessin, Image, Son, Minuteur, Question, CommandesClavier, Hasard, Espace3D, Cube3D, Internet et les autres objets ; les commandes `quitter` et `chargerProgramme` ; les langues autres que le français.
 
 ## Distribuer
 
