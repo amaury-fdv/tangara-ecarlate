@@ -72,10 +72,13 @@ describe('bouton de fichier', () => {
   })
   test('décrire le fichier choisi : son nom depuis le programme, ou son chemin entier', async () => {
     const dossier = mkdtempSync(join(tmpdir(), 'tangara-choix-'))
-    for (const nom of ['lune.png', 'Lune.PNG.bak', 'autre.txt']) writeFileSync(join(dossier, nom), 'x')
-    expect(await decrireChoix(join(dossier, 'autre.txt'), dossier)).toEqual({ nom: 'autre.txt', image: null, son: null, existants: [] })
-    expect((await decrireChoix(join(dossier, 'lune'), join(dossier, 'ailleurs'))).nom).toBe(join(dossier, 'lune').replaceAll('\\', '/'))
-    expect((await decrireChoix(join(dossier, 'lune'), dossier)).existants).toEqual(['lune.png'].concat('Lune.PNG.bak').sort())
-    rmSync(dossier, { recursive: true })
+    try {
+      for (const nom of ['lune.png', 'Lune.PNG.bak', 'autre.txt']) writeFileSync(join(dossier, nom), 'x')
+      expect(await decrireChoix(join(dossier, 'autre.txt'), dossier)).toEqual({ nom: 'autre.txt', image: null, son: null, existants: [] })
+      expect((await decrireChoix(join(dossier, 'lune'), join(dossier, 'ailleurs'))).nom).toBe(join(dossier, 'lune').replaceAll('\\', '/'))
+      expect((await decrireChoix(join(dossier, 'lune'), dossier)).existants).toEqual(['lune.png'].concat('Lune.PNG.bak').sort())
+    } finally {
+      rmSync(dossier, { recursive: true, force: true })
+    }
   })
 })

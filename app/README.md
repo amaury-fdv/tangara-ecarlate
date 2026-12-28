@@ -45,6 +45,8 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 
 Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont environ dix fois plus lents. La fenêtre a la taille du plus grand `Cadre`, ou de l'écran entier s'il n'y en a pas. Java ne lit aucune vidéo : à l'export, l'interface en fait une suite de photos et un son (`src/interface/video.ts`), pour deux minutes de vidéo au plus.
 
+La fenêtre du `.jar` montre les messages et les erreurs, mais pas les avertissements : ils aident l'élève pendant qu'il programme, pas la personne qui utilise son `.jar`. C'est voulu (`Moteur.java`).
+
 ## Mode construction
 
 Dans le mode simplifié, l'élève déplace les objets pendant que le programme attend (demande `construire` au moteur). `placement.ts` écrit leur place dans son code, en remplaçant les commandes qui existent déjà.
