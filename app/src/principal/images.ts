@@ -125,6 +125,9 @@ async function photoFinie(chemin: string): Promise<boolean> {
   }
 }
 
+/** Null si ce n'est pas une image que Tangara peut montrer. */
+export const imageSeule = (dossier: string, nom: string) => (UTILISABLES.includes(extname(nom).toLowerCase()) ? lire(dossier, nom).catch(() => null) : null)
+
 async function lire(dossier: string, nom: string): Promise<ImageDuDossier> {
   const source = join(dossier, nom)
   const debut = await lireDebut(source)

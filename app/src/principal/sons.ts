@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import type { FichierSon } from '../moteur/protocole'
 import { ecrireSurement, lireSon, listerFichiers, nommesDAbord, POIDS_MAX_JAR, TAILLE_MAX_SON } from './fichiers'
 import type { Entree } from './jar'
+import { estSon } from './pont'
 import { ecrireWav, mesurerWav, type Wav } from './wav'
 
 /** La durée est écrite au début du fichier. Certains logiciels mettent d'abord un titre, ou une image. */
@@ -13,6 +14,9 @@ export async function sonsDuDossier(dossier: string): Promise<FichierSon[]> {
   const lus = await Promise.all(noms.map((nom) => mesurer(dossier, nom).catch(() => null)))
   return lus.filter((s) => s !== null)
 }
+
+/** Null si ce n'est pas un son que Tangara peut faire écouter. */
+export const sonSeul = (dossier: string, nom: string) => (estSon(nom) ? mesurer(dossier, nom).catch(() => null) : null)
 
 async function mesurer(dossier: string, nom: string): Promise<FichierSon> {
   const source = join(dossier, nom)
@@ -56,4 +60,9 @@ export async function sonsPourJar(dossier: string, programme: string): Promise<E
     liste.push({ ...fichier, source })
   }
   return [{ nom: 'sons.json', contenu: Buffer.from(JSON.stringify(liste)) }, ...entrees]
+}
+
+/** Les sons dont le programme parle, et que le .jar n'aura pas. */
+export async function sonsLaisses(dossier: string, programme: string): Promise<string[]> {
+  return nommesDAbord(await sonsDuDossier(dossier), programme).filter(({ fichier, nomme }) => nomme && fichier.tropGros).map(({ fichier }) => fichier.nom)
 }

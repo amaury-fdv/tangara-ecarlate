@@ -2,7 +2,7 @@ import { Moteur } from '../../src/moteur/moteur'
 import { IMAGES_DEMO } from '../../src/aide/images'
 import { SONS_DEMO } from '../../src/aide/sons'
 import { resumer } from '../../src/objets/masque'
-import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, LectureSon, MessageConsole, SonAEnregistrer } from '../../src/moteur/protocole'
+import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, FichierChoisi, LectureSon, MessageConsole, SonAEnregistrer } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
 export class Banc {
@@ -31,6 +31,13 @@ export class Banc {
   readonly moteur = new Moteur(() => (this.temps += this.usure), (a) => this.recevoir(a))
   /** Dessins enregistrés par le programme. */
   ecrits: DessinAEnregistrer[] = []
+  /** Ce que voit l'objet Photo en chaque point, ou null si la photo est ratée. */
+  pellicule: ((x: number, y: number) => number) | null = () => 0xffffff
+  photos: Extract<Annonce, { genre: 'photo' }>[] = []
+  gardees: string[] = []
+  /** Le fichier choisi avec un BoutonFichier, ou null si l'élève annule. Les choix demandés : vrai pour enregistrer. */
+  fichier: FichierChoisi | null = null
+  choix: boolean[] = []
   /** Ce qui s'entend. */
   sons: LectureSon[] = []
   sonsEcrits: SonAEnregistrer[] = []
@@ -60,6 +67,16 @@ export class Banc {
       this.micro.push(a.etape)
       if (a.etape === 'commencer') this.moteur.recevoir({ genre: 'microOuvert', numero: a.numero, probleme: this.problemeMicro })
       if (a.etape === 'finir') this.moteur.recevoir({ genre: 'sonPret', numero: a.numero, son: { nom: '', source: 'micro:1', duree: this.dureeVoix }, probleme: null })
+    }
+    else if (a.genre === 'photo') {
+      this.photos.push(a)
+      const { largeur, hauteur } = a.zone
+      this.moteur.recevoir({ genre: 'photoPrise', numero: a.numero, pixels: this.pellicule && Uint32Array.from({ length: largeur * hauteur }, (_, n) => this.pellicule!(n % largeur, Math.floor(n / largeur))) })
+    }
+    else if (a.genre === 'garderPhoto') this.gardees.push(a.source)
+    else if (a.genre === 'choisirFichier') {
+      this.choix.push(a.enregistrer)
+      this.moteur.recevoir({ genre: 'fichierChoisi', numero: a.numero, choix: this.fichier })
     }
     else if (a.genre === 'masque') {
       const { nom, largeur, hauteur } = a.image

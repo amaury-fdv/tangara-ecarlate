@@ -64,7 +64,8 @@ class FauxPont {
   images = async (dossier: string) => [{ nom: 'a.png', source: `${dossier}/a.png`, largeur: 2, hauteur: 2 }]
   sons = async (dossier: string) => [{ nom: 'a.wav', source: `${dossier}/a.wav`, duree: 500 }]
   exportes: string[] = []
-  exporter = async (nom: string, contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${nom}.jar`, nom: `${nom}.jar`, dossier: '/' } } }
+  exporter = async (nom: string, contenu: string) => { this.exportes.push(contenu); return { ok: true as const, valeur: { chemin: `/${nom}.jar`, nom: `${nom}.jar`, dossier: '/', laisses: this.laisses } } }
+  laisses: string[] = []
   renommer = async (chemin: string, nom: string, surDisque: boolean) => {
     const cible = `/p/${nom}.tgr`
     if (surDisque) {
@@ -535,5 +536,9 @@ test('exporter demande un cadre, et peut l\'écrire', async () => {
   expect([app.etat.cadreManquant, pont.exportes]).toEqual([true, []])
   await app.exporterAvecCadre()
   expect(app.etat.cadreManquant).toBe(false)
-  expect(pont.exportes).toEqual(['cadre = new Cadre();\ncadre.définirLargeur(640);\ncadre.définirHauteur(480);\n\nx = 1;'])
+  expect(app.etat.avis).not.toContain('Attention')
+  pont.laisses = ['long.wav']
+  await app.exporter()
+  expect(app.etat.avis).toContain('il n\'a pas long.wav : au-delà de 100 Mo')
+  expect(pont.exportes.slice(0, 1)).toEqual(['cadre = new Cadre();\ncadre.définirLargeur(640);\ncadre.définirHauteur(480);\n\nx = 1;'])
 })

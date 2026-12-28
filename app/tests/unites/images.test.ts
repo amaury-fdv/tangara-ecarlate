@@ -124,7 +124,7 @@ describe('fichiers d\'images', () => {
     const [liste, ...fichiers] = await imagesPourJar(dossier, 'i = new Image("faux");')
     expect(fichiers).toHaveLength(1)
     expect(JSON.parse(liste!.contenu.toString()).filter((i: { abimee?: true }) => i.abimee)).toHaveLength(3)
-    const monde = { images } as unknown as Monde
+    const monde = { images, imagesEnPlus: new Map() } as unknown as Monde
     expect(() => chercherImage(monde, 'coupee')).toThrow('l\'image "coupee.png" est abîmée')
   })
   test('une photo coupée s\'affiche, et la console le dit', async () => {
@@ -140,7 +140,7 @@ describe('fichiers d\'images', () => {
     const [liste] = await imagesPourJar(dossier, '')
     expect(JSON.parse(liste!.contenu.toString()).map((i: { coupee?: true }) => i.coupee)).toEqual([undefined, true])
     const dits: string[] = []
-    const monde = { images, avertir: (texte: string) => dits.push(texte) } as unknown as Monde
+    const monde = { images, imagesEnPlus: new Map(), avertir: (texte: string) => dits.push(texte) } as unknown as Monde
     expect(chercherImage(monde, 'coupee').largeur).toBe(320)
     expect(dits).toEqual(['Il manque la fin de l\'image "coupee.jpg".'])
   })

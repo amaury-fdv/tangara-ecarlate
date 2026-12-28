@@ -51,6 +51,7 @@ public class Cliquer {
       }
       System.out.println("TITRE " + f.getTitle());
       System.out.println("SONS " + lu("joues"));
+      System.out.println("OUVERTS " + lu("ouverts"));
       System.out.println("AVANCE " + lu("avance"));
       System.out.println("TAILLE " + ecran.getWidth() + " " + ecran.getHeight());
       System.out.println("MESSAGES " + messages(f.getContentPane()).replace('\n', '|'));

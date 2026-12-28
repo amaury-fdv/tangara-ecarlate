@@ -1,12 +1,10 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
+import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from '../dessins'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, Oiseau, useApplication, useEtat } from './commun'
 import { Atelier, Prises, Regles, type Glisse, type Vue } from './Construction'
-
-const FICHIERS = import.meta.glob<string>('../../ressources/personnages/*/*.gif', { eager: true, query: '?url', import: 'default' })
-const IMAGES = Object.fromEntries(Object.entries(FICHIERS).map(([chemin, adresse]) => [chemin.split('/').slice(-2).join('/'), adresse]))
 
 export function PanneauEcran() {
   const app = useApplication()
@@ -457,25 +455,10 @@ function Onde({ d, place, agir }: { d: Extract<Dessin, { genre: 'onde' }>; place
     const g = toile.current?.getContext('2d')
     if (!g) return
     g.clearRect(0, 0, largeur, hauteur)
-    if (source !== null) app.chercherSon(source).then(({ frequence, canaux, mesures }) => {
+    if (source !== null) app.chercherSon(source).then((wav) => {
       if (!actuelle) return
       g.fillStyle = '#0f0'
-      const y = (mesure: number) => ((32767 - mesure) * (hauteur - 1)) / 65535
-      const place = (ms: number) => Math.min(mesures.length / canaux, Math.floor((ms * frequence) / 1000))
-      const dernier = place(fin)
-      for (let x = 0; x < largeur; x++) {
-        const de = place(debut + (x * 1000) / zoom)
-        if (de >= dernier) break
-        // Une mesure de plus, pour que les colonnes se touchent.
-        const a = Math.min(dernier - 1, Math.max(de, place(debut + ((x + 1) * 1000) / zoom)))
-        let [bas, haut] = [32767, -32768]
-        for (let n = de; n <= a; n++) {
-          const mesure = mesures[n * canaux]!
-          if (mesure < bas) bas = mesure
-          if (mesure > haut) haut = mesure
-        }
-        g.fillRect(x, y(haut), 1, y(bas) - y(haut) + 1)
-      }
+      for (const [x, haut, h] of colonnesDuSon(wav, { son: { source, debut, fin }, zoom, largeur, hauteur })) g.fillRect(x, haut, 1, h)
     }).catch(() => undefined)
     return () => void (actuelle = false)
   }, [app, source, debut, fin, zoom, largeur, hauteur])
@@ -510,16 +493,10 @@ function Personnage({ d, place }: { d: Extract<Dessin, { genre: 'personnage' }>;
           left: d.margeGauche + e.x, top: d.margeHaut + e.y, width: e.largeur, height: e.hauteur,
           ...(point ? { transformOrigin: `${px - e.x}px ${py - e.y}px`, transform: `rotate(${angle}deg)` } : e.nom === 'chest' ? { transform: `translateY(${d.torse}px)` } : {}),
         }
-        return <img key={e.nom} src={IMAGES[`${d.modele}/${e.image}`]} alt="" draggable={false} style={style} />
+        return <img key={e.nom} src={IMAGES_PERSONNAGES[`${d.modele}/${e.image}`]} alt="" draggable={false} style={style} />
       })}
     </div>
   )
-}
-
-/** Noir ou blanc, selon ce qui se lit le mieux. */
-function encreSur(couleur: string): string {
-  const [r, v, b] = [1, 3, 5].map((n) => parseInt(couleur.slice(n, n + 2), 16)) as [number, number, number]
-  return r * 0.299 + v * 0.587 + b * 0.114 > 140 ? '#000' : '#fff'
 }
 
 function ObjetsPresents() {

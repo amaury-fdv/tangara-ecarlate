@@ -8,6 +8,9 @@ const COULEURS: Record<string, string> = {
 
 export const NOMS_COULEURS = Object.keys(COULEURS)
 
+/** « #ff8000 » devient 0xff8000. */
+export const enNombre = (couleur: string) => parseInt(couleur.slice(1), 16)
+
 export const lireCouleur = (nom: string): string => COULEURS[nomDeCouleur(nom)]!
 
 /** Le nom de cette couleur, écrit comme dans la liste. */

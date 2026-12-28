@@ -34,6 +34,8 @@ class Sons {
   private static final boolean ESSAI = Boolean.getBoolean("tangara.essai");
   /** Combien de sons ont vraiment commencé : lu par les tests. */
   static volatile int joues;
+  /** Combien de fois il a fallu ouvrir un haut-parleur : lu par les tests. */
+  static volatile int ouverts;
   /** La plus longue avance prise par un son, en millièmes de seconde : lue par les tests. */
   static volatile int avance;
 
@@ -157,10 +159,8 @@ class Sons {
       this.fin = fin;
       this.volume = volume;
       place = debut;
-      ligne = AudioSystem.getSourceDataLine(contenu.format);
-      ligne.open(contenu.format, contenu.place(AVANCE_MS, Integer.MAX_VALUE));
+      ligne = HautParleur.prendre(contenu.format, contenu.place(AVANCE_MS, Integer.MAX_VALUE));
       avance = Math.max(avance, (int) (ligne.getBufferSize() / contenu.format.getFrameSize() * 1000L / (long) contenu.format.getFrameRate()));
-      ligne.start();
     }
 
     @Override
@@ -178,18 +178,83 @@ class Sons {
           morceau[i + 1] = (byte) (v >> 8);
         }
         force = voulue;
-        // Moins que demandé : la ligne vient d'être arrêtée, ou le haut-parleur est débranché.
-        if (ligne.write(morceau, 0, n) < n) break;
+        // Moins que demandé : le son vient d'être arrêté, ou le haut-parleur est débranché.
+        if (ligne.write(morceau, 0, n) < n && !arretee) {
+          ligne.close();
+          return;
+        }
         place += n;
       }
       if (!arretee) ligne.drain();
-      ligne.close();
+      ligne.flush();
+      HautParleur.rendre(ligne);
     }
 
     void arreter() {
       arretee = true;
-      ligne.stop();
+      // Sans arrêter la ligne : la relancer prendrait plus de temps que n'en dure un petit bruit.
       ligne.flush();
+    }
+  }
+
+  /**
+   * Les lignes ouvertes vers le haut-parleur. En ouvrir une prend du temps, surtout sous Windows : un son relancé
+   * plusieurs fois par seconde serait coupé avant d'être entendu. Une ligne libre reste donc ouverte un moment.
+   */
+  private static class HautParleur {
+    private static final long REPOS_MS = 10_000;
+    private static final int LIBRES_MAX = 8;
+    private static final java.util.ArrayDeque<HautParleur> LIBRES = new java.util.ArrayDeque<>();
+    private static boolean surveille;
+    private final SourceDataLine ligne;
+    private final long depuis = System.nanoTime();
+
+    private HautParleur(SourceDataLine ligne) {
+      this.ligne = ligne;
+    }
+
+    static SourceDataLine prendre(AudioFormat format, int avance) throws LineUnavailableException {
+      synchronized (LIBRES) {
+        for (var i = LIBRES.descendingIterator(); i.hasNext();) {
+          SourceDataLine libre = i.next().ligne;
+          if (!libre.getFormat().matches(format)) continue;
+          i.remove();
+          if (libre.isOpen()) return libre;
+        }
+      }
+      SourceDataLine neuve = AudioSystem.getSourceDataLine(format);
+      neuve.open(format, avance);
+      neuve.start();
+      ouverts++;
+      return neuve;
+    }
+
+    static void rendre(SourceDataLine ligne) {
+      synchronized (LIBRES) {
+        LIBRES.add(new HautParleur(ligne));
+        if (LIBRES.size() > LIBRES_MAX) LIBRES.remove().ligne.close();
+        if (surveille) return;
+        surveille = true;
+      }
+      Thread t = new Thread(HautParleur::surveiller, "haut-parleurs");
+      t.setDaemon(true);
+      t.start();
+    }
+
+    /** Sans bruit depuis un moment, on rend les haut-parleurs à l'ordinateur. */
+    private static void surveiller() {
+      while (true) {
+        try {
+          Thread.sleep(1000);
+        } catch (InterruptedException e) {
+          return;
+        }
+        synchronized (LIBRES) {
+          while (!LIBRES.isEmpty() && System.nanoTime() - LIBRES.peek().depuis > REPOS_MS * 1_000_000) LIBRES.remove().ligne.close();
+          surveille = !LIBRES.isEmpty();
+          if (!surveille) return;
+        }
+      }
     }
   }
 
@@ -316,7 +381,11 @@ class Sons {
   // ----- Fichiers -----
 
   static String sourceDe(String nom) {
-    return Images.FICHIER + new File(Images.dossier(), nom).getPath();
+    return Images.FICHIER + Images.fichier(nom).getPath();
+  }
+
+  static void oublier(String source) {
+    LUS.remove(source);
   }
 
   /** En millièmes de seconde. 0 si ce son ne peut pas être lu. */
@@ -333,6 +402,6 @@ class Sons {
     int longueur = Math.max(contenu.format.getFrameSize(), contenu.place(fin) - depart);
     AudioInputStream partie = new AudioInputStream(new ByteArrayInputStream(contenu.octets, depart, longueur), contenu.format, longueur / contenu.format.getFrameSize());
     Images.deposer(nom, fichier -> AudioSystem.write(partie, AudioFileFormat.Type.WAVE, fichier));
-    LUS.remove(sourceDe(nom));
+    oublier(sourceDe(nom));
   }
 }

@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -64,9 +64,11 @@ describe.skipIf(!javaPresent)('avec Java', () => {
 
   /** Le son de la démo, à côté des autres. */
   beforeAll(() => copyFileSync(join(ici, '../../src/ressources/sons/miaou.wav'), join(dossier, 'miaou.wav')))
-  const ouvrir = async (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
+  const ouvrir = (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => ouvrirAvec([], nom, programme, x, y, ...gestes)
+  const ouvrirAvec = async (options: string[], nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
     const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
-    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-Dtangara.essai=true', '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
+    const { stdout, stderr } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-Dtangara.essai=true', ...options, '-cp', await exporter(nom, programme, IMAGES), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
+    if (stderr) console.error(stderr)
     return stdout
   }
 
@@ -126,6 +128,34 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     rmSync(join(dossier, 'clic.wav'))
     expect(await ouvrir('micro-perdu', programme, 5, 5, 'debrancher:', 'touche:a')).toContain('MESSAGES Le micro ne répond plus. Ce qui a été enregistré avant est gardé.|gardé')
     rmSync(join(dossier, 'clic.wav'))
+  }, 60_000)
+
+  test('photo, pixel et bouton de fichier', async () => {
+    const options = join(dossier, 'choix'), choisie = join(options, 'lune.png')
+    mkdirSync(options, { recursive: true })
+    copyFileSync(join(IMAGES, 'soleil.png'), choisie)
+    const programme = `r = new Cercle(140, 200, 70); r.définirCouleur("rouge"); z = new ZoneSaisie(); z.définirPosition(60, 40); z.définirTexte("Léa"); p = new Photo(40, 20, 200, 270); r.définirCouleur("vert"); c = new Image(p.récupérerImage()); c.définirPosition(360, 20);
+      x = new Pixel(p, 100, 180); tangara.écrire(x.récupérerCouleur() + p.contientCouleur("vert")); t = new Image(); t.définirPosition(300, 330); b = new BoutonFichier("Choisir"); b.définirPosition(40, 380); b.ajouterCommande("t.chargerImage(\\"%\\"); tangara.écrire(t.récupérerLargeur())");
+      f = new Dessin(); f.définirPosition(450, 330); f.définirLargeur(60); f.définirHauteur(60); k = new CommandesClavier(); k.ajouterCommande("e", "b.enregistrer(); b.supprimerCommandes(); b.ajouterCommande(\\"f.enregistrerDessin(\\"%\\")\\")");`
+    const stdout = await ouvrirAvec([`-Dtangara.fichier=${choisie}`], 'photo', programme, 60, 395, 'touche:e', 'clic:60,395')
+    expect(stdout).toContain('MESSAGES rougefalse|100')
+    // L'image choisie est maintenant celle du dessin : sa largeur est écrite au début du fichier.
+    expect(readFileSync(choisie).readUInt32BE(16)).toBe(60)
+  }, 60_000)
+
+  test('un long message se lit en entier, et un message répété ne s\'écrit qu\'une fois', async () => {
+    const programme = 'for (i = 0; i < 23; i++) { tangara.écrire("La plus grande vitesse est 100."); } s = new Son("ce son porte un nom vraiment très long, bien plus long que la largeur de la petite fenêtre, et il continue encore un peu.wav");'
+    expect(await ouvrir('long', programme, 5, 5)).toMatch(/MESSAGES La plus grande vitesse est 100\. {2}\(23 fois\)\|/)
+  }, 60_000)
+
+  test('un son relancé très vite se joue à chaque fois', async () => {
+    const programme = 'm = new Son("miaou.wav"); m.rendreMuet(true); for (i = 0; i < 30; i++) { m.arrêter(); m.écouter(); tangara.attendre(40); } tangara.écrire("fini");'
+    const stdout = await ouvrir('rapide', programme, 5, 5)
+    expect(stdout).toContain('MESSAGES fini')
+    if (process.env.CI) return
+    expect(Number(/SONS (\d+)/.exec(stdout)![1])).toBeGreaterThan(25)
+    // Le haut-parleur reste ouvert d'un son à l'autre : l'ouvrir prendrait plus de temps que n'en dure le bruit.
+    expect(Number(/OUVERTS (\d+)/.exec(stdout)![1])).toBeLessThan(5)
   }, 60_000)
 
   test('la fenêtre d\'une erreur ne retarde pas les messages suivants', async () => {

@@ -1,7 +1,7 @@
 /** Fait passer des programmes dans un moteur et note tout ce qui en sort. Lu par Node et par Rhino : JavaScript ancien seulement. */
 function passer(creerMoteur, programmes) {
   return programmes.map(function (source) {
-    var temps = 0, image = false, sorties = [], scene = null, aEcrire = [], masques = [], sons = []
+    var temps = 0, image = false, sorties = [], scene = null, aEcrire = [], masques = [], sons = [], autres = []
     try {
       var moteur = creerMoteur(function () { return (temps += 0.02) }, function (a) {
         if (a.genre === 'image') {
@@ -13,6 +13,7 @@ function passer(creerMoteur, programmes) {
           sorties.push(a)
           if (a.genre === 'enregistrerImage') aEcrire.push(a)
           if (a.genre === 'masque') masques.push(a)
+          if (a.genre === 'photo' || a.genre === 'choisirFichier') autres.push(a)
           if (a.genre === 'enregistrerSon' || a.genre === 'micro') sons.push(a)
         }
       })
@@ -24,6 +25,10 @@ function passer(creerMoteur, programmes) {
         if (ecrit) moteur.recevoir({ genre: 'imageEnregistree', numero: ecrit.numero, image: { nom: ecrit.dessin.nom, source: 'n', largeur: ecrit.dessin.largeur, hauteur: ecrit.dessin.hauteur }, probleme: null })
         var masque = masques.shift()
         if (masque) moteur.recevoir({ genre: 'masqueLu', numero: masque.numero, resume: null })
+        var autre = autres.shift()
+        // Une photo rouge, sauf en haut à gauche.
+        if (autre && autre.genre === 'photo') moteur.recevoir({ genre: 'photoPrise', numero: autre.numero, pixels: { lire: function (x, y) { return x + y ? 0xff0000 : 0x123456 }, contient: function (c) { return c === 0xff0000 } } })
+        else if (autre) moteur.recevoir({ genre: 'fichierChoisi', numero: autre.numero, choix: { nom: 'Images/lune.png', image: { nom: 'Images/lune.png', source: 'l', largeur: 60, hauteur: 60 }, son: null, existants: [] } })
         var son = sons.shift()
         if (son && son.etape === 'commencer') moteur.recevoir({ genre: 'microOuvert', numero: son.numero, probleme: null })
         else if (son && son.etape !== 'abandonner') moteur.recevoir({ genre: 'sonPret', numero: son.numero, son: { nom: son.son ? son.son.nom : '', source: 'v', duree: 3000 }, probleme: null })

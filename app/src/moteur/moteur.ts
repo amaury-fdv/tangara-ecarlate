@@ -109,6 +109,14 @@ export class Moteur {
       nomDe: (objet) => this.interprete.nomDe(objet),
       lireMasque: (image, couleur, suite) => this.annoncer({ genre: 'masque', numero: this.attendre(suite), image, couleur }),
       enregistrerSon: (son, suite) => this.annoncer({ genre: 'enregistrerSon', numero: this.attendre(suite), son }),
+      photographier: (zone, suite) => this.annoncer({ genre: 'photo', numero: this.attendre(suite), zone, scene: this.scene() }),
+      garderPhoto: (nom, largeur, hauteur, pixels) => {
+        // La démo d'une fiche et le programme ont chacun leur moteur : l'heure évite de donner deux fois la même source.
+        const source = `${nom}-${Math.round(this.horloge() * 1000)}`
+        this.annoncer({ genre: 'garderPhoto', source, largeur, hauteur, pixels })
+        return { nom, source, largeur, hauteur }
+      },
+      choisirFichier: (enregistrer, suite) => this.annoncer({ genre: 'choisirFichier', numero: this.attendre(suite), enregistrer }),
       ouvrirMicro: (suite) => this.annoncer({ genre: 'micro', numero: this.attendre(suite), etape: 'commencer' }),
       fermerMicro: (suite) => this.annoncer(suite ? { genre: 'micro', numero: this.attendre(suite), etape: 'finir' } : { genre: 'micro', numero: 0, etape: 'abandonner' }),
     })
@@ -148,6 +156,7 @@ export class Moteur {
         const { image, probleme } = demande
         if (!this.suites.has(demande.numero)) return
         if (image) this.monde.oublierMasques(image.source)
+        if (image && this.monde.imagesEnPlus.has(image.nom)) this.monde.imagesEnPlus.set(image.nom, image)
         if (image) this.monde.images = [...this.monde.images.filter((i) => i.nom !== image.nom), image]
         if (probleme) this.ajouterMessage({ genre: 'erreur', texte: probleme })
         this.repondre(demande.numero, null)
@@ -160,6 +169,7 @@ export class Moteur {
         if (demande.genre === 'microOuvert') return this.repondre(demande.numero, demande.probleme === null)
         const { son } = demande
         // Un son qui vient du micro n'est pas dans le dossier.
+        if (son?.nom && this.monde.sonsEnPlus.has(son.nom)) this.monde.sonsEnPlus.set(son.nom, son)
         if (son?.nom) this.monde.sons = [...this.monde.sons.filter((s) => s.nom !== son.nom), son]
         this.repondre(demande.numero, son)
         return
@@ -170,6 +180,12 @@ export class Moteur {
         return
       case 'couperSons':
         this.monde.ecoutes.vider()
+        return
+      case 'photoPrise':
+        this.repondre(demande.numero, demande.pixels)
+        return
+      case 'fichierChoisi':
+        this.repondre(demande.numero, demande.choix)
         return
       case 'masqueLu':
         this.repondre(demande.numero, demande.resume)
@@ -253,6 +269,10 @@ export class Moteur {
     }
     this.envoyerImage()
     return this.prochainDelai()
+  }
+
+  private scene() {
+    return this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
   }
 
   /** Garde ce qu'il faudra faire, et renvoie le numéro de la question à poser à l'interface. */
@@ -445,7 +465,7 @@ export class Moteur {
     if (this.messagesIgnores > 0) messages.unshift({ genre: 'info', texte: `(${this.messagesIgnores} messages plus anciens ne sont pas affichés)` })
     let scene = null
     if (this.monde.change) {
-      scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
+      scene = this.scene()
     }
     this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0, sons: sonsChangent ? ecoutes.lectures(this.monde.temps, silence) : null })
     this.messages = []

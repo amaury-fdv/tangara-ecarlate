@@ -35,6 +35,8 @@ export interface Objet {
   readonly classe: Classe
   /** Les objets et les textes rangés dans celui-ci. */
   objetsRanges?(): readonly Valeur[]
+  /** Ce qu'il faut attendre après sa création, avant la commande suivante. */
+  readonly pret?: Attente | null
 }
 
 export type TypeParametre = 'entier' | 'nombre' | 'texte' | 'booleen' | 'tout'

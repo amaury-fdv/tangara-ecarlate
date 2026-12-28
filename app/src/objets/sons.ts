@@ -19,7 +19,8 @@ const SONS: Sorte = {
 }
 
 function chercherSon(monde: Monde, nom: string): FichierSon {
-  const fichier = chercherFichier(monde.sons, nom, SONS)
+  const fichier = monde.sonsEnPlus.get(nom) ?? chercherFichier(monde.sons, nom, SONS)
+  if (fichier.abimee) throw new ErreurTangara(...SONS.abime(fichier.nom))
   if (fichier.tropGros) throw new ErreurTangara(`le son "${fichier.nom}" est trop gros`, CONSEIL_SON_TROP_GROS)
   return fichier
 }

@@ -212,6 +212,8 @@ describe('fichiers .wav', () => {
   test('un fichier abîmé, coupé ou bavard', () => {
     const son = Buffer.alloc(1600, 1)
     expect(mesurerWav(fabriquer(1, 16, son))).toBe(100)
+    // Moins d'un millième de seconde : court, mais valide.
+    expect([mesurerWav(ecrireWav({ frequence: 44_100, canaux: 1, mesures: new Int16Array(44) })), mesurerWav(ecrireWav({ frequence: 44_100, canaux: 1, mesures: new Int16Array(0) }))]).toEqual([1, null])
     // L'enregistreur n'a pas eu le temps d'écrire la longueur.
     for (const longueur of [0, 0xffffffff, 5000]) expect(mesurerWav(fabriquer(1, 16, son, { longueur }))).toBe(100)
     // Un titre de longueur impaire avant les mesures.

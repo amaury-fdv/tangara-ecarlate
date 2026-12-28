@@ -1,5 +1,5 @@
 import { ErreurTangara, type Objet } from '../langage'
-import { etendue, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FichierImage, type FichierSon, type SonAEnregistrer } from '../moteur/protocole'
+import { etendue, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
 import type { Cadre } from './cadre'
 import { Ecoutes } from './ecoutes'
 import { Masque } from './masque'
@@ -46,6 +46,7 @@ export interface Clavier {
 
 const OBJETS_MAX = 500
 const MINUTERIES_MAX = 200
+const PHOTOS_MAX = 200
 
 /** Ce que le moteur fait pour les objets. */
 export interface Services {
@@ -64,6 +65,9 @@ export interface Services {
   lireMasque(image: FichierImage, couleur: string | null, suite: (resume: string | null) => void): void
   /** Ces trois suites sont appelées même si cela n'a pas marché : l'élève a alors déjà reçu l'explication. */
   enregistrerSon(son: SonAEnregistrer, suite: (fichier: FichierSon | null) => void): void
+  photographier(zone: ZonePhoto, suite: (pixels: Pixels | null) => void): void
+  garderPhoto(nom: string, largeur: number, hauteur: number, pixels: Pixels): FichierImage
+  choisirFichier(enregistrer: boolean, suite: (choix: FichierChoisi | null) => void): void
   ouvrirMicro(suite: (ouvert: boolean) => void): void
   /** Sans suite, ce qui a été enregistré est oublié. */
   fermerMicro(suite: ((fichier: FichierSon | null) => void) | null): void
@@ -91,6 +95,12 @@ export class Monde {
   /** Les images du dossier du programme. */
   images: FichierImage[] = []
   sons: FichierSon[] = []
+  /** Les photos et les fichiers choisis avec un BoutonFichier : ils ne sont pas dans la liste du dossier. */
+  readonly imagesEnPlus = new Map<string, FichierImage>()
+  readonly sonsEnPlus = new Map<string, FichierSon>()
+  /** Les endroits choisis pour enregistrer, et les fichiers qui portent déjà ce nom avec une fin en plus. */
+  readonly endroits = new Map<string, string[]>()
+  private photos = 0
   readonly ecoutes = new Ecoutes()
   /** L'objet qui enregistre, ou null si le micro est fermé. */
   micro: Enregistreur | null = null
@@ -112,6 +122,9 @@ export class Monde {
   readonly nomDe: Services['nomDe']
   private readonly lireMasque: Services['lireMasque']
   readonly enregistrerSon: Services['enregistrerSon']
+  readonly photographier: Services['photographier']
+  private readonly garder: Services['garderPhoto']
+  private readonly choisir: Services['choisirFichier']
   readonly ouvrirMicro: Services['ouvrirMicro']
   readonly fermerMicro: Services['fermerMicro']
 
@@ -125,6 +138,9 @@ export class Monde {
     this.nomDe = services.nomDe
     this.lireMasque = services.lireMasque
     this.enregistrerSon = services.enregistrerSon
+    this.photographier = services.photographier
+    this.garder = services.garderPhoto
+    this.choisir = services.choisirFichier
     this.ouvrirMicro = services.ouvrirMicro
     this.fermerMicro = services.fermerMicro
   }
@@ -137,6 +153,25 @@ export class Monde {
     this.masques.set(cle, null)
     this.lireMasque(image, couleur, (resume) => this.masques.set(cle, new Masque(image.largeur, image.hauteur, resume)))
     return null
+  }
+
+  /** Une photo devient une image. Renvoie le nom à donner à l'objet qui doit la montrer. */
+  garderPhoto(largeur: number, hauteur: number, pixels: Pixels): string {
+    if (this.photos >= PHOTOS_MAX) throw new ErreurTangara('il y a trop de photos', `Un programme peut montrer ${PHOTOS_MAX} photos. Vérifie que ta boucle s'arrête bien.`)
+    // Deux points : aucun fichier de Windows ne peut porter ce nom.
+    const nom = `photo:${++this.photos}`
+    this.imagesEnPlus.set(nom, this.garder(nom, largeur, hauteur, pixels))
+    return nom
+  }
+
+  /** La suite reçoit le nom du fichier choisi, ou null si l'élève a annulé. */
+  choisirFichier(enregistrer: boolean, suite: (nom: string | null) => void) {
+    this.choisir(enregistrer, (choix) => {
+      if (choix?.image) this.imagesEnPlus.set(choix.nom, choix.image)
+      if (choix?.son) this.sonsEnPlus.set(choix.nom, choix.son)
+      if (choix && enregistrer) this.endroits.set(choix.nom, choix.existants)
+      suite(choix?.nom ?? null)
+    })
   }
 
   nommer(titre: string) {
@@ -192,6 +227,10 @@ export class Monde {
     this.arreter()
     this.claviers.clear()
     this.masques.clear()
+    this.imagesEnPlus.clear()
+    this.sonsEnPlus.clear()
+    this.endroits.clear()
+    this.photos = 0
     this.fige = false
   }
 

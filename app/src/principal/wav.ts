@@ -53,8 +53,9 @@ function lireEntete(octets: Uint8Array, taille = octets.length): Entete | null {
 /** Durée en millisecondes, ou null si ce son ne peut pas être lu. */
 export function mesurerWav(octets: Uint8Array, taille?: number): number | null {
   const e = lireEntete(octets, taille)
-  const duree = e && Math.floor((Math.floor(e.longueur / (e.canaux * e.bits / 8)) * 1000) / e.frequence)
-  return duree || null
+  const nombre = e ? Math.floor(e.longueur / (e.canaux * e.bits / 8)) : 0
+  // Un son plus court qu'un millième de seconde reste un son.
+  return nombre > 0 ? Math.max(1, Math.floor((nombre * 1000) / e!.frequence)) : null
 }
 
 const borner = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v)))

@@ -572,6 +572,7 @@ export class Interprete {
     const signatures = modele.classe.constructeurs.map((c) => ({ nom: modele.classe.nom, ...c }))
     const { signature, valeurs: natives } = this.a(e, () => choisirSignature(signatures, valeurs))
     const objet = this.a(e, () => modele.creer(natives, signature))
+    if (objet.pret) yield objet.pret
     // Un objet comme Tableau peut déjà contenir beaucoup de valeurs.
     this.compter(10 + (objet.objetsRanges?.().length ?? 0), e, portee)
     return objet

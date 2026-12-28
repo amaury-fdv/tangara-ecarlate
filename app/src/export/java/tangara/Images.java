@@ -109,14 +109,30 @@ class Images {
     }
   }
 
+  /** Un nom choisi avec un BoutonFichier peut être un chemin entier. */
+  static File fichier(String nom) {
+    File seul = new File(nom);
+    return seul.isAbsolute() ? seul : new File(dossier(), nom);
+  }
+
+  /** Une photo prise par le programme. */
+  static void garder(String source, BufferedImage image) {
+    LUES.put(source, image);
+  }
+
+  /** Le fichier a pu changer depuis la dernière lecture. */
+  static void oublier(String source) {
+    LUES.remove(source);
+  }
+
   interface Ecriture {
     void faire(File fichier) throws IOException;
   }
 
-  /** Écrit un fichier à côté du .jar. D'abord sous un autre nom : une coupure ne laisse rien à moitié écrit. */
+  /** Écrit un fichier à côté du .jar, ou à l'endroit choisi. D'abord sous un autre nom : une coupure ne laisse rien à moitié écrit. */
   static File deposer(String nom, Ecriture ecriture) throws IOException {
-    File fichier = new File(dossier(), nom);
-    File provisoire = new File(dossier(), "." + nom + ".tmp");
+    File fichier = fichier(nom);
+    File provisoire = new File(fichier.getParentFile(), "." + fichier.getName() + ".tmp");
     try {
       ecriture.faire(provisoire);
       java.nio.file.Files.move(provisoire.toPath(), fichier.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -131,6 +147,6 @@ class Images {
     File fichier = deposer(nom, f -> {
       if (!ImageIO.write(image, nom.toLowerCase().endsWith(".png") ? "png" : "jpg", f)) throw new IOException("format inconnu");
     });
-    LUES.remove(FICHIER + fichier.getPath());
+    oublier(FICHIER + fichier.getPath());
   }
 }

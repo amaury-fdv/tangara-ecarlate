@@ -12,11 +12,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.mozilla.javascript.BaseFunction;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.NativeArray;
+import org.mozilla.javascript.NativeObject;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Undefined;
@@ -39,19 +41,22 @@ class Moteur {
   private final Consumer<String> expliquer;
   private final Consumer<String> nommer;
   private final Consumer<Dialogue> demanderReponse;
+  /** Ouvre la fenêtre de choix d'un fichier. Vrai pour enregistrer. */
+  private final Function<Boolean, File> choisir;
   private final Sons sons;
   private Scriptable portee;
   private Scriptable moteur;
   private Scriptable squelettes;
   private ScheduledFuture<?> suite;
 
-  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro) {
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro, Function<Boolean, File> choisir) {
     sons = new Sons(ouvert -> EventQueue.invokeLater(() -> montrerMicro.accept(ouvert)), () -> fermerMicro("Le micro ne répond plus. Ce qui a été enregistré avant est gardé."));
     this.montrer = montrer;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
     this.nommer = nommer;
     this.demanderReponse = demanderReponse;
+    this.choisir = choisir;
     dansLeFil(this::demarrer);
   }
 
@@ -179,7 +184,7 @@ class Moteur {
 
   /** Ajoute à la liste « images » une image rangée à côté du .jar. Faux si elle ne peut pas être lue. */
   private boolean ajouterImage(Context c, String nom) {
-    String source = Images.FICHIER + new File(Images.dossier(), nom).getPath();
+    String source = Images.FICHIER + Images.fichier(nom).getPath();
     BufferedImage image = Images.lire(source);
     if (image == null) return false;
     ScriptableObject.putProperty(portee, "nom", nom);
@@ -255,6 +260,83 @@ class Moteur {
     });
   }
 
+  /** Une photo reste en Java : le moteur lui demande un point à la fois. Voir Pixels dans protocole.ts. */
+  private static class Cliche extends NativeObject {
+    final transient BufferedImage image;
+
+    Cliche(BufferedImage image) {
+      this.image = image;
+      put("lire", this, fonction(v -> image.getRGB((int) Context.toNumber(v[0]), (int) Context.toNumber(v[1])) & 0xffffff));
+      put("contient", this, fonction(v -> {
+        int couleur = (int) Context.toNumber(v[0]);
+        for (int point : image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth())) if ((point & 0xffffff) == couleur) return true;
+        return false;
+      }));
+    }
+  }
+
+  private void photographier(int numero, Scriptable zone, List<Dessin> dessins) {
+    int[] z = {(int) nombre(zone, "x"), (int) nombre(zone, "y"), (int) nombre(zone, "largeur"), (int) nombre(zone, "hauteur")};
+    // Dans le même fil que l'écran, avec qui les dessins partagent leurs images.
+    EventQueue.invokeLater(() -> {
+      Cliche cliche = null;
+      try {
+        cliche = new Cliche(Ecran.photographier(dessins, z[0], z[1], z[2], z[3]));
+      } catch (RuntimeException e) {
+        e.printStackTrace();
+      }
+      Cliche prise = cliche;
+      dansLeFil(c -> {
+        ScriptableObject.putProperty(portee, "valeur", prise);
+        c.evaluateString(portee, "moteur.recevoir({ genre: 'photoPrise', numero: " + numero + ", pixels: valeur })", "demande", 1, null);
+        avancer(c);
+      });
+    });
+  }
+
+  private void choisirFichier(int numero, boolean enregistrer) {
+    EventQueue.invokeLater(() -> {
+      File fichier = choisir.apply(enregistrer);
+      dansLeFil(c -> {
+        ScriptableObject.putProperty(portee, "valeur", fichier == null ? null : decrire(c, fichier.getAbsoluteFile()));
+        c.evaluateString(portee, "moteur.recevoir({ genre: 'fichierChoisi', numero: " + numero + ", choix: valeur })", "demande", 1, null);
+        avancer(c);
+      });
+    });
+  }
+
+  /** Comme decrireChoix dans choix.ts. */
+  private Scriptable decrire(Context c, File fichier) {
+    java.nio.file.Path dossier = Images.dossier().toPath();
+    String nom = (fichier.toPath().startsWith(dossier) ? dossier.relativize(fichier.toPath()) : fichier.toPath()).toString().replace('\\', '/');
+    String source = Images.FICHIER + fichier.getPath();
+    Images.oublier(source);
+    Sons.oublier(source);
+    BufferedImage image = Images.lire(source);
+    int duree = fichier.getName().toLowerCase().endsWith(".wav") ? sons.duree(source) : 0;
+    Scriptable choix = c.newObject(portee);
+    ScriptableObject.putProperty(choix, "nom", nom);
+    ScriptableObject.putProperty(choix, "image", image == null ? null : decrire(c, nom, source, "largeur", image.getWidth(), "hauteur", image.getHeight()));
+    ScriptableObject.putProperty(choix, "son", duree == 0 ? null : decrire(c, nom, source, "duree", duree));
+    String debut = simplifier(fichier.getName()) + ".";
+    String[] voisins = fichier.getParentFile().list((d, voisin) -> simplifier(voisin).startsWith(debut));
+    // Rhino refuse un tableau de String : il veut exactement un Object[].
+    ScriptableObject.putProperty(choix, "existants", c.newArray(portee, voisins == null ? new Object[0] : java.util.Arrays.copyOf(voisins, voisins.length, Object[].class)));
+    return choix;
+  }
+
+  private Scriptable decrire(Context c, String nom, String source, Object... mesures) {
+    Scriptable objet = c.newObject(portee);
+    ScriptableObject.putProperty(objet, "nom", nom);
+    ScriptableObject.putProperty(objet, "source", source);
+    for (int i = 0; i < mesures.length; i += 2) ScriptableObject.putProperty(objet, (String) mesures[i], mesures[i + 1]);
+    return objet;
+  }
+
+  private static String simplifier(String nom) {
+    return java.text.Normalizer.normalize(nom, java.text.Normalizer.Form.NFC).toLowerCase();
+  }
+
   private void avancer(Context c) {
     if (suite != null) suite.cancel(false);
     Object delai = ScriptableObject.callMethod(c, moteur, "avancer", new Object[0]);
@@ -264,6 +346,9 @@ class Moteur {
   private void recevoir(Scriptable annonce) {
     if (texte(annonce, "genre").equals("enregistrerImage")) enregistrer((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "dessin"));
     if (texte(annonce, "genre").equals("masque")) lireMasque((int) nombre(annonce, "numero"), texte((Scriptable) ScriptableObject.getProperty(annonce, "image"), "source"), ScriptableObject.getProperty(annonce, "couleur"));
+    if (texte(annonce, "genre").equals("photo")) photographier((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "zone"), Dessin.lire((NativeArray) ScriptableObject.getProperty(annonce, "scene"), squelettes));
+    if (texte(annonce, "genre").equals("garderPhoto")) Images.garder(texte(annonce, "source"), ((Cliche) ScriptableObject.getProperty(annonce, "pixels")).image);
+    if (texte(annonce, "genre").equals("choisirFichier")) choisirFichier((int) nombre(annonce, "numero"), Boolean.TRUE.equals(ScriptableObject.getProperty(annonce, "enregistrer")));
     if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
     if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
     if (!texte(annonce, "genre").equals("image")) return;

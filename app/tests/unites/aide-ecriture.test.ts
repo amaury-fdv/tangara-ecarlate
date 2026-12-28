@@ -45,6 +45,7 @@ describe('chaque exemple de l\'aide fonctionne vraiment', () => {
     [/\btémoin\)/, 'témoin = new Témoin();'],
     [/\broute\)/, 'route = new Chemin("route.png");'],
     [/\bsentier\)/, 'sentier = new Chemin("sentier.png");'],
+    [/\bphoto,/, 'photo = new Photo(0, 0, 200, 150);'],
     [/\bmilo\b/, 'milo = new Personnage("garçon");'],
     [/\bmiaou\)/, 'miaou = new Son("miaou.wav");'],
     [/\bobjet\b/, 'objet = new Personnage("chien");'],

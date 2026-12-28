@@ -10,7 +10,7 @@ const MARGE_LARGEUR = 40
 const MARGE_HAUTEUR = 18
 
 export class Bouton implements ObjetPlace {
-  readonly classe = CLASSE_BOUTON
+  readonly classe: Classe = CLASSE_BOUTON
   readonly id: number
   readonly monde: Monde
   visible = true

@@ -4,9 +4,10 @@ import { SONS_DEMO } from '../aide/sons'
 import { analyser, sansAccents } from '../langage'
 import { remettreEnRetrait } from '../langage/retrait'
 import { versErreurAffichee } from '../moteur/moteur'
-import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, FichierSon, MessageConsole, Annonce, Demande, Geste, SonAEnregistrer } from '../moteur/protocole'
+import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type Annonce, type Demande, type Geste, type SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
+import { enImage, photographier } from './photo'
 import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
 import { ajoutCadre, aUnCadre, ecrirePlacement, placements, planifier } from './placement'
 import { lireSonFourni, Sono } from './sono'
@@ -601,8 +602,8 @@ export class Application {
     const preparer = () => moteur.demander({ genre: 'images', numero: 0, images: IMAGES_DEMO, sons: SONS_DEMO })
     const refuser = (nom: string) => `Une fiche n'enregistre rien. Ouvre la démo dans un fichier pour garder ${nom}.`
     const { moteur } = this.creerSonore((annonce) => {
-      if (annonce.genre === 'masque') void this.lireMasque(moteur, annonce)
-      else if (annonce.genre === 'enregistrerSon') moteur.demander({ genre: 'sonPret', numero: annonce.numero, son: null, probleme: refuser(annonce.son.nom) })
+      if (this.servir(moteur, annonce, null)) return
+      if (annonce.genre === 'enregistrerSon') moteur.demander({ genre: 'sonPret', numero: annonce.numero, son: null, probleme: refuser(annonce.son.nom) })
       else if (annonce.genre === 'enregistrerImage') moteur.demander({ genre: 'imageEnregistree', numero: annonce.numero, image: null, probleme: refuser(annonce.dessin.nom) })
       else recevoir(annonce)
     }, (seul) => {
@@ -738,7 +739,11 @@ export class Application {
     }
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
     const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
-    if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
+    if (!reponse) return
+    if (!reponse.ok) return this.changer({ avis: reponse.message })
+    const { nom, laisses } = reponse.valeur
+    const manque = laisses.length > 0 ? ` Attention, il n'a pas ${laisses.join(', ')} : au-delà de ${SON_MAX_MO} Mo, un son est trop gros.` : ''
+    this.changer({ avis: `${nom} est prêt.${manque} Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` })
   }
 
   /** Écrit un cadre au début du programme : une boucle sans fin l'empêcherait d'être créé s'il était à la fin. */
@@ -891,6 +896,29 @@ export class Application {
     return image
   }
 
+  /** Ce qu'un moteur demande de la même façon pour un programme et pour la démo d'une fiche. */
+  private servir(moteur: Moteur, annonce: Annonce, dossier: string | null): boolean {
+    if (annonce.genre === 'masque') void this.lireMasque(moteur, annonce)
+    else if (annonce.genre === 'photo') void this.prendrePhoto(moteur, annonce)
+    else if (annonce.genre === 'garderPhoto') {
+      const image = enImage(annonce.largeur, annonce.hauteur, annonce.pixels)
+      image.catch(() => undefined)
+      this.images.set(annonce.source, image)
+    } else if (annonce.genre === 'choisirFichier') void this.choisirFichier(moteur, annonce, dossier)
+    else return false
+    return true
+  }
+
+  private async prendrePhoto(moteur: Moteur, { numero, zone, scene }: Extract<Annonce, { genre: 'photo' }>) {
+    const pixels = await photographier(zone, scene, { image: this.chercherImage, son: this.chercherSon }).catch(() => null)
+    moteur.demander({ genre: 'photoPrise', numero, pixels })
+  }
+
+  private async choisirFichier(moteur: Moteur, { numero, enregistrer }: Extract<Annonce, { genre: 'choisirFichier' }>, dossier: string | null) {
+    const choix = await this.pont.choisirFichier(dossier, enregistrer).catch(() => null)
+    moteur.demander({ genre: 'fichierChoisi', numero, choix })
+  }
+
   private async lireMasque(moteur: Moteur, { numero, image, couleur }: Extract<Annonce, { genre: 'masque' }>) {
     moteur.demander({ genre: 'masqueLu', numero, resume: await resumerImage(image, couleur, this.chercherImage) })
   }
@@ -900,12 +928,12 @@ export class Application {
     let reponse: Reponse<FichierImage>
     try {
       if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
-      reponse = await this.pont.enregistrerImage(dossier, dessin.nom, await dessinEnImage(dessin, this.chercherImage), true)
+      reponse = await this.pont.enregistrerImage(...lieuDe(dossier, dessin.nom), await dessinEnImage(dessin, this.chercherImage), true)
     } catch (erreur) {
       reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
     }
     if (reponse.ok) this.images.delete(reponse.valeur.source)
-    this.moteur.demander({ genre: 'imageEnregistree', numero, image: reponse.ok ? reponse.valeur : null, probleme: reponse.ok ? null : `${dessin.nom} n'est pas enregistré. ${reponse.message}` })
+    this.moteur.demander({ genre: 'imageEnregistree', numero, image: reponse.ok ? { ...reponse.valeur, nom: dessin.nom } : null, probleme: reponse.ok ? null : `${dessin.nom} n'est pas enregistré. ${reponse.message}` })
     if (reponse.ok) await this.actualiserListe()
   }
 
@@ -914,12 +942,12 @@ export class Application {
     let reponse: Reponse<FichierSon>
     try {
       if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
-      reponse = await this.pont.enregistrerSon(dossier, son.nom, await this.sono.extraire(son), true)
+      reponse = await this.pont.enregistrerSon(...lieuDe(dossier, son.nom), await this.sono.extraire(son), true)
     } catch (erreur) {
       reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
     }
     if (reponse.ok) this.sono.oublier(reponse.valeur.source)
-    this.moteur.demander({ genre: 'sonPret', numero, son: reponse.ok ? reponse.valeur : null, probleme: reponse.ok ? null : `${son.nom} n'est pas enregistré. ${reponse.message}` })
+    this.moteur.demander({ genre: 'sonPret', numero, son: reponse.ok ? { ...reponse.valeur, nom: son.nom } : null, probleme: reponse.ok ? null : `${son.nom} n'est pas enregistré. ${reponse.message}` })
     if (reponse.ok) await this.actualiserListe()
   }
 
@@ -1102,7 +1130,7 @@ export class Application {
       if (annonce.dialogue && this.etat.ecranRange) this.rangerEcran(false)
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.noter(messages)
-    } else if (annonce.genre === 'masque') void this.lireMasque(this.moteur, annonce)
+    } else if (this.servir(this.moteur, annonce, this.dossierLance)) return
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
     else if (annonce.genre === 'finProgramme') {
@@ -1351,3 +1379,11 @@ export function cheminVers(racine: Dossier, dossier: string): string[] | null {
 }
 
 const ficheDe = (chemin: string | null) => (chemin?.startsWith(FICHE) ? ficheParNom(chemin.slice(FICHE.length)) : undefined)
+
+/** Un programme enregistre dans son dossier, ou à l'endroit choisi avec un BoutonFichier. */
+function lieuDe(dossier: string, nom: string): [dossier: string, nom: string] {
+  const barre = nom.lastIndexOf('/')
+  if (barre < 0) return [dossier, nom]
+  const debut = nom.slice(0, barre + 1)
+  return [/^([a-z]:)?\//i.test(debut) ? debut : `${dossier}/${debut}`, nom.slice(barre + 1)]
+}

@@ -1,5 +1,5 @@
+import type { FichierChoisi, FichierImage, FichierSon } from '../moteur/protocole'
 import type { Reglages } from './reglages'
-import type { FichierImage, FichierSon } from '../moteur/protocole'
 import type { Wav } from './wav'
 
 /** Tout ce que l'interface peut demander à l'ordinateur. Rien d'autre n'est accessible depuis la page. */
@@ -9,6 +9,8 @@ export interface Pont {
   explorer(deplies: string[]): Promise<Exploration>
   /** Montre la fenêtre de choix du système. Faux si l'élève a annulé. */
   choisirDossier(): Promise<boolean>
+  /** Ouvre la fenêtre du système pour un BoutonFichier. Null si l'élève a annulé. */
+  choisirFichier(dossier: string | null, enregistrer: boolean): Promise<FichierChoisi | null>
   creerDossier(dans: string, nom: string): Promise<Reponse<Fiche>>
   /** Crée un programme vide. Refuse un nom déjà pris. */
   creerFichier(dans: string, nom: string): Promise<Reponse<Fiche>>
@@ -28,7 +30,7 @@ export interface Pont {
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
   /** Fabrique une petite application Java qui lance ce programme. Null si l'élève a annulé. */
-  exporter(nom: string, contenu: string, dossier: string): Promise<Reponse<Fiche> | null>
+  exporter(nom: string, contenu: string, dossier: string): Promise<Reponse<Fiche & { laisses: string[] }> | null>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>

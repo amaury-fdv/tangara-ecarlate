@@ -5,10 +5,11 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
+import { decrireChoix } from './choix'
 import { contenuDuJar } from './jar'
 import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
-import { enregistrerSon, sonsDuDossier, sonsPourJar } from './sons'
+import { enregistrerSon, sonsDuDossier, sonsLaisses, sonsPourJar } from './sons'
 import type { Wav } from './wav'
 
 const ADRESSE = 'tangara://app/'
@@ -232,6 +233,13 @@ function installerDemandes() {
     dossierChoisi = await vraiChemin(choix.filePaths[0])
     return true
   })
+  repondre('choisirFichier', async (dossier: string | null, enregistrer: boolean) => {
+    const depart = { defaultPath: dossier ?? dossierOuvert() }
+    const chemin = enregistrer
+      ? (await dialog.showSaveDialog(fenetre!, { title: 'Choisir où enregistrer', ...depart, properties: ['createDirectory', 'showOverwriteConfirmation'] })).filePath
+      : (await dialog.showOpenDialog(fenetre!, { title: 'Choisir un fichier', buttonLabel: 'Choisir', ...depart, properties: ['openFile'] })).filePaths[0]
+    return chemin ? decrireChoix(chemin, dossier) : null
+  })
   repondre('creerDossier', (dans: string, nom: string) => essayer(() => creerDossier(dansLeDossier(dans), nom)))
   repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
@@ -259,7 +267,7 @@ function installerDemandes() {
       // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
       if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
       await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...(await imagesPourJar(dossier, contenu)), ...(await sonsPourJar(dossier, contenu))]))
-      return fiche(chemin)
+      return { ...fiche(chemin), laisses: await sonsLaisses(dossier, contenu) }
     })
   })
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))

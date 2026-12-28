@@ -205,6 +205,39 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   TémoinChangementImage: {
     exemple: demo('témoin = new TémoinChangementImage();\netoile = new Animation("etoile.gif");\netoile.définirPosition(260, 180);\netoile.ajouterImage("soleil.png");\netoile.siChangementImage("tangara.écrire(témoin.récupérerNomImage())", témoin);\netoile.siClic("etoile.afficherImageSuivante()");\n\ntangara.attendre(800);\netoile.afficherImageSuivante();', 'Clique sur l\'image pour en changer.'),
   },
+  Photo: {
+    aSavoir: [
+      'La photo ne se voit pas toute seule : montre-la avec un objet Image ou Animation.',
+      'Elle garde ce qui était à l\'écran à ce moment-là. Si un objet bouge ensuite, la photo ne change pas.',
+      'Prendre une photo dure un petit instant. Dans une boucle, prends seulement le morceau utile.',
+    ],
+    creer: [
+      { code: 'photo = new Photo();', texte: 'Une photo encore vide. photo.capturer la prendra.' },
+      { code: 'photo = new Photo(0, 0, 200, 150);', texte: 'Photographie tout de suite un morceau de l\'écran.' },
+    ],
+    exemple: demo('rond = new Cercle(140, 200, 70);\nrond.définirCouleur("rouge");\ntoit = new Triangle(60, 130, 140, 40, 220, 130);\ntoit.définirCouleur("bleu");\n\nphoto = new Photo(40, 20, 200, 270);\nrond.définirCouleur("vert");\n\ncopie = new Image(photo.récupérerImage());\ncopie.définirPosition(360, 20);\nif (photo.contientCouleur("rouge")) {\n    tangara.écrire("Il y a du rouge dans la photo !");\n}', 'À droite, la photo : le rond y est encore rouge.'),
+  },
+  Pixel: {
+    aSavoir: [
+      'Les coordonnées sont celles de la photo : son coin en haut à gauche est le point 0, 0.',
+      'Si aucune couleur de Tangara ne lui ressemble, récupérerCouleur() répond un texte vide.',
+      'Changer la couleur d\'un pixel ne change ni la photo, ni l\'écran.',
+    ],
+    creer: [
+      { code: 'point = new Pixel();', texte: 'Un pixel noir, en 0, 0.' },
+      { code: 'photo = new Photo(0, 0, 200, 150); point = new Pixel(photo, 50, 60);', texte: 'Lit le point 50, 60 d\'une photo.' },
+    ],
+    inserer: 'photo = new Photo(0, 0, 200, 150);\npoint = new Pixel(photo, 50, 60);',
+    exemple: demo('rond = new Cercle(200, 200, 100);\nrond.définirCouleur("rouge");\n\nphoto = new Photo(0, 0, 400, 400);\nviseur = new Cercle(20, 200, 8);\n\nfor (x = 20; x <= 380; x = x + 40) {\n    viseur.définirPositionCentre(x, 200);\n    point = new Pixel(photo, x, 200);\n    if (point.comparerCouleur("rouge")) {\n        tangara.écrire("Le point " + x + " est rouge");\n    }\n    tangara.attendre(300);\n}', 'Le petit rond montre le point que le programme regarde.'),
+  },
+  BoutonFichier: {
+    aSavoir: [
+      'Dans la commande, le signe % entre guillemets est remplacé par le nom du fichier choisi.',
+      'Si tu fermes la fenêtre sans choisir, il ne se passe rien.',
+      'Après choix.enregistrer();, la fenêtre choisit seulement l\'endroit : c\'est ta commande qui enregistre, par exemple feuille.enregistrerDessin("%").',
+    ],
+    exemple: demo('tableau = new Image();\ntableau.définirPosition(40, 120);\n\nchoix = new BoutonFichier("Choisir une image");\nchoix.définirPosition(40, 40);\nchoix.ajouterCommande("tableau.chargerImage("%")");\nchoix.ajouterCommande("tangara.écrire("%")");', 'Clique sur le bouton, puis choisis une image de ton ordinateur.'),
+  },
   Cercle: {
     exemple: demo('rond = new Cercle(140, 240, 80);\nrond.définirCouleur("rouge");\ntangara.attendre(800);\nrond.avancer(200);\ntangara.attendre(800);\nrond.définirRayon(140);'),
   },
@@ -240,6 +273,8 @@ const CODES: Record<string, Partial<Commande>> = {
   'voiture.siCroisement("voiture.arrêter()", témoin);': { code: 'témoin = new TémoinCroisement(); voiture.siCroisement("voiture.arrêter()", témoin);' },
   'volume.ajouterEtat(50, "curseur.png");': { code: 'volume.ajouterEtat(150, "curseur-150.png");' },
   'volume.définirOrientation(90);': { texte: 'Choisit la direction du curseur, en degrés. 0 va vers la droite, 90 vers le haut.' },
+  'heros.ajouterImage(photo.récupérerImage(), "photo");': { code: 'copie.chargerImage(photo.récupérerImage());', texte: 'Montre la photo dans une Image. Une Animation l\'accepte aussi, avec ajouterImage.' },
+  'choix.ajouterCommande("tableau.chargerImage(\\"%\\")");': { code: 'choix.ajouterCommande("tableau.chargerImage("%")");' },
   'equipe.contientUnObjetParmi(autres)': { code: 'equipe.contientUnObjetParmi(chats)' },
 }
 

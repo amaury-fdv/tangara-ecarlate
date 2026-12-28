@@ -3,9 +3,11 @@ package tangara;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.EventQueue;
+import java.awt.FileDialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Taskbar;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -29,6 +31,8 @@ public class Fenetre extends JFrame {
   private final JTextArea texte = new JTextArea(5, 20);
   private final JScrollPane bas = new JScrollPane(texte);
   private final Deque<String> messages = new ArrayDeque<>();
+  private String dernier;
+  private int fois;
   private boolean erreurMontree;
   private int dernierDialogue;
   private double echelle;
@@ -56,6 +60,8 @@ public class Fenetre extends JFrame {
     Rectangle place = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
     echelle = Math.min(1.5, Math.min(place.width * 0.85 / Ecran.LARGEUR, (place.height * 0.85 - 60) / Ecran.HAUTEUR));
     texte.setEditable(false);
+    texte.setLineWrap(true);
+    texte.setWrapStyleWord(true);
     texte.setMargin(new java.awt.Insets(8, 12, 8, 12));
     texte.setFont(texte.getFont().deriveFont(15f));
     bas.setBorder(BorderFactory.createEmptyBorder());
@@ -64,7 +70,7 @@ public class Fenetre extends JFrame {
     add(bas, BorderLayout.SOUTH);
     setMinimumSize(new Dimension(200, 150));
     cadrage.setRepeats(false);
-    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle, this::repondre, ecran::montrerMicro));
+    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle, this::repondre, ecran::montrerMicro, this::choisir));
   }
 
   private void montrer(List<Dessin> dessins) {
@@ -88,7 +94,11 @@ public class Fenetre extends JFrame {
   }
 
   private void ajouter(String message) {
-    messages.add(message);
+    // Comme dans la console de Tangara, un message répété ne prend qu'une ligne.
+    fois = message.equals(dernier) ? fois + 1 : 1;
+    dernier = message;
+    if (fois > 1) messages.removeLast();
+    messages.add(fois > 1 ? message + "  (" + fois + " fois)" : message);
     if (messages.size() > MESSAGES_MAX) messages.remove();
     texte.setText(String.join("\n", messages));
     texte.setCaretPosition(texte.getDocument().getLength());
@@ -97,6 +107,17 @@ public class Fenetre extends JFrame {
     // La fenêtre s'agrandit pour les messages : l'écran garde sa taille.
     if (isVisible() && (getExtendedState() & MAXIMIZED_BOTH) == 0) setSize(getWidth(), getHeight() + bas.getPreferredSize().height);
     validate();
+  }
+
+  /** La fenêtre de l'ordinateur, pour un BoutonFichier. Null si l'élève a annulé. */
+  private File choisir(boolean enregistrer) {
+    // Pour les essais, qui ne peuvent pas cliquer dans cette fenêtre.
+    String essai = System.getProperty("tangara.fichier");
+    if (essai != null) return new File(essai);
+    FileDialog fenetre = new FileDialog(this, enregistrer ? "Choisir où enregistrer" : "Choisir un fichier", enregistrer ? FileDialog.SAVE : FileDialog.LOAD);
+    fenetre.setDirectory(Images.dossier().getPath());
+    fenetre.setVisible(true);
+    return fenetre.getFile() == null ? null : new File(fenetre.getDirectory(), fenetre.getFile());
   }
 
   private void repondre(Moteur.Dialogue d) {

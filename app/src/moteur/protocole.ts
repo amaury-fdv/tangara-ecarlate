@@ -39,6 +39,10 @@ export type Demande =
   | { genre: 'souris'; objet: number; etape: EtapeSouris; x: number; y: number }
   /** Réponse à « masque » : voir masque.ts. Null si l'image n'a pas pu être lue. */
   | { genre: 'masqueLu'; numero: number; resume: string | null }
+  /** Réponse à « photo ». Null si elle n'a pas pu être prise. */
+  | { genre: 'photoPrise'; numero: number; pixels: Pixels | null }
+  /** Réponse à « choisirFichier ». Null si l'élève a annulé. */
+  | { genre: 'fichierChoisi'; numero: number; choix: FichierChoisi | null }
   /** Le bouton choisi dans la petite fenêtre affichée. */
   | { genre: 'repondre'; dialogue: number; choix: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
@@ -61,6 +65,26 @@ export interface FichierImage {
   abimee?: true
   /** Une photo dont la fin manque : le début s'affiche quand même. */
   coupee?: true
+}
+
+/** Les couleurs d'une photo, ligne par ligne : 0xff0000 est rouge. Le .jar les garde de son côté, car il serait trop lent de les copier. */
+export type Pixels = Uint32Array | { lire(x: number, y: number): number; contient(couleur: number): boolean }
+
+export interface ZonePhoto {
+  x: number
+  y: number
+  largeur: number
+  hauteur: number
+}
+
+export interface FichierChoisi {
+  /** Depuis le dossier du programme s'il est dedans, sinon le chemin entier. Toujours avec des « / ». */
+  nom: string
+  /** Remplis si ce fichier existe et que Tangara peut le montrer ou le faire écouter. */
+  image: FichierImage | null
+  son: FichierSon | null
+  /** Pour enregistrer : les fichiers qui portent déjà ce nom, avec une fin en plus. */
+  existants: string[]
 }
 
 /** En millions d'octets. */
@@ -219,6 +243,12 @@ export type Annonce =
   /** Demande où une image est transparente, une fois cette couleur enlevée. */
   | { genre: 'masque'; numero: number; image: FichierImage; couleur: string | null }
   | { genre: 'enregistrerImage'; numero: number; dessin: DessinAEnregistrer }
+  /** Une copie d'un morceau de cette scène, comme elle se voit à l'écran. Ce qui est hors de l'écran est noir. */
+  | { genre: 'photo'; numero: number; zone: ZonePhoto; scene: Dessin[] }
+  /** Un objet va montrer cette photo : elle devient une image, avec cette source. */
+  | { genre: 'garderPhoto'; source: string; largeur: number; hauteur: number; pixels: Pixels }
+  /** Ouvre la fenêtre de l'ordinateur pour ouvrir ou enregistrer un fichier. */
+  | { genre: 'choisirFichier'; numero: number; enregistrer: boolean }
   | { genre: 'enregistrerSon'; numero: number; son: SonAEnregistrer }
   /** Un seul enregistrement à la fois. « abandonner » n'attend pas de réponse. */
   | { genre: 'micro'; numero: number; etape: 'commencer' | 'finir' | 'abandonner' }

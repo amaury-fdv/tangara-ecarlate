@@ -166,7 +166,7 @@ export class Suiveur extends Animation {
 
   // ----- Partir et s'arrêter -----
 
-  private pret(): boolean {
+  private aUnChemin(): boolean {
     if (this.chemin) return true
     this.monde.avertir(`${this.monde.nomDe(this) ?? 'Ce suiveur'} n'a pas de chemin, il ne peut pas avancer.`, 'Choisis-le avant avec définirChemin(route).')
     return false
@@ -182,7 +182,7 @@ export class Suiveur extends Animation {
   }
 
   override avancerToujours(sens: Sens) {
-    if (!this.pret()) return
+    if (!this.aUnChemin()) return
     this.toujours = sens
     this.distance = 0
     this.partir(sens)
@@ -190,7 +190,7 @@ export class Suiveur extends Animation {
 
   override deplacer(dx: number, dy: number) {
     const longueur = Math.abs(dx) + Math.abs(dy)
-    if (longueur === 0 || !this.pret()) return
+    if (longueur === 0 || !this.aUnChemin()) return
     this.toujours = null
     this.distance += longueur
     this.partir(dx > 0 ? 'droite' : dx < 0 ? 'gauche' : dy < 0 ? 'haut' : 'bas')

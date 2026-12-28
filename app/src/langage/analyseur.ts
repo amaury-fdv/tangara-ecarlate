@@ -616,6 +616,8 @@ class Analyseur {
   }
 
   private valeurManquante(): ErreurTangara {
+    // Dans la commande d'un objet, l'élève oublie souvent les guillemets.
+    if (this.est('%')) return this.erreur('le signe % est mal placé', 'Dans la commande d\'un objet, écris-le entre guillemets : "%". Ailleurs, il se met entre deux nombres, comme 7 % 2.', this.jeton)
     const avant = this.precedent
     if (avant.genre === 'signe') {
       const zone = { debut: avant.debut, fin: avant.fin }

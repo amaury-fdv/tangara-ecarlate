@@ -381,24 +381,54 @@ class Ecran extends JPanel {
     return null;
   }
 
-  @Override
-  protected void paintComponent(Graphics g0) {
-    super.paintComponent(g0);
-    Graphics2D g = (Graphics2D) g0.create();
+  private static void adoucir(Graphics2D g) {
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
     g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-    double k = echelle();
-    g.translate((getWidth() - partie.getWidth() * k) / 2, (getHeight() - partie.getHeight() * k) / 2);
-    g.scale(k, k);
-    g.translate(-partie.getX(), -partie.getY());
-    g.clip(partie);
+  }
+
+  private static void peindreFond(Graphics2D g, Rectangle2D partie) {
     int horizon = (int) (HAUTEUR * 0.62);
     g.setColor(CIEL);
     g.fill(partie);
     g.setColor(SOL);
     g.fill(new Rectangle2D.Double(partie.getX(), horizon, partie.getWidth(), Math.max(0, partie.getMaxY() - horizon)));
+  }
+
+  /** Une copie d'un morceau de l'écran, à sa taille normale. Ce qui est hors de l'écran est noir : voir photo.ts. */
+  static BufferedImage photographier(List<Dessin> dessins, int x, int y, int largeur, int hauteur) {
+    BufferedImage photo = new BufferedImage(largeur, hauteur, BufferedImage.TYPE_INT_RGB);
+    // Même règle que « etendue » dans protocole.ts.
+    double large = LARGEUR;
+    double haute = HAUTEUR;
+    for (Dessin d : dessins) {
+      if (!(d instanceof Dessin.Cadre)) continue;
+      large = Math.max(large, Math.ceil(d.x + d.largeur));
+      haute = Math.max(haute, Math.ceil(d.y + d.hauteur));
+    }
+    Rectangle2D tout = new Rectangle2D.Double(0, 0, large, haute);
+    Graphics2D g = photo.createGraphics();
+    adoucir(g);
+    g.translate(-x, -y);
+    g.clip(tout);
+    peindreFond(g, tout);
+    for (Dessin d : dessins) d.photographier(g);
+    g.dispose();
+    return photo;
+  }
+
+  @Override
+  protected void paintComponent(Graphics g0) {
+    super.paintComponent(g0);
+    Graphics2D g = (Graphics2D) g0.create();
+    adoucir(g);
+    double k = echelle();
+    g.translate((getWidth() - partie.getWidth() * k) / 2, (getHeight() - partie.getHeight() * k) / 2);
+    g.scale(k, k);
+    g.translate(-partie.getX(), -partie.getY());
+    g.clip(partie);
+    peindreFond(g, partie);
     for (Dessin d : dessins) {
       d.montrer(g);
       if (d.id == papier && !geste.isEmpty()) ((Dessin.Papier) d).montrerGeste(g, geste);

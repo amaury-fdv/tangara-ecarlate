@@ -7,6 +7,7 @@ const pont: Pont = {
   demarrer: demander('demarrer'),
   explorer: demander('explorer'),
   choisirDossier: demander('choisirDossier'),
+  choisirFichier: demander('choisirFichier'),
   creerDossier: demander('creerDossier'),
   creerFichier: demander('creerFichier'),
   proposer: demander('proposer'),

@@ -3908,5 +3908,10 @@
 "v = new Variateur(); v.définirPosition(10, 20); v.couleurTransparente(\"blanc\"); v.afficherOrigine(true); v.définirMode(\"tourner\"); v.ajouterEtat(-45, \"chateau\"); v.ajouterEtat(90.5, \"étoile\"); v.ajouterCommande(90.5, \"tangara.écrire(\"ici\")\"); v.définirEtat(90.5); v.définirEtat(12);",
 "b = new BoutonCouleur(\"Gris clair\"); b.ajouterCommande(\"tangara.écrire(\"%\" + 7 % 4)\"); b.définirCouleur(\"vert\"); tangara.attendre(100); b.définirCouleur(\"vret\");",
 "m = new Son(\"miaou.wav\"); a = new AffichageSon(m); a.zoomer(); m.écouter(); tangara.attendre(300); m.pause(); m.supprimerAvant(100); tangara.écrire(a.récupérerPositionCurseur()); b = new AffichageSon(a);",
-"c = new Courbe(); c.définirStyle(\"boucle\"); for (i = 0; i < 20; i++) { if (i == 10) c.définirCouleur(\"bleu\"); c.ajouterPoint(i * 1.3 - 9, i * i / 7.0); } c.insérerPoint(1, 2, 3); tangara.écrire(c.récupérerCoordonnéeY(3)); c.définirTaillePoint(5); c.récupérerCoordonnéeX(99);"
+"c = new Courbe(); c.définirStyle(\"boucle\"); for (i = 0; i < 20; i++) { if (i == 10) c.définirCouleur(\"bleu\"); c.ajouterPoint(i * 1.3 - 9, i * i / 7.0); } c.insérerPoint(1, 2, 3); tangara.écrire(c.récupérerCoordonnéeY(3)); c.définirTaillePoint(5); c.récupérerCoordonnéeX(99);",
+"p = new Photo(10, 20, 30, 40); q = new Pixel(p, 0, 0); tangara.écrire(q.récupérerCouleur() + \"|\" + p.contientCouleur(\"rouge\") + p.contientCouleur(\"vert\")); q.définir(p, 5, 5); tangara.écrire(q.récupérerCouleur() + q.comparerCouleur(\"rouge\") + p.récupérerPositionX() + p.récupérerHauteur()); i = new Image(p.récupérerImage()); tangara.écrire(i.récupérerLargeur()); q.définir(p, 30, 0);",
+"p = new Photo(); p.capturer(0, 0, 50, 50); tangara.écrire(p.récupérerLargeur()); q = new Photo(); q.contientCouleur(\"rouge\");",
+"p = new Photo(0, 0, 0, 10);",
+"b = new BoutonFichier(\"Choisir\"); b.définirPosition(10, 10); i = new Image(); b.ajouterCommande(\"i.chargerImage(\"%\"); tangara.écrire(\"%\" + i.récupérerLargeur())\"); b.enregistrer(); b.charger(); b.supprimerCommandes();",
+"rien = 1; rien.avancer(%);"
 ]

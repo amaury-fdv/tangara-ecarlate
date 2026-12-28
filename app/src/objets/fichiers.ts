@@ -57,11 +57,13 @@ export function chercherFichier<F extends { nom: string; abimee?: true }>(connus
 export function enregistrerFichier(monde: Monde, demande: string, sorte: Sorte, connus: { nom: string }[], ecrire: (nom: string, suite: () => void) => void): Attente {
   const fin = finDe(demande.trim())
   const nom = fin === null ? `${demande.trim()}.${sorte.finsEcrites[0]}` : demande.trim()
-  if (/[\\/:*?"<>|]/.test(nom) || nom.startsWith('.')) throw new ErreurTangara(...sorte.nomInterdit(demande))
+  // L'ordinateur a déjà vérifié un endroit choisi avec BoutonFichier. Il a aussi demandé s'il faut remplacer, sauf si Tangara ajoute la fin du nom.
+  const existants = monde.endroits.get(demande)
+  if (!existants && (/[\\/:*?"<>|]/.test(nom) || nom.startsWith('.'))) throw new ErreurTangara(...sorte.nomInterdit(demande))
   if (fin !== null && !sorte.finsEcrites.includes(fin.toLowerCase())) throw new ErreurTangara(...sorte.finInterdite(fin))
   let fini = false
   const agir = () => ecrire(nom, () => (fini = true))
-  if (connus.some((c) => simplifier(c.nom) === simplifier(nom))) {
+  if (existants ? fin === null && existants.some((e) => simplifier(e) === simplifier(nomSeul(nom))) : connus.some((c) => simplifier(c.nom) === simplifier(nom))) {
     const fenetre: FenetreMonde = { id: monde.numero(), texte: sorte.remplacer(nom), boutons: ['Remplacer', sorte.garder], repondre: (choix) => (choix === 0 ? agir() : (fini = true)) }
     monde.ouvrir(fenetre)
   } else agir()

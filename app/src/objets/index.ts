@@ -1,5 +1,6 @@
 import { sansAccents, type Classe, type Objet } from '../langage'
 import { Bouton, CLASSE_BOUTON } from './bouton'
+import { BoutonFichier, CLASSE_BOUTON_FICHIER } from './boutonfichier'
 import { Cadre, CLASSE_CADRE } from './cadre'
 import { CLASSE_CLAVIER, CommandesClavier } from './clavier'
 import { CLASSE_INFORMATION, CLASSE_QUESTION, CLASSE_ZONE_SAISIE, Information, Question, ZoneSaisie } from './dialogues'
@@ -14,6 +15,7 @@ import { Bloc, CLASSE_BLOC, CLASSE_PROMENEUR, Promeneur } from './promeneur'
 import { CLASSE_DESSIN, CLASSE_IMAGE, Feuille, Image } from './images'
 import type { Monde } from './monde'
 import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
+import { CLASSE_PHOTO, CLASSE_PIXEL, Photo, Pixel } from './photo'
 import { AffichageSon, CLASSE_AFFICHAGE_SON } from './ondes'
 import { BoutonCouleur, CLASSE_BOUTON_COULEUR, CLASSE_VARIATEUR, Variateur } from './reglages'
 import { CLASSE_SON, Son } from './sons'
@@ -46,11 +48,14 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_INFORMATION, creer: (monde, [texte = '']) => new Information(monde, texte) },
   { classe: CLASSE_ZONE_SAISIE, creer: (monde) => new ZoneSaisie(monde) },
   { classe: CLASSE_BOUTON_COULEUR, creer: (monde, [couleur = null]) => new BoutonCouleur(monde, couleur) },
+  { classe: CLASSE_BOUTON_FICHIER, creer: (monde, [texte = '']) => new BoutonFichier(monde, texte) },
   { classe: CLASSE_VARIATEUR, creer: (monde) => new Variateur(monde) },
   { classe: CLASSE_CERCLE, creer: (monde, valeurs) => new Cercle(monde, valeurs) },
   { classe: CLASSE_RECTANGLE, creer: (monde, valeurs) => new Rectangle(monde, valeurs) },
   { classe: CLASSE_TRIANGLE, creer: (monde, valeurs) => new Triangle(monde, valeurs) },
   { classe: CLASSE_DESSIN, creer: (monde) => new Feuille(monde) },
+  { classe: CLASSE_PHOTO, creer: (monde, zone) => new Photo(monde, zone) },
+  { classe: CLASSE_PIXEL, creer: (_, valeurs) => new Pixel(valeurs) },
   { classe: CLASSE_COURBE, creer: (monde) => new Courbe(monde) },
   { classe: CLASSE_CHRONOMETRE, creer: (monde) => new Chronometre(monde) },
   { classe: CLASSE_CALCULATRICE, creer: () => ({ classe: CLASSE_CALCULATRICE }) },
