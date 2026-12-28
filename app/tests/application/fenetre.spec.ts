@@ -33,7 +33,7 @@ test('menus, recherche et thème au clavier', async ({ tangara: t }) => {
 
 test('fermer tous les onglets laisse un écran utilisable', async ({ tangara: t }) => {
   await t.page.getByRole('button', { name: 'Fermer Bienvenue' }).click()
-  await expect(t.page.getByText('Aucun programme ouvert.')).toBeVisible()
-  await t.bouton('Nouveau programme').last().click()
+  await expect(t.page.getByText('Aucun fichier ouvert.')).toBeVisible()
+  await t.page.getByRole('main').getByRole('button', { name: 'Nouveau fichier' }).click()
   await expect(t.page.getByTestId('editeur')).toBeVisible()
 })

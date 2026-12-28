@@ -1,7 +1,7 @@
 import { expect, test } from './aide'
 
 test('écrire un programme avec l\'aide, puis l\'exécuter', async ({ tangara: t }) => {
-  await t.bouton('Nouveau programme').first().click()
+  await t.page.getByRole('main').getByRole('button', { name: 'Nouveau fichier' }).click()
   await t.page.keyboard.type('minou = new Personnage("chat");\nminou.', { delay: 15 })
   const suggestions = t.page.locator('.suggest-widget.visible')
   await expect(suggestions).toContainText('avancer')

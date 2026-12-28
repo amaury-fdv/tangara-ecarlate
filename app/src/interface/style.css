@@ -70,7 +70,16 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .activites button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 7px; font-size: 13px; color: var(--mu); }
 .activites button[aria-pressed='true'] { color: var(--tx); }
 .cote { flex: 0 1 268px; min-width: 200px; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line); }
-.cote > h2 { padding: 14px 16px 10px; }
+.cote-titre { flex: none; min-height: 49px; display: flex; align-items: center; gap: 2px; padding: 4px 8px 0 16px; }
+.cote-titre h2 { flex: 1; min-width: 0; }
+.cote-titre button.carre { width: 34px; height: 34px; }
+.arbre { display: flex; flex-direction: column; }
+.arbre > button { flex: none; height: 32px; padding: 0 8px 0 calc(4px + var(--retrait)); display: flex; align-items: center; gap: 7px; border-radius: 4px; background-image: repeating-linear-gradient(90deg, transparent 0 9px, var(--line) 9px 10px, transparent 10px 16px); background-repeat: no-repeat; background-size: var(--retrait) 100%; }
+.arbre .racine { font-weight: 800; }
+.arbre .fleche { flex: none; color: var(--mu); }
+.arbre .icone { flex: none; display: grid; }
+.saisie { display: flex; flex-direction: column; gap: 4px; padding: 2px 4px 4px calc(4px + var(--retrait)); }
+.tangara .ouvrir-dossier { width: 100%; margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 9px 10px; }
 .cote-contenu { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; }
 .cote-contenu > .champ { margin-bottom: 10px; }
 .cote-contenu section { padding-bottom: 12px; }

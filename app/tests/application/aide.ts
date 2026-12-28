@@ -40,6 +40,9 @@ export class Tangara {
 
   bouton = (nom: string | RegExp) => this.page.getByRole('button', { name: nom, exact: true })
 
+  /** Une ligne de l'explorateur. */
+  fichier = (nom: string) => this.page.getByRole('treeitem', { name: nom })
+
   async nouveau(code: string) {
     await this.page.keyboard.press('ControlOrMeta+n')
     await expect(this.page.locator('.monaco-editor textarea, .monaco-editor .native-edit-context').first()).toBeFocused()

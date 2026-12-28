@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { decoder, ecrireSurement, encoder, enregistrerProgramme, lireProgramme, lireSession, listerProgrammes, nomLibre, renommerProgramme, sessionVide } from '../../src/principal/fichiers'
+import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, nomLibre, renommerProgramme, sessionVide } from '../../src/principal/fichiers'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -44,7 +44,7 @@ describe('enregistrement', () => {
     const [a, b] = await Promise.all([enregistrerProgramme(chemin, 'a', true), enregistrerProgramme(chemin, 'b', true)])
     expect(await fs.readFile(chemin, 'utf8')).toBe('le mien')
     expect(new Set([a.nom, b.nom])).toEqual(new Set(['jeu-2.tgr', 'jeu-3.tgr']))
-    expect((await listerProgrammes(dossier)).map((f) => f.nom)).toEqual(['jeu.tgr', 'jeu-2.tgr', 'jeu-3.tgr'].sort((x, y) => x.localeCompare(y, 'fr', { numeric: true, sensitivity: 'base' })))
+    expect((await fs.readdir(dossier)).sort()).toEqual(['jeu-2.tgr', 'jeu-3.tgr', 'jeu.tgr'])
   })
   test('renommer refuse les noms dangereux ou déjà pris', async () => {
     const chemin = join(dossier, 'jeu.tgr')
@@ -60,6 +60,32 @@ describe('enregistrement', () => {
   })
   test('nom libre en tenant compte des onglets pas encore enregistrés', async () => {
     expect(await nomLibre(dossier, 'sans-titre.tgr', [join(dossier, 'Sans-titre.tgr')])).toBe(join(dossier, 'sans-titre-2.tgr'))
+  })
+})
+
+describe('explorateur', () => {
+  test('montre les dossiers et les programmes, dans l\'ordre, sans le reste', async () => {
+    for (const d of ['Exercices 10', 'Exercices 2/Fini', '.cache', 'node_modules/x']) await fs.mkdir(join(dossier, d), { recursive: true })
+    for (const f of ['jeu.tgr', 'Énigme.tgr', 'photo.png', '.jeu.tgr.12.tmp', 'Exercices 2/a.TGR', 'Exercices 2/Fini/b.tgr']) await fs.writeFile(join(dossier, f), '')
+    await fs.symlink(dossier, join(dossier, 'boucle'))
+    const racine = await explorerDossier(dossier, [])
+    expect(racine.dossiers.map((d) => d.nom)).toEqual(['Exercices 2', 'Exercices 10'])
+    expect(racine.fichiers.map((f) => f.nom)).toEqual(['Énigme.tgr', 'jeu.tgr'])
+    expect(racine.dossiers[0]).toMatchObject({ lu: true, fichiers: [{ nom: 'a.TGR', dossier: join(dossier, 'Exercices 2') }], dossiers: [{ nom: 'Fini', fichiers: [{ nom: 'b.tgr' }] }] })
+  })
+  test('un très grand dossier : seuls les dossiers dépliés sont lus', async () => {
+    for (const d of ['a', 'b/c']) await fs.mkdir(join(dossier, d), { recursive: true })
+    const racine = await explorerDossier(dossier, [join(dossier, 'b')], 0)
+    expect(racine.dossiers.map((d) => [d.nom, d.lu, d.dossiers.length])).toEqual([['a', false, 0], ['b', true, 1]])
+  })
+  test('un dossier absent est vide', async () => expect(await explorerDossier(join(dossier, 'absent'), [])).toMatchObject({ dossiers: [], fichiers: [] }))
+  test('créer refuse les doublons et les noms impossibles sous Windows', async () => {
+    expect((await creerFichier(join(dossier, 'pas encore là'), 'jeu')).nom).toBe('jeu.tgr')
+    await creerDossier(dossier, 'Jeux')
+    await creerFichier(dossier, 'balle.tgr')
+    for (const nom of ['BALLE', 'a:b', 'nul', 'x.', '..', '']) await expect(creerFichier(dossier, nom), nom).rejects.toThrow()
+    for (const nom of ['jeux', 'a/b', '..']) await expect(creerDossier(dossier, nom), nom).rejects.toThrow()
+    expect(await lireProgramme(join(dossier, 'balle.tgr'))).toBe('')
   })
 })
 

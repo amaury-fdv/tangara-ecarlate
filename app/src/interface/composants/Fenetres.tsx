@@ -29,7 +29,7 @@ export function Recherche() {
 
 function Palette({ fermer }: { fermer: () => void }) {
   const app = useApplication()
-  const { liste, programmes, reglages, actif } = app.etat
+  const { racine, liste, programmes, reglages, actif } = app.etat
   const [texte, setTexte] = useState('')
   const [choix, setChoix] = useState(0)
   const surProgramme = Boolean(actif && actif !== BIENVENUE)
@@ -37,12 +37,13 @@ function Palette({ fermer }: { fermer: () => void }) {
   const net = (s: string) => sansAccents(s.toLowerCase())
   const resultats = [
     ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }] : []),
-    { nom: 'Nouveau programme', genre: 'Action', faire: () => app.nouveau() },
-    { nom: 'Ouvrir un programme', genre: 'Action', faire: () => app.choisir() },
+    { nom: 'Nouveau fichier', genre: 'Action', faire: () => app.nouveau() },
+    { nom: 'Nouveau dossier', genre: 'Action', faire: () => app.nommer('dossier') },
+    { nom: 'Ouvrir un dossier', genre: 'Action', faire: () => app.ouvrirDossier() },
     { nom: reglages.theme === 'clair' ? 'Passer au thème sombre' : 'Passer au thème clair', genre: 'Action', faire: () => app.regler({ theme: reglages.theme === 'clair' ? 'sombre' : 'clair' }) },
     { nom: 'Plein écran', genre: 'Action', faire: () => app.passerEnPlein('code') },
     { nom: 'Page de démarrage', genre: 'Action', faire: () => app.montrerBienvenue() },
-    ...fichiers.map((f) => ({ nom: f.nom, genre: 'Programme', faire: () => app.ouvrir(f.chemin) })),
+    ...fichiers.map((f) => ({ nom: f.nom, genre: f.dossier === racine?.chemin ? 'Fichier' : `Fichier dans ${f.dossier.split(/[\\/]/).at(-1)}`, faire: () => app.ouvrir(f.chemin) })),
     ...OBJETS.map(({ classe }) => ({ nom: classe.nom, genre: 'Objet à ajouter', faire: () => app.inserer(`${classe.nom.toLowerCase()} = ${classe.constructeurs[0]!.exemple}`) })),
   ].filter((r) => net(`${r.nom} ${r.genre}`).includes(net(texte.trim()))).slice(0, 12)
   const sel = Math.min(choix, resultats.length - 1)
@@ -63,7 +64,7 @@ function Palette({ fermer }: { fermer: () => void }) {
   }
   return (
     <Boite titre="Rechercher" fermer={fermer} clavier={clavier}>
-      <input autoFocus className="champ grand" aria-label="Rechercher" placeholder="Programme, objet ou action" autoComplete="off" value={texte} onChange={(e) => { setTexte(e.target.value); setChoix(0) }} />
+      <input autoFocus className="champ grand" aria-label="Rechercher" placeholder="Fichier, objet ou action" autoComplete="off" value={texte} onChange={(e) => { setTexte(e.target.value); setChoix(0) }} />
       <div className="resultats" role="listbox">
         {resultats.map((r, n) => <button key={`${r.genre} ${n}`} role="option" aria-selected={n === sel} onClick={() => lancer(n)}><span>{r.nom}</span><span className="discret">{r.genre}</span></button>)}
         {resultats.length === 0 && <p className="note">Rien ne correspond à cette recherche.</p>}

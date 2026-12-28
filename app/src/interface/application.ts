@@ -1,5 +1,5 @@
 import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
-import { REGLAGES_DEPART, type Fiche, type Fichier, type Pont, type Reglages, type Session } from '../principal/pont'
+import { REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Pont, type Reglages, type Session } from '../principal/pont'
 
 export const BIENVENUE = 'Bienvenue'
 const ATTENTE_ENREGISTREMENT_MS = 700
@@ -40,6 +40,15 @@ export interface Etat {
   programmes: Record<string, Programme>
   onglets: string[]
   actif: string | null
+  /** Le dossier ouvert dans l'explorateur, et tout ce qu'il contient. */
+  racine: Dossier | null
+  problemeDossier: string | null
+  deplies: string[]
+  /** Dossier choisi dans l'explorateur : les nouveaux fichiers y vont. */
+  cible: string | null
+  /** Nom en cours d'écriture dans l'explorateur. */
+  saisie: { genre: 'fichier' | 'dossier'; dans: string } | null
+  /** Tous les fichiers du dossier ouvert, sans les dossiers. */
   liste: Fiche[]
   recents: string[]
   reprise: string | null
@@ -80,7 +89,7 @@ export interface Moteur {
 }
 
 const DEPART: Etat = {
-  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, onglets: [], actif: null, liste: [], recents: [],
+  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
   reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], messages: [], commandes: [], commande: '', bas: 'commandes',
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
@@ -97,6 +106,7 @@ export class Application {
   private readonly ecritures = new Map<string, Promise<void>>()
   private minuterieSession: ReturnType<typeof setTimeout> | undefined
   private compteur = 0
+  private creation = false
   private programmeLance = 0
   private cheminLance: string | null = null
   private messagesPourCommandes = false
@@ -134,7 +144,7 @@ export class Application {
   // ----- Démarrage et fermeture -----
 
   async demarrer() {
-    const { session, fichiers, demande, mac, apresPanne } = await this.pont.demarrer()
+    const { session, fichiers, demande, mac, dossierPerdu, apresPanne } = await this.pont.demarrer()
     this.pont.surPleinEcran((actif) => this.pleinEcranChange(actif))
     this.pont.surFichier((chemin) => void this.ouvrir(chemin))
     this.pont.surFermeture(() => this.toutEnregistrer())
@@ -146,19 +156,102 @@ export class Application {
     const actif = onglets.includes(session.actif ?? '') ? session.actif! : (onglets[0] ?? BIENVENUE)
     this.changer({
       pret: true, mac, reglages: session.reglages, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
-      reprise: onglets.length && !demande ? actif : null, avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : null,
+      reprise: onglets.length && !demande ? actif : null, deplies: session.deplies,
+      avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : dossierPerdu ? 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' : null,
     })
     for (const f of rouverts) if (f.modifie) this.prevoirEnregistrement(f.chemin)
-    if (demande) await this.ouvrir(demande)
     await this.actualiserListe()
+    if (this.programmeActif) this.reveler(this.programmeActif.dossier)
+    if (demande) await this.ouvrir(demande)
   }
 
   private programmeOuvert(f: Fichier, surDisque: boolean, enregistrement: Enregistrement): Programme {
-    return { id: ++this.compteur, chemin: f.chemin, nom: f.nom, contenu: f.contenu, surDisque, enregistrement, heure: null, message: null }
+    return { id: ++this.compteur, chemin: f.chemin, nom: f.nom, dossier: f.dossier, contenu: f.contenu, surDisque, enregistrement, heure: null, message: null }
   }
 
   async actualiserListe() {
-    this.changer({ liste: await this.pont.lister() })
+    const { racine, probleme } = await this.pont.explorer(this.etat.deplies)
+    this.changer({ racine, problemeDossier: probleme, liste: tousLesFichiers(racine) })
+  }
+
+  // ----- Explorateur -----
+
+  /** Plie ou déplie un dossier, qui devient l'endroit où créer. */
+  basculerDossier(dossier: Dossier) {
+    const ouvert = this.estDeplie(dossier.chemin)
+    this.changer({ cible: dossier.chemin, saisie: null, deplies: this.pliage(dossier.chemin, !ouvert) })
+    if (!ouvert && !dossier.lu) void this.actualiserListe()
+    this.prevoirSession()
+  }
+
+  /** Le dossier ouvert est déplié au départ, les autres sont pliés : on ne note que ce qui change. */
+  estDeplie(chemin: string): boolean {
+    return this.etat.deplies.includes(chemin) !== (chemin === this.etat.racine?.chemin)
+  }
+
+  private pliage(chemin: string, deplier: boolean): string[] {
+    if (this.estDeplie(chemin) === deplier) return this.etat.deplies
+    return this.etat.deplies.includes(chemin) ? this.etat.deplies.filter((d) => d !== chemin) : [...this.etat.deplies, chemin]
+  }
+
+  toutReplier() {
+    this.changer({ deplies: [], cible: null, saisie: null })
+    this.prevoirSession()
+  }
+
+  /** Déplie tout ce qu'il faut pour voir ce dossier. */
+  private reveler(dossier: string) {
+    for (const chemin of (this.etat.racine && cheminVers(this.etat.racine, dossier)) ?? []) this.changer({ deplies: this.pliage(chemin, true) })
+  }
+
+  /** Où créer : le dossier choisi, sinon celui du programme affiché, sinon le dossier ouvert. */
+  private async endroit(): Promise<string> {
+    if (!this.etat.racine) await this.actualiserListe()
+    const { cible } = this.etat
+    const racine = this.etat.racine!
+    const souhait = cible ?? this.programmeActif?.dossier
+    return souhait && cheminVers(racine, souhait) ? souhait : racine.chemin
+  }
+
+  /** Ouvre un champ dans l'explorateur pour écrire le nom du fichier ou du dossier à créer. */
+  async nommer(genre: 'fichier' | 'dossier') {
+    const dans = await this.endroit()
+    this.reveler(dans)
+    this.changer({ panneau: 'programmes', saisie: { genre, dans } })
+  }
+
+  /** Renvoie un message si le nom ne convient pas. */
+  async creer(nom: string): Promise<string | null> {
+    const { saisie } = this.etat
+    if (!saisie || this.creation) return null
+    if (!nom.trim()) {
+      this.changer({ saisie: null })
+      return null
+    }
+    this.creation = true
+    try {
+      const reponse = await (saisie.genre === 'dossier' ? this.pont.creerDossier(saisie.dans, nom) : this.pont.creerFichier(saisie.dans, nom))
+      if (!reponse.ok) return reponse.message
+      this.changer({ saisie: null })
+      await this.actualiserListe()
+      if (saisie.genre === 'dossier') this.changer({ cible: reponse.valeur.chemin })
+      else await this.ouvrir(reponse.valeur.chemin)
+      return null
+    } finally {
+      this.creation = false
+    }
+  }
+
+  /** Comme dans VS Code, changer de dossier range les onglets de l'ancien. Un programme impossible à enregistrer reste ouvert. */
+  async ouvrirDossier() {
+    if (!(await this.pont.choisirDossier())) return
+    await this.toutEnregistrer()
+    const programmes = Object.fromEntries(Object.entries(this.etat.programmes).filter(([, p]) => p.enregistrement === 'echec'))
+    const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || programmes[o])
+    this.viderEcran()
+    this.changer({ programmes, onglets, actif: onglets[0] ?? null, reprise: null, panneau: 'programmes', deplies: [], cible: null, saisie: null })
+    await this.actualiserListe()
+    this.prevoirSession()
   }
 
   /** Quand on revient dans la fenêtre : reprend les fichiers changés par un autre logiciel. */
@@ -243,9 +336,9 @@ export class Application {
 
   /** Note ce qui est ouvert. Un texte qui n'a pas pu être écrit dans son fichier est gardé ici. */
   private async garderSession() {
-    const { reglages, programmes, onglets, actif, recents, etapesFaites } = this.etat
+    const { reglages, programmes, onglets, actif, racine, deplies, recents, etapesFaites } = this.etat
     const session: Session = {
-      reglages, actif, recents, etapesFaites,
+      reglages, actif, deplies, recents, etapesFaites, dossier: racine?.chemin ?? null,
       ouverts: onglets.flatMap((chemin) => {
         const p = programmes[chemin]
         if (!p || (!p.surDisque && p.contenu.trim() === '')) return []
@@ -280,9 +373,11 @@ export class Application {
     const change = chemin !== this.etat.actif
     if (change) this.viderEcran()
     const recents = chemin === BIENVENUE ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
-    this.changer({ ...changement, actif: chemin, recents, recherche: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
+    this.changer({ ...changement, actif: chemin, recents, recherche: null, cible: null, saisie: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
+    const programme = this.programmeActif
+    if (programme) this.reveler(programme.dossier)
     this.prevoirSession()
-    if (chemin !== BIENVENUE) this.editeur?.viser()
+    if (programme) this.editeur?.viser()
   }
 
   montrerBienvenue() {
@@ -306,13 +401,8 @@ export class Application {
     this.montrer(fichier.chemin, { reprise: null })
   }
 
-  async choisir() {
-    const fichier = await this.pont.choisir()
-    if (fichier) this.ajouterProgramme(fichier, true)
-  }
-
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
-    const fiche = await this.pont.proposer(nom, Object.keys(this.etat.programmes))
+    const fiche = await this.pont.proposer(await this.endroit(), nom, Object.keys(this.etat.programmes))
     this.ajouterProgramme({ ...fiche, contenu }, false, contenu ? 'attente' : 'enregistre')
     if (contenu) this.prevoirEnregistrement(fiche.chemin)
   }
@@ -535,4 +625,18 @@ export class Application {
 
 function heureActuelle(): string {
   return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+}
+
+export function tousLesFichiers(dossier: Dossier): Fiche[] {
+  return [...dossier.fichiers, ...dossier.dossiers.flatMap(tousLesFichiers)]
+}
+
+/** Les dossiers à traverser depuis la racine pour arriver à un dossier, lui compris. Null s'il est ailleurs. */
+export function cheminVers(racine: Dossier, dossier: string): string[] | null {
+  if (racine.chemin === dossier) return [dossier]
+  for (const d of racine.dossiers) {
+    const suite = cheminVers(d, dossier)
+    if (suite) return [racine.chemin, ...suite]
+  }
+  return null
 }

@@ -1,10 +1,15 @@
 /** Tout ce que l'interface peut demander à l'ordinateur. Rien d'autre n'est accessible depuis la page. */
 export interface Pont {
   demarrer(): Promise<Demarrage>
-  lister(): Promise<Fiche[]>
+  /** Lit le dossier ouvert. Les dossiers dépliés sont toujours lus, même dans un très grand dossier. */
+  explorer(deplies: string[]): Promise<Exploration>
+  /** Montre la fenêtre de choix du système. Faux si l'élève a annulé. */
+  choisirDossier(): Promise<boolean>
+  creerDossier(dans: string, nom: string): Promise<Reponse<Fiche>>
+  /** Crée un programme vide. Refuse un nom déjà pris. */
+  creerFichier(dans: string, nom: string): Promise<Reponse<Fiche>>
   /** Trouve un nom de fichier libre, sans rien écrire. */
-  proposer(nom: string, pris: string[]): Promise<Fiche>
-  choisir(): Promise<Fichier | null>
+  proposer(dans: string, nom: string, pris: string[]): Promise<Fiche>
   lire(chemin: string): Promise<Reponse<Fichier>>
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
@@ -23,6 +28,20 @@ export interface Pont {
 export interface Fiche {
   chemin: string
   nom: string
+  /** Chemin du dossier qui le contient. */
+  dossier: string
+}
+
+export interface Dossier extends Fiche {
+  dossiers: Dossier[]
+  fichiers: Fiche[]
+  /** Faux si le contenu n'a pas été lu : il le sera quand l'élève dépliera ce dossier. */
+  lu: boolean
+}
+
+export interface Exploration {
+  racine: Dossier
+  probleme: string | null
 }
 
 export interface Fichier extends Fiche {
@@ -44,6 +63,9 @@ export interface Session {
   /** `brouillon` garde le texte qui n'a pas pu être écrit dans son fichier. */
   ouverts: { chemin: string; brouillon: string | null; surDisque: boolean }[]
   actif: string | null
+  /** Dossier ouvert dans l'explorateur. Null : le dossier habituel. */
+  dossier: string | null
+  deplies: string[]
   recents: string[]
   etapesFaites: number[]
 }
@@ -55,6 +77,8 @@ export interface Demarrage {
   /** Programme sur lequel l'élève a cliqué deux fois pour lancer Tangara. */
   demande: string | null
   mac: boolean
+  /** Vrai si le dossier de la dernière fois n'existe plus. */
+  dossierPerdu: boolean
   /** Vrai si l'interface vient d'être relancée après une panne. */
   apresPanne: boolean
 }

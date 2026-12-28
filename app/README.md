@@ -43,6 +43,7 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 - **Ne jamais perdre de travail.** Les fichiers sont écrits à côté puis remplacés d'un coup (`ecrireSurement`). Un texte qui n'a pas pu être écrit reste dans la session.
 - **Les noms se comparent sans accents** (`ecrire` = `écrire`), mais s'affichent comme l'élève les a écrits.
 - **L'écran mesure toujours 640 × 480**, puis il est agrandi. Un programme donne le même résultat partout.
+- **L'explorateur ne crée rien en dehors du dossier ouvert**, et les noms doivent convenir à Windows, macOS et Linux à la fois. Un très grand dossier n'est lu que là où l'élève le déplie.
 - Les anciens fichiers `.tgr` doivent toujours s'ouvrir, quel que soit leur encodage.
 
 ## Ajouter un objet

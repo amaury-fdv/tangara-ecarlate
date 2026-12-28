@@ -4,8 +4,9 @@ import { sansAccents, type Classe } from '../../langage'
 import { FOURNIS, OBJETS } from '../../objets'
 import type { Panneau } from '../application'
 import { Case, Code, Icone, useApplication, useEtat } from './commun'
+import { Explorateur, OutilsExplorateur } from './Explorateur'
 
-const PANNEAUX: Record<Panneau, string> = { programmes: 'Programmes', objets: 'Objets', historique: 'Historique', aide: 'Aide', reglages: 'Réglages' }
+const PANNEAUX: Record<Panneau, string> = { programmes: 'Explorateur', objets: 'Objets', historique: 'Historique', aide: 'Aide', reglages: 'Réglages' }
 
 export function BarreActivites() {
   const app = useApplication()
@@ -22,7 +23,7 @@ export function BarreActivites() {
   )
 }
 
-const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Programmes, objets: Objets, historique: Historique, aide: Lecons, reglages: Reglages }
+const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: Lecons, reglages: Reglages }
 
 export function PanneauLateral() {
   const panneau = useEtat((e) => e.panneau)
@@ -30,30 +31,9 @@ export function PanneauLateral() {
   const Vue = VUES[panneau]
   return (
     <aside className="cote" aria-label={PANNEAUX[panneau]}>
-      <h2>{PANNEAUX[panneau]}</h2>
+      <div className="cote-titre"><h2>{PANNEAUX[panneau]}</h2>{panneau === 'programmes' && <OutilsExplorateur />}</div>
       <div className="cote-contenu"><Vue /></div>
     </aside>
-  )
-}
-
-function Programmes() {
-  const app = useApplication()
-  const liste = useEtat((e) => e.liste)
-  const programmes = useEtat((e) => e.programmes)
-  const actif = useEtat((e) => e.actif)
-  const erreur = useEtat((e) => e.erreur?.chemin)
-  const ouvertsAilleurs = Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))
-  return (
-    <div className="liste">
-      {[...liste, ...ouvertsAilleurs].map((f) => (
-        <button key={f.chemin} aria-pressed={f.chemin === actif} title={f.chemin} onClick={() => app.ouvrir(f.chemin)} onDoubleClick={() => app.changer({ renommage: f.chemin })}>
-          <span className="ciel"><Icone nom="programmes" /></span>
-          <span className="nom">{f.nom}</span>
-          {erreur === f.chemin && <span className="alerte">Erreur</span>}
-        </button>
-      ))}
-      <button className="discret" onClick={() => app.nouveau()}><Icone nom="plus" trait={2} /><span>Nouveau programme</span></button>
-    </div>
   )
 }
 

@@ -1,6 +1,6 @@
 import { constants, promises as fs } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
-import { REGLAGES_DEPART, type Fiche, type Session } from './pont'
+import { REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
@@ -91,7 +91,7 @@ function verifier(chemin: string) {
   if (!estProgramme(chemin)) throw new Error('Ce fichier n\'est pas un programme Tangara.')
 }
 
-export const fiche = (chemin: string): Fiche => ({ chemin, nom: basename(chemin) })
+export const fiche = (chemin: string): Fiche => ({ chemin, nom: basename(chemin) || chemin, dossier: dirname(chemin) })
 
 const existe = (chemin: string) => fs.access(chemin, constants.F_OK).then(() => true, () => false)
 
@@ -101,14 +101,33 @@ export async function lireProgramme(chemin: string): Promise<string> {
   return decoder(await fs.readFile(chemin))
 }
 
-export async function listerProgrammes(dossier: string): Promise<Fiche[]> {
-  const noms = await fs.readdir(dossier).catch(() => [] as string[])
-  return noms
-    .filter((nom) => !nom.startsWith('.') && extname(nom).toLowerCase() === EXTENSION)
-    .sort((a, b) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' }))
-    .slice(0, 500)
-    .map((nom) => fiche(join(dossier, nom)))
+const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' })
+/** Dossiers du système ou des logiciels : sans intérêt pour l'élève. */
+const ignore = (nom: string) => /^[.$]/.test(nom) || nom === 'node_modules' || nom === 'System Volume Information'
+
+/**
+ * Lit un dossier et ce qu'il contient, niveau par niveau. `maximum` limite le nombre de dossiers lus :
+ * ouvrir un disque entier par erreur ne doit pas bloquer Tangara. Les raccourcis vers des dossiers ne sont pas suivis.
+ */
+export async function explorerDossier(chemin: string, deplies: string[], maximum = 300): Promise<Dossier> {
+  const vide = (c: string): Dossier => ({ ...fiche(c), dossiers: [], fichiers: [], lu: false })
+  const racine = vide(chemin)
+  const demandes = new Set(deplies)
+  let restants = maximum
+  const lire = async (dossier: Dossier) => {
+    const contenu = await fs.readdir(dossier.chemin, { withFileTypes: true }).catch(() => [])
+    const noms = contenu.filter((e) => !ignore(e.name))
+    dossier.lu = true
+    dossier.dossiers = noms.filter((e) => e.isDirectory()).map((e) => e.name).sort(parNom).map((nom) => vide(join(dossier.chemin, nom)))
+    dossier.fichiers = noms.filter((e) => !e.isDirectory() && extname(e.name).toLowerCase() === EXTENSION).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
+  }
+  for (let niveau = [racine]; niveau.length > 0; niveau = niveau.flatMap((d) => d.dossiers)) {
+    await Promise.all(niveau.filter((d) => d === racine || demandes.has(d.chemin) || restants-- > 0).map(lire))
+  }
+  return racine
 }
+
+export const estDossier = (chemin: string) => fs.stat(chemin).then((s) => s.isDirectory(), () => false)
 
 /** « jeu.tgr », puis « jeu-2.tgr », « jeu-3.tgr »… */
 export async function nomLibre(dossier: string, nom: string, pris: string[] = []): Promise<string> {
@@ -138,21 +157,52 @@ export async function enregistrerProgramme(chemin: string, contenu: string, cree
   }
 }
 
+/** Un nom accepté par Windows, macOS et Linux : le dossier d'un élève peut passer de l'un à l'autre. */
+function verifierNom(nom: string): string {
+  const base = nom.trim()
+  if (!base) throw new Error('Écris un nom.')
+  if (/[\\/:*?"<>|\u0000-\u001f]/.test(base)) throw new Error('Un nom ne peut pas contenir \\ / : * ? " < > |')
+  if (/^\.|\.$/.test(base)) throw new Error('Un nom ne peut pas commencer ou finir par un point.')
+  if (NOMS_INTERDITS.test(base)) throw new Error('Ce nom est réservé par Windows. Choisis-en un autre.')
+  if (base.length > 100) throw new Error('Ce nom est trop long.')
+  return base
+}
+
+const nomDeFichier = (nom: string) => verifierNom(nom.trim().replace(/\.tgr$/i, '')) + EXTENSION
+
+/** Sans tenir compte des majuscules, comme Windows et macOS. */
+async function refuserDoublon(dossier: string, nom: string) {
+  const noms = await fs.readdir(dossier).catch(() => [] as string[])
+  if (noms.some((n) => n.normalize().toLowerCase() === nom.normalize().toLowerCase())) throw new Error(`${nom} existe déjà dans ce dossier.`)
+}
+
+export async function creerDossier(dans: string, nom: string): Promise<Fiche> {
+  const base = verifierNom(nom)
+  await refuserDoublon(dans, base)
+  await fs.mkdir(join(dans, base), { recursive: true })
+  return fiche(join(dans, base))
+}
+
+export async function creerFichier(dans: string, nom: string): Promise<Fiche> {
+  const complet = nomDeFichier(nom)
+  await refuserDoublon(dans, complet)
+  await fs.mkdir(dans, { recursive: true })
+  await ecrireEtVider(join(dans, complet), encoder(''), 'wx')
+  return fiche(join(dans, complet))
+}
+
 export async function renommerProgramme(chemin: string, nom: string, surDisque: boolean): Promise<Fiche> {
   verifier(chemin)
-  const base = nom.trim().replace(/\.tgr$/i, '').trim()
-  if (!base) throw new Error('Écris un nom pour ton programme.')
-  if (/[\\/:*?"<>|\u0000-\u001f]/.test(base) || /^\.|\.$/.test(base) || NOMS_INTERDITS.test(base)) throw new Error('Ce nom contient un signe interdit. Utilise des lettres, des chiffres et des tirets.')
-  if (base.length > 100) throw new Error('Ce nom est trop long.')
-  const cible = join(dirname(chemin), base + EXTENSION)
+  const complet = nomDeFichier(nom)
+  const cible = join(dirname(chemin), complet)
   if (cible === chemin) return fiche(chemin)
-  if (cible.toLowerCase() !== chemin.toLowerCase() && (await existe(cible))) throw new Error(`${base}${EXTENSION} existe déjà.`)
+  if (cible.toLowerCase() !== chemin.toLowerCase()) await refuserDoublon(dirname(chemin), complet)
   if (surDisque) await enFile(chemin, () => fs.rename(chemin, cible))
   return fiche(cible)
 }
 
 export function sessionVide(): Session {
-  return { reglages: { ...REGLAGES_DEPART }, ouverts: [], actif: null, recents: [], etapesFaites: [] }
+  return { reglages: { ...REGLAGES_DEPART }, ouverts: [], actif: null, dossier: null, deplies: [], recents: [], etapesFaites: [] }
 }
 
 /** Une session abîmée ou venant d'une autre version ne doit jamais empêcher Tangara de démarrer. */
@@ -174,6 +224,8 @@ export function verifierSession(brut: unknown): Session {
       return estProgramme(chemin) ? [{ chemin, brouillon: typeof brouillon === 'string' ? brouillon : null, surDisque: vraiOuFaux(surDisque, true) }] : []
     }),
     actif: typeof s.actif === 'string' ? s.actif : null,
+    dossier: typeof s.dossier === 'string' && isAbsolute(s.dossier) ? s.dossier : null,
+    deplies: liste(s.deplies).filter((d): d is string => typeof d === 'string').slice(0, 500),
     recents: liste(s.recents).filter(estProgramme).slice(0, 10),
     etapesFaites: liste(s.etapesFaites).filter((n): n is number => typeof n === 'number'),
   }

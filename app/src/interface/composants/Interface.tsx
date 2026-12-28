@@ -72,7 +72,7 @@ function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
     case 'enter': return () => app.executer()
     case 's': return () => app.toutEnregistrer()
     case 'n': return () => app.nouveau()
-    case 'o': return () => app.choisir()
+    case 'o': return () => app.ouvrirDossier()
     case 'p': return () => app.changer({ recherche: 'tout' })
     default: return null
   }

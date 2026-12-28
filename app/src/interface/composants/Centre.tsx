@@ -14,7 +14,7 @@ export function Centre() {
     <main className="centre" hidden={plein === 'ecran'}>
       {!plein && <Onglets />}
       {actif === BIENVENUE && <Accueil />}
-      {!actif && <div className="rien-ouvert"><span>Aucun programme ouvert.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau programme</button></div>}
+      {!actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
       {surProgramme && <Reprise />}
       <ZoneDeCode visible={surProgramme} />
       {surProgramme && <BarreErreur />}

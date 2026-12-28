@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Application, BIENVENUE } from '../../src/interface/application'
 import { sessionVide } from '../../src/principal/fichiers'
-import type { Demarrage, Fichier, Pont, Reponse, Session } from '../../src/principal/pont'
+import type { Demarrage, Dossier, Exploration, Fichier, Pont, Reponse, Session } from '../../src/principal/pont'
 import type { Annonce, Demande } from '../../src/moteur/protocole'
 
 /** Faux ordinateur : un disque en mémoire, qu'on peut mettre en panne. */
@@ -12,23 +12,43 @@ class FauxPont {
   demarrage: Partial<Demarrage> = {}
   fermeture: (() => Promise<void>) | null = null
   plein: boolean[] = []
-  fiche = (chemin: string) => ({ chemin, nom: chemin.split('/').at(-1)! })
+  racine = '/p'
+  dossiers = new Set<string>()
+  fiche = (chemin: string) => ({ chemin, nom: chemin.split('/').at(-1)!, dossier: chemin.slice(0, chemin.lastIndexOf('/')) })
   demarrer = async (): Promise<Demarrage> => ({
-    session: this.session, demande: null, mac: false, apresPanne: false,
+    session: this.session, demande: null, mac: false, dossierPerdu: false, apresPanne: false,
     fichiers: this.session.ouverts.flatMap((o) => {
       const contenu = o.brouillon ?? this.disque.get(o.chemin)
       return contenu === undefined ? [] : [{ ...this.fiche(o.chemin), contenu, surDisque: o.surDisque, modifie: o.brouillon !== null }]
     }),
     ...this.demarrage,
   })
-  lister = async () => [...this.disque.keys()].map(this.fiche)
-  proposer = async (nom: string, pris: string[]) => {
+  private lireDossier = (chemin: string): Dossier => ({
+    ...this.fiche(chemin), lu: true,
+    dossiers: [...this.dossiers].filter((d) => this.fiche(d).dossier === chemin).map(this.lireDossier),
+    fichiers: [...this.disque.keys()].map(this.fiche).filter((f) => f.dossier === chemin),
+  })
+  explorer = async (): Promise<Exploration> => ({ racine: this.lireDossier(this.racine), probleme: null })
+  choisirDossier = async () => {
+    this.racine = '/autre'
+    return true
+  }
+  creerDossier = async (dans: string, nom: string) => {
+    this.dossiers.add(`${dans}/${nom}`)
+    return { ok: true as const, valeur: this.fiche(`${dans}/${nom}`) }
+  }
+  creerFichier = async (dans: string, nom: string) => {
+    const chemin = `${dans}/${nom}.tgr`
+    if (this.disque.has(chemin)) return { ok: false as const, message: 'existe déjà' }
+    this.disque.set(chemin, '')
+    return { ok: true as const, valeur: this.fiche(chemin) }
+  }
+  proposer = async (dans: string, nom: string, pris: string[]) => {
     for (let n = 1; ; n++) {
-      const chemin = `/p/${nom.replace('.tgr', '')}${n === 1 ? '' : `-${n}`}.tgr`
+      const chemin = `${dans}/${nom.replace('.tgr', '')}${n === 1 ? '' : `-${n}`}.tgr`
       if (!this.disque.has(chemin) && !pris.includes(chemin)) return this.fiche(chemin)
     }
   }
-  choisir = async () => null
   lire = async (chemin: string): Promise<Reponse<Fichier>> => {
     const contenu = this.disque.get(chemin)
     return contenu === undefined ? { ok: false, message: 'absent' } : { ok: true, valeur: { ...this.fiche(chemin), contenu } }
@@ -187,6 +207,61 @@ describe('démarrage', () => {
     pont.disque.set('/p/a.tgr', 'c')
     await app.revenir()
     expect(app.programmeActif!.contenu).toBe('moi')
+  })
+})
+
+describe('explorateur', () => {
+  test('créer un dossier puis un fichier dedans, sans doublon', async () => {
+    const app = await lancer()
+    await app.nommer('dossier')
+    expect(app.etat.saisie).toEqual({ genre: 'dossier', dans: '/p' })
+    await app.creer('Jeux')
+    expect(app.etat).toMatchObject({ saisie: null, cible: '/p/Jeux' })
+    await app.nommer('fichier')
+    expect(app.estDeplie('/p/Jeux')).toBe(true)
+    // Entrée puis la perte du clavier : une seule création.
+    await Promise.all([app.creer('balle'), app.creer('balle')])
+    expect([...pont.disque.keys()]).toEqual(['/p/Jeux/balle.tgr'])
+    expect(app.etat.actif).toBe('/p/Jeux/balle.tgr')
+    await app.nommer('fichier')
+    expect(await app.creer('balle')).toBe('existe déjà')
+    expect(app.etat.saisie).not.toBeNull()
+    expect(await app.creer('  ')).toBeNull()
+    expect(app.etat.saisie).toBeNull()
+  })
+  test('un nouveau programme va dans le dossier du programme affiché', async () => {
+    pont.dossiers.add('/p/Jeux')
+    pont.disque.set('/p/Jeux/a.tgr', 'a')
+    const app = await lancer()
+    await app.ouvrir('/p/Jeux/a.tgr')
+    expect(app.estDeplie('/p/Jeux')).toBe(true)
+    await app.nouveau()
+    expect(app.etat.actif).toBe('/p/Jeux/sans-titre.tgr')
+    app.toutReplier()
+    expect([app.estDeplie('/p'), app.estDeplie('/p/Jeux')]).toEqual([true, false])
+  })
+  test('ouvrir un autre dossier enregistre et range les onglets', async () => {
+    const app = await lancer()
+    await app.nouveau()
+    app.modifie(app.etat.actif!, 'pas perdu')
+    const fini = app.ouvrirDossier()
+    await vi.advanceTimersByTimeAsync(100)
+    await fini
+    expect(pont.disque.get('/p/sans-titre.tgr')).toBe('pas perdu')
+    expect(app.etat).toMatchObject({ onglets: [BIENVENUE], actif: BIENVENUE, racine: { chemin: '/autre' } })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pont.session.dossier).toBe('/autre')
+  })
+  test('ouvrir un autre dossier ne ferme pas un programme impossible à enregistrer', async () => {
+    const app = await lancer()
+    await app.nouveau()
+    pont.panne = true
+    app.modifie(app.etat.actif!, 'précieux')
+    const fini = app.ouvrirDossier()
+    await vi.advanceTimersByTimeAsync(100)
+    await fini
+    expect(app.etat.programmes['/p/sans-titre.tgr']!.contenu).toBe('précieux')
+    expect(app.etat.onglets).toContain('/p/sans-titre.tgr')
   })
 })
 

@@ -5,9 +5,11 @@ const demander = (action: string) => (...valeurs: unknown[]) => ipcRenderer.invo
 
 const pont: Pont = {
   demarrer: demander('demarrer'),
-  lister: demander('lister'),
+  explorer: demander('explorer'),
+  choisirDossier: demander('choisirDossier'),
+  creerDossier: demander('creerDossier'),
+  creerFichier: demander('creerFichier'),
   proposer: demander('proposer'),
-  choisir: demander('choisir'),
   lire: demander('lire'),
   enregistrer: demander('enregistrer'),
   enregistrerSous: demander('enregistrerSous'),

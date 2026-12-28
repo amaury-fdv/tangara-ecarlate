@@ -26,12 +26,13 @@ export function Entete() {
 
   const menus: Record<string, Ligne[]> = {
     Fichier: [
-      ['Nouveau programme', touche('N'), () => app.nouveau()],
-      ['Ouvrir un programme', touche('O'), () => app.choisir()],
+      ['Nouveau fichier', touche('N'), () => app.nouveau()],
+      ['Nouveau dossier', '', () => app.nommer('dossier')],
+      ['Ouvrir un dossier', touche('O'), () => app.ouvrirDossier()],
       ['Enregistrer', touche('S'), () => app.toutEnregistrer(), sansProgramme],
       ['Enregistrer sous', '', () => app.enregistrerSous(), sansProgramme],
       ['Renommer', '', () => app.changer({ renommage: actif }), sansProgramme],
-      ['Voir le dossier des programmes', '', () => app.montrerDossier()],
+      ['Voir ce dossier sur l\'ordinateur', '', () => app.montrerDossier()],
       ['Fermer l\'onglet', '', () => actif && app.fermer(actif), !actif],
       ['Quitter Tangara', '', () => app.quitter()],
     ],
@@ -79,7 +80,7 @@ export function Entete() {
       {ouvert && <div className="voile-menu" onClick={() => setOuvert(null)} />}
       <button className="bouton-recherche" onClick={() => app.changer({ recherche: 'tout' })}>
         <Icone nom="recherche" taille={16} trait={2} />
-        <span>Rechercher un programme, un objet, une action</span>
+        <span>Rechercher un fichier, un objet, une action</span>
       </button>
       <button className="carre" aria-label="Changer de thème" title="Changer de thème" onClick={changerTheme}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></svg>

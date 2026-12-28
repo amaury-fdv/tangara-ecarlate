@@ -46,8 +46,8 @@ export function Accueil() {
           <div className="accueil-gauche">
             <section>
               <h2>Démarrer</h2>
-              <button onClick={() => app.nouveau()}><Icone nom="nouveau" taille={20} /><span>Nouveau programme</span></button>
-              <button onClick={() => app.choisir()}><Icone nom="ouvrir" taille={20} /><span>Ouvrir un programme</span></button>
+              <button onClick={() => app.nouveau()}><Icone nom="nouveau" taille={20} /><span>Nouveau fichier</span></button>
+              <button onClick={() => app.ouvrirDossier()}><Icone nom="ouvrir" taille={20} /><span>Ouvrir un dossier</span></button>
             </section>
             {recents.length > 0 && (
               <section>

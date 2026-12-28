@@ -13,7 +13,7 @@ test('tout est enregistré sans rien faire, et rouvert au démarrage', async ({ 
   await t.fermer()
   await t.lancer()
   await expect(t.page.getByRole('heading', { name: 'Premiers pas' })).toBeVisible()
-  await t.bouton('sans-titre.tgr').last().click()
+  await t.fichier('sans-titre.tgr').click()
   expect(await t.code()).toBe('int été = 1;')
 })
 
@@ -61,7 +61,7 @@ test('renommer', async ({ tangara: t }) => {
   await t.page.getByRole('menuitem', { name: 'Renommer' }).click()
   await t.page.getByLabel('Nouveau nom').fill('a/b')
   await t.page.keyboard.press('Enter')
-  await expect(t.page.getByRole('dialog').getByRole('alert')).toContainText('signe interdit')
+  await expect(t.page.getByRole('dialog').getByRole('alert')).toContainText('ne peut pas contenir')
   await t.page.getByLabel('Nouveau nom').fill('mon jeu')
   await t.page.keyboard.press('Enter')
   await expect(t.page.getByRole('dialog')).toBeHidden()

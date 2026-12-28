@@ -1,9 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
-import { join, normalize, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ecrireSurement, enregistrerProgramme, estProgramme, fiche, lireProgramme, lireSession, listerProgrammes, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
-import type { Demarrage, Reponse } from './pont'
+import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
+import type { Demarrage, Exploration, Reponse } from './pont'
 
 const ADRESSE = 'tangara://app/'
 const INTERFACE = join(__dirname, '..', 'interface')
@@ -14,13 +15,16 @@ const FILTRE = [{ name: 'Programmes Tangara', extensions: ['tgr'] }]
 
 // Les tests utilisent leurs propres dossiers, pour ne jamais toucher aux programmes de la personne.
 if (process.env.TANGARA_DONNEES) app.setPath('userData', process.env.TANGARA_DONNEES)
-const dossierProgrammes = () => process.env.TANGARA_DOSSIER ?? join(app.getPath('documents'), 'Tangara')
+const dossierHabituel = () => process.env.TANGARA_DOSSIER ?? join(app.getPath('documents'), 'Tangara')
 const cheminSession = () => join(app.getPath('userData'), 'session.json')
 
 let fenetre: BrowserWindow | null = null
 let demande: string | null = process.argv.slice(1).find(estProgramme) ?? null
 let pannes: number[] = []
 let apresPanne = false
+/** Dossier ouvert dans l'explorateur, s'il n'est pas le dossier habituel. */
+let dossierChoisi: string | null = null
+const dossierOuvert = () => dossierChoisi ?? dossierHabituel()
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'tangara', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
@@ -141,34 +145,49 @@ function installerDemandes() {
         return lireProgramme(chemin).then((contenu) => [{ ...fiche(chemin), contenu, surDisque: true, modifie: false }], () => [])
       }),
     )
-    const reponse = { session, fichiers: fichiers.flat(), demande, mac: process.platform === 'darwin', apresPanne }
+    // Le dossier habituel n'est créé qu'au premier programme : son absence est normale.
+    const voulu = session.dossier === dossierHabituel() ? null : session.dossier
+    const dossierPerdu = voulu !== null && !(await estDossier(voulu))
+    dossierChoisi = dossierPerdu ? null : voulu
+    const reponse = { session, fichiers: fichiers.flat(), demande, mac: process.platform === 'darwin', dossierPerdu, apresPanne }
     demande = null
     apresPanne = false
     return reponse
   })
-  repondre('lister', () => listerProgrammes(dossierProgrammes()))
-  repondre('proposer', async (nom: string, pris: string[]) => fiche(await nomLibre(dossierProgrammes(), nom, pris)))
-  repondre('choisir', async () => {
-    const choix = await dialog.showOpenDialog(fenetre!, { title: 'Ouvrir un programme', defaultPath: dossierProgrammes(), filters: FILTRE, properties: ['openFile'] })
-    const chemin = choix.filePaths[0]
-    if (!chemin) return null
-    const lu = await essayer(() => lireProgramme(chemin))
-    if (lu.ok) return { ...fiche(chemin), contenu: lu.valeur }
-    await dialog.showMessageBox(fenetre!, { type: 'warning', message: 'Tangara ne peut pas ouvrir ce fichier', detail: lu.message })
-    return null
+  /** L'explorateur ne crée rien en dehors du dossier ouvert. */
+  const dansLeDossier = (chemin: string) => {
+    const ecart = relative(dossierOuvert(), chemin)
+    if (ecart.split(sep)[0] === '..' || isAbsolute(ecart)) throw new Error('Cet endroit n\'est pas dans le dossier ouvert.')
+    return chemin
+  }
+  repondre('explorer', async (deplies: string[]): Promise<Exploration> => {
+    const chemin = dossierOuvert()
+    // Le disque entier ou le dossier personnel : on ne lit que ce que l'élève déplie.
+    const tresGrand = chemin === homedir() || chemin === parse(chemin).root
+    const probleme = dossierChoisi && !(await estDossier(dossierChoisi)) ? 'Ce dossier n\'est plus là. Si c\'est une clé USB, rebranche-la.' : null
+    return { racine: await explorerDossier(chemin, deplies, tresGrand ? 0 : undefined), probleme }
   })
+  repondre('choisirDossier', async () => {
+    const choix = await dialog.showOpenDialog(fenetre!, { title: 'Ouvrir un dossier', buttonLabel: 'Ouvrir', defaultPath: dossierOuvert(), properties: ['openDirectory', 'createDirectory'] })
+    if (!choix.filePaths[0]) return false
+    dossierChoisi = choix.filePaths[0]
+    return true
+  })
+  repondre('creerDossier', (dans: string, nom: string) => essayer(() => creerDossier(dansLeDossier(dans), nom)))
+  repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
+  repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ ...fiche(chemin), contenu: await lireProgramme(chemin) })))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (nom: string, contenu: string) => {
-    const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierProgrammes(), nom), filters: FILTRE })
+    const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
     if (!choix.filePath) return null
     const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
     return essayer(() => enregistrerProgramme(chemin, contenu, false))
   })
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
   repondre('montrerDossier', async () => {
-    mkdirSync(dossierProgrammes(), { recursive: true })
-    await shell.openPath(dossierProgrammes())
+    if (!dossierChoisi) mkdirSync(dossierHabituel(), { recursive: true })
+    await shell.openPath(dossierOuvert())
   })
   repondre('garderSession', (session: unknown) => ecrireSurement(cheminSession(), Buffer.from(JSON.stringify(verifierSession(session)))))
   repondre('pleinEcran', (actif: boolean) => fenetre?.setFullScreen(actif))
