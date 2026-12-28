@@ -1,5 +1,4 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
-import type { Dessin } from '../../moteur/protocole'
 import type { Application, Etat } from '../application'
 
 export const ContexteApplication = createContext<Application>(null as unknown as Application)
@@ -30,8 +29,6 @@ export function Icone({ nom, taille = 18, trait = 1.8 }: { nom: NomIcone; taille
     </svg>
   )
 }
-
-export const nomDuGenre: Record<Dessin['genre'], string> = { personnage: 'Personnage', bouton: 'Bouton', texte: 'Texte', cadre: 'Cadre' }
 
 const OISEAU = {
   corps: 'M126 84C150 55 180 46 210 50C255 55 290 72 308 104C318 122 326 132 345 145L430 198L682 472L640 472C560 425 500 410 430 415C360 405 290 345 228 318L214 322L190 255L126 135Z',

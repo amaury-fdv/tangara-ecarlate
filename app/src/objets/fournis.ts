@@ -76,7 +76,7 @@ export const CLASSE_ECRAN: Classe = {
   description: 'La zone où les objets apparaissent.',
   constructeurs: [],
   commandes: [
-    { nom: 'effacer', description: 'Enlève tous les objets de l\'écran.', parametres: [], exemple: 'effacer()', executer: (o: ObjetFourni) => o.monde.vider() },
+    { nom: 'effacer', description: 'Enlève tous les objets de l\'écran.', parametres: [], exemple: 'effacer()', executer: (o: ObjetFourni) => o.monde.effacer() },
     { nom: 'récupérerLargeur', description: 'Donne la largeur de l\'écran.', parametres: [], exemple: 'récupérerLargeur()', executer: () => LARGEUR_ECRAN },
     { nom: 'récupérerHauteur', description: 'Donne la hauteur de l\'écran.', parametres: [], exemple: 'récupérerHauteur()', executer: () => HAUTEUR_ECRAN },
     // Pour les anciens programmes : le plus grand cadre décide maintenant tout seul de la taille.

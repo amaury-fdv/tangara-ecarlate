@@ -1,5 +1,5 @@
 import { ErreurTangara, type Objet } from '../langage'
-import type { Dessin } from '../moteur/protocole'
+import type { Dessin, Dialogue } from '../moteur/protocole'
 
 /** Un objet visible à l'écran. */
 export interface ObjetVisible extends Objet {
@@ -10,9 +10,29 @@ export interface ObjetVisible extends Objet {
   animer?(): boolean
   /** Commandes à lancer quand on clique sur l'objet. */
   clic?(): string[]
+  /** L'élève a écrit dans l'objet. */
+  saisir?(texte: string, valide: boolean): void
+}
+
+/** Un objet qui agit de lui-même à un moment choisi, comme Minuteur. */
+export interface Minuterie {
+  /** Dans le temps du monde, ou null si elle est arrêtée. */
+  reveil: number | null
+  sonner(): void
+}
+
+/** Une petite fenêtre qui attend une réponse. */
+export interface FenetreMonde extends Dialogue {
+  repondre(choix: number): void
+}
+
+export interface Clavier {
+  appuyer(touche: string): void
+  relacher(touche: string): void
 }
 
 const OBJETS_MAX = 500
+const MINUTERIES_MAX = 200
 
 /** Tout ce qui se trouve à l'écran, et ce que les objets peuvent demander au moteur. */
 export class Monde {
@@ -24,12 +44,20 @@ export class Monde {
   fige = false
   /** Titre choisi avec tangara.définirTitre. */
   titre: string | null = null
+  /** Temps passé en millisecondes, sans compter les pauses. */
+  temps = 0
+  readonly claviers = new Set<Clavier>()
+  private readonly minuteries = new Set<Minuterie>()
+  private fenetres: FenetreMonde[] = []
   readonly ecrire: (texte: string) => void
   readonly reinitialiser: () => void
+  /** Lance des commandes, par exemple celles d'un minuteur. `afficher` les écrit aussi pour l'élève. */
+  readonly lancer: (commandes: string[], afficher: boolean) => void
 
-  constructor(ecrire: (texte: string) => void, reinitialiser: () => void) {
+  constructor(ecrire: (texte: string) => void, reinitialiser: () => void, lancer: (commandes: string[], afficher: boolean) => void) {
     this.ecrire = ecrire
     this.reinitialiser = reinitialiser
+    this.lancer = lancer
   }
 
   nommer(titre: string) {
@@ -58,10 +86,74 @@ export class Monde {
     return this.objets.get(id)
   }
 
-  vider() {
+  /** Enlève ce qui se voit. Les minuteurs et le clavier continuent. */
+  effacer() {
     this.objets.clear()
-    this.fige = false
     this.change = true
+  }
+
+  vider() {
+    this.effacer()
+    this.arreter()
+    this.claviers.clear()
+    this.fige = false
+  }
+
+  /** Plus rien ne se passe tout seul. */
+  arreter() {
+    this.minuteries.clear()
+    this.fenetres = []
+    this.change = true
+  }
+
+  /** À appeler quand une minuterie démarre. Elle est oubliée d'elle-même quand elle s'arrête. */
+  surveiller(minuterie: Minuterie) {
+    if (this.minuteries.size >= MINUTERIES_MAX && !this.minuteries.has(minuterie)) {
+      throw new ErreurTangara('il y a trop de minuteurs en marche', `Tangara en accepte ${MINUTERIES_MAX}. Vérifie que ta boucle s'arrête bien.`)
+    }
+    this.minuteries.add(minuterie)
+  }
+
+  passer(ms: number) {
+    if (!this.fige) this.temps += ms
+  }
+
+  sonner() {
+    if (this.fige) return
+    for (const m of [...this.minuteries]) {
+      if (m.reveil !== null && m.reveil <= this.temps) m.sonner()
+      if (m.reveil === null) this.minuteries.delete(m)
+    }
+  }
+
+  /** Délai avant la prochaine minuterie, ou null. */
+  prochainReveil(): number | null {
+    if (this.fige) return null
+    const moments = [...this.minuteries].flatMap((m) => m.reveil ?? [])
+    return moments.length === 0 ? null : Math.max(0, Math.min(...moments) - this.temps)
+  }
+
+  /** Affiche la fenêtre dès que les précédentes sont fermées. */
+  ouvrir(fenetre: FenetreMonde) {
+    this.fenetres.push(fenetre)
+    this.change = true
+  }
+
+  estOuverte(fenetre: FenetreMonde): boolean {
+    return this.fenetres.includes(fenetre)
+  }
+
+  repondre(id: number, choix: number) {
+    const fenetre = this.fenetres[0]
+    if (fenetre?.id !== id) return
+    this.fenetres.shift()
+    this.change = true
+    fenetre.repondre(choix)
+  }
+
+  dialogue(): Dialogue | null {
+    const f = this.fenetres[0]
+    return f ? { id: f.id, texte: f.texte, boutons: f.boutons } : null
   }
 
   animer() {

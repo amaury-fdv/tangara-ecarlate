@@ -11,6 +11,8 @@ interface Tache {
   execution: Execution
   /** Moment où la tâche peut continuer, dans le temps du programme. */
   reveil: number
+  /** Condition qui remplace `reveil`, par exemple une réponse de l'élève. */
+  finie: (() => boolean) | null
   debut: number
   /** Ligne où la tâche attend, si l'attente est assez longue pour être vue. */
   ligne: number | null
@@ -48,6 +50,7 @@ export class Moteur {
   private programme = 0
   private derniereLigne: number | null = null
   private reinitialisationDemandee = false
+  private derniereErreur = ''
   private readonly monde: Monde
   private readonly interprete: Interprete
   private readonly horloge: () => number
@@ -58,7 +61,12 @@ export class Moteur {
     this.annoncer = annoncer
     this.derniereMesure = horloge()
     const ecrire = (texte: string) => this.ajouterMessage({ genre: 'message', texte })
-    this.monde = new Monde(ecrire, () => (this.reinitialisationDemandee = true))
+    this.monde = new Monde(ecrire, () => (this.reinitialisationDemandee = true), (commandes, afficher) => {
+      for (const commande of commandes) {
+        if (afficher) this.ajouterMessage({ genre: 'info', texte: commande })
+        this.lancer('evenement', commande, 0)
+      }
+    })
     this.interprete = new Interprete({
       classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
       objets: Object.fromEntries(FOURNIS.map((f) => [sansAccents(f.nom), { classe: f.classe, monde: this.monde, interprete: () => this.interprete }])),
@@ -68,6 +76,8 @@ export class Moteur {
   }
 
   recevoir(demande: Demande) {
+    // Le moteur a pu dormir longtemps : un minuteur lancé par ce clic doit partir de maintenant.
+    this.mesurerTemps()
     switch (demande.genre) {
       case 'executer':
         this.toutEffacer()
@@ -75,27 +85,24 @@ export class Moteur {
         this.lancer('programme', demande.source, demande.numero)
         return
       case 'commande':
-        this.mesurerTemps()
         this.enPause = false
         this.lancer('commande', demande.source, demande.numero)
         return
       case 'arreter':
         if (this.taches.some((t) => t.genre === 'programme')) this.ajouterMessage({ genre: 'info', texte: 'Programme arrêté.' })
         this.abandonnerTaches()
+        this.monde.arreter()
         this.enPause = this.construction = false
         this.annoncer({ genre: 'arrete' })
         return
       case 'pause':
-        this.mesurerTemps()
         this.enPause = this.taches.length > 0
         return
       case 'reprendre':
-        this.mesurerTemps()
         this.enPause = false
         return
       case 'construire':
         // En sortant, le programme repart, même si l'élève l'avait mis en pause avant.
-        this.mesurerTemps()
         this.construction = demande.actif
         this.enPause = false
         return
@@ -111,9 +118,20 @@ export class Moteur {
         return
       case 'clic': {
         if (this.enPause || this.construction) return
-        for (const commande of this.monde.chercher(demande.objet)?.clic?.() ?? []) this.lancer('evenement', commande, 0)
+        this.monde.lancer(this.monde.chercher(demande.objet)?.clic?.() ?? [], false)
         return
       }
+      case 'touche':
+        // Une touche relâchée pendant une pause est quand même relâchée.
+        if (demande.appuyee && (this.enPause || this.construction)) return
+        for (const clavier of this.monde.claviers) demande.appuyee ? clavier.appuyer(demande.touche) : clavier.relacher(demande.touche)
+        return
+      case 'saisie':
+        this.monde.chercher(demande.objet)?.saisir?.(demande.texte, demande.valide && !this.enPause && !this.construction)
+        return
+      case 'repondre':
+        this.monde.repondre(demande.dialogue, demande.choix)
+        return
       case 'imageAffichee':
         this.imageEnAttente = false
         return
@@ -124,12 +142,15 @@ export class Moteur {
   avancer(): number | null {
     this.mesurerTemps()
     if (!this.enPause) {
-      if (!this.construction) this.animer()
+      if (!this.construction) {
+        this.animer()
+        this.monde.sonner()
+      }
       this.echeance = this.horloge() + TRANCHE_MS
       for (const tache of [...this.taches]) {
         if (this.reinitialisationDemandee) break
         if (this.construction && tache.genre !== 'commande') continue
-        if (tache.reveil <= this.tempsProgramme && this.taches.includes(tache)) this.poursuivre(tache)
+        if ((tache.finie ? tache.finie() : tache.reveil <= this.tempsProgramme) && this.taches.includes(tache)) this.poursuivre(tache)
       }
       if (this.reinitialisationDemandee) this.reinitialiser()
     }
@@ -141,7 +162,7 @@ export class Moteur {
     if (this.taches.length >= TACHES_MAX) return
     try {
       const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' })
-      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, debut: this.tempsProgramme, ligne: null })
+      this.taches.push({ genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: null, debut: this.tempsProgramme, ligne: null })
     } catch (erreur) {
       this.signaler(erreur, { genre, source, numero })
     }
@@ -155,6 +176,7 @@ export class Moteur {
         this.terminer(tache)
       } else if (pas.value) {
         tache.reveil = this.tempsProgramme + pas.value.ms
+        tache.finie = pas.value.finie
         if (tache.genre === 'programme') tache.ligne = pas.value.ms >= DELAI_EN_COURS_MS ? positionVersLigne(tache.source, this.interprete.positionCourante).ligne : null
       }
     } catch (erreur) {
@@ -179,7 +201,10 @@ export class Moteur {
     } else if (tache.genre === 'commande') {
       this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: affichee })
     } else {
-      this.ajouterMessage({ genre: 'erreur', texte: `Dans la commande ${tache.source} : ${affichee.titre}. ${affichee.aide}` })
+      // Un minuteur répète la même erreur sans fin : une fois suffit.
+      const texte = `Dans la commande ${tache.source} : ${affichee.titre}. ${affichee.aide}`
+      if (texte !== this.derniereErreur) this.ajouterMessage({ genre: 'erreur', texte })
+      this.derniereErreur = texte
     }
   }
 
@@ -199,6 +224,7 @@ export class Moteur {
     this.monde.titre = null
     this.messages = []
     this.messagesIgnores = this.lettres = 0
+    this.derniereErreur = ''
   }
 
   private reinitialiser() {
@@ -219,7 +245,10 @@ export class Moteur {
   /** Le temps du programme s'arrête pendant une pause. */
   private mesurerTemps() {
     const maintenant = this.horloge()
-    if (!this.enPause && !this.construction) this.tempsProgramme += maintenant - this.derniereMesure
+    if (!this.enPause && !this.construction) {
+      this.tempsProgramme += maintenant - this.derniereMesure
+      this.monde.passer(maintenant - this.derniereMesure)
+    }
     this.derniereMesure = maintenant
   }
 
@@ -253,7 +282,7 @@ export class Moteur {
     if (this.monde.change) {
       scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
     }
-    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre })
+    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0 })
     this.messages = []
     this.messagesIgnores = this.lettres = 0
     this.monde.change = false
@@ -265,7 +294,9 @@ export class Moteur {
   private prochainDelai(): number | null {
     if (this.enPause) return null
     if (this.construction) return this.taches.some((t) => t.genre === 'commande' && t.reveil <= this.tempsProgramme) ? 0 : null
-    const moments = this.taches.map((t) => t.reveil)
+    const moments = this.taches.filter((t) => !t.finie || t.finie()).map((t) => t.reveil)
+    const sonnerie = this.monde.prochainReveil()
+    if (sonnerie !== null) moments.push(this.tempsProgramme + sonnerie)
     for (const t of this.taches) if (!this.visible(t)) moments.push(t.debut + DELAI_EN_COURS_MS)
     if (this.monde.aDesAnimations()) moments.push(this.prochaineAnimation)
     if (moments.length === 0) return null

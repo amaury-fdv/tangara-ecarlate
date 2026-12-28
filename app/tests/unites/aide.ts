@@ -12,6 +12,10 @@ export class Banc {
   images = 0
   ligne: number | null = null
   accuser = true
+  dialogues: string[] = []
+  /** Bouton choisi dans chaque petite fenêtre, ou null pour la laisser ouverte. */
+  reponse: number | null = 0
+  private dialogue: number | null = null
   /** Temps simulé qui passe à chaque lecture de l'horloge. */
   usure = 0
   private aAccuser = false
@@ -25,6 +29,8 @@ export class Banc {
       this.ligne = a.ligne
       this.messages.push(...a.messages.map((m) => m.texte).filter((t) => t !== 'Programme terminé.'))
       if (a.scene) this.scene = a.scene
+      if (a.dialogue && a.dialogue.id !== this.dialogue) this.dialogues.push(a.dialogue.texte)
+      this.dialogue = a.dialogue?.id ?? null
       this.etat = a.etat
       this.aAccuser = true
     }
@@ -43,7 +49,9 @@ export class Banc {
       if (this.aAccuser && this.accuser) {
         this.aAccuser = false
         this.moteur.recevoir({ genre: 'imageAffichee' })
+        if (this.dialogue !== null && this.reponse !== null) this.moteur.recevoir({ genre: 'repondre', dialogue: this.dialogue, choix: this.reponse })
         this.moteur.avancer()
+        continue
       }
       if (delai === null || this.temps + delai > fin) break
       this.temps += delai

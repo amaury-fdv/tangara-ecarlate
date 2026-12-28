@@ -13,6 +13,8 @@ import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.io.IOException;
@@ -83,6 +85,8 @@ abstract class Dessin {
         case "cadre": dessins.add(new Cadre(d)); break;
         case "texte": dessins.add(new Texte(d)); break;
         case "bouton": dessins.add(new Bouton(d)); break;
+        case "figure": dessins.add(new Figure(d)); break;
+        case "saisie": dessins.add(new Saisie(d)); break;
         default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
       }
     }
@@ -146,6 +150,63 @@ abstract class Dessin {
       double haut = y + (hauteur - ligne * lignes.length) / 2;
       for (int i = 0; i < lignes.length; i++) g.drawString(lignes[i], (float) x, (float) (haut + i * ligne + (ligne - m.getHeight()) / 2 + m.getAscent()));
     }
+  }
+
+  /** Un ovale, ou un polygone dont les coins vont de 0 à 1. */
+  private static class Figure extends Dessin {
+    private final Shape forme;
+    private final Color fond;
+
+    Figure(Scriptable d) {
+      super(d);
+      fond = Dessin.couleur(d, Color.WHITE);
+      double l = largeur - 1;
+      double h = hauteur - 1;
+      Object coins = ScriptableObject.getProperty(d, "coins");
+      if (coins == null) {
+        forme = new Ellipse2D.Double(x + 0.5, y + 0.5, l, h);
+        return;
+      }
+      Path2D trace = new Path2D.Double();
+      for (Object o : (NativeArray) coins) {
+        Scriptable coin = (Scriptable) o;
+        double cx = x + 0.5 + l * Context.toNumber(coin.get(0, coin));
+        double cy = y + 0.5 + h * Context.toNumber(coin.get(1, coin));
+        if (trace.getCurrentPoint() == null) trace.moveTo(cx, cy);
+        else trace.lineTo(cx, cy);
+      }
+      trace.closePath();
+      forme = trace;
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      g.setColor(fond);
+      g.fill(forme);
+      g.setColor(Color.BLACK);
+      g.setStroke(new BasicStroke(1, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g.draw(forme);
+    }
+  }
+
+  /** Une case où l'on écrit. L'écran pose un vrai champ de texte à cet endroit : ici, rien à dessiner. */
+  static class Saisie extends Dessin {
+    final String contenu;
+    final int version;
+
+    Saisie(Scriptable d) {
+      super(d);
+      contenu = texte(d, "texte");
+      version = (int) nombre(d, "version");
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {}
   }
 
   private static class Bouton extends Dessin {

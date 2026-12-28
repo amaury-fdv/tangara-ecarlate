@@ -65,9 +65,6 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   'Les variables': {
     exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 300);\n\npas = 40;\nminou.avancer(pas);\ntangara.attendre(800);\npas = pas + 60;\nminou.avancer(pas);\ntangara.écrire("Dernier pas : " + pas);'),
   },
-  'Choisir avec if': {
-    exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(260, 200);\nage = 12;\n\nif (age > 10) {\n    minou.avancer(200);\n} else {\n    minou.reculer(200);\n}', 'Remplace 12 par 8, puis relance : minou part de l\'autre côté.'),
-  },
   'Répéter avec for': {
     intro: 'Une boucle for répète les commandes écrites entre ses accolades. Ici, i compte 0, 1, 2, 3 : ces commandes sont donc exécutées quatre fois.',
     aSavoir: [
@@ -78,16 +75,10 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 340);\n\nfor (i = 0; i < 4; i++) {\n    minou.avancer(110);\n    tangara.attendre(500);\n    minou.monter(70);\n    tangara.attendre(500);\n}'),
   },
   'Répéter avec while': {
-    aSavoir: ['Une commande dans la boucle doit finir par rendre la condition fausse. Sinon, la boucle ne s\'arrête jamais : clique alors sur Arrêter.'],
     exemple: demo('rex = new Personnage("chien");\nrex.définirPosition(20, 280);\n\ndistance = 160;\nwhile (distance > 10) {\n    rex.avancer(distance);\n    tangara.attendre(700);\n    distance = distance / 2;\n}\ntangara.écrire("Il reste " + distance);'),
   },
   'Écrire une fonction': {
-    aSavoir: ['Une fonction peut donner un résultat avec return : double(n) { return n * 2; }', 'Un bouton peut appeler ta fonction : bouton.ajouterCommande("sauter(80)");'],
     exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(20, 300);\n\nsauter(hauteur) {\n    minou.monter(hauteur);\n    tangara.attendre(600);\n    minou.avancer(60);\n    minou.descendre(hauteur);\n    tangara.attendre(600);\n}\n\nsauter(60);\nsauter(120);\nsauter(180);'),
-  },
-  'Les couleurs': {
-    exemple: demo('titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(90);\ntitre.définirCouleur("rouge");'),
-    sections: TEXTES.fiches['Les couleurs']!.sections!.map((s) => ({ ...s, commandes: s.commandes.map((c) => ({ ...c, code: c.code.replace('rond.', 'titre.') })) })),
   },
   Personnage: {
     intro: 'Quatre personnages sont prêts à l\'emploi : "chat", "chien", "garçon" et "fille". Ils se déplacent et lèvent les bras.',
@@ -95,6 +86,28 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
   },
   Texte: {
     exemple: demo('titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(80);\ntangara.attendre(800);\n\ntitre.définirCouleur("rouge");\ntitre.définirTexte("Bravo !");'),
+  },
+  Hasard: {
+    exemple: demo('hasard = new Hasard();\nrex = new Personnage("chien");\nrex.définirPosition(10, 280);\n\nfor (tour = 0; tour < 4; tour++) {\n    rex.avancer(hasard.jeterDé(6) * 20);\n    tangara.attendre(700);\n}', 'Lance la démo plusieurs fois : rex ne s\'arrête jamais au même endroit.'),
+  },
+  Minuteur: {
+    exemple: demo('rex = new Personnage("chien");\nrex.définirPosition(240, 180);\n\nminuteur = new Minuteur();\nminuteur.définirDélai(500);\nminuteur.ajouterCommande("rex.leverBrasDroit(30)");\nminuteur.démarrer();'),
+  },
+  Calculatrice: {
+    exemple: demo('calcul = new Calculatrice();\nrond = new Cercle();\nrond.définirRayon(30);\nrond.définirCouleur("rouge");\n\nfor (angle = 0; angle <= 360; angle = angle + 10) {\n    x = 320 + 180 * calcul.cosinus(angle);\n    y = 240 + 180 * calcul.sinus(angle);\n    rond.définirPositionCentre(calcul.arrondir(x), calcul.arrondir(y));\n    tangara.attendre(80);\n}'),
+  },
+  Position: {
+    exemple: demo('depart = new Position(80, 300);\nminou = new Personnage("chat");\nminou.définirPosition(400, 100);\ntangara.attendre(1000);\nminou.définirPosition(depart.récupérerCoordonnéeX(), depart.récupérerCoordonnéeY());'),
+  },
+  CommandesClavier: {
+    aSavoir: ['Les touches s\'appellent "gauche", "droite", "haut", "bas", "espace" et "entrée". Pour une lettre, écris la lettre : "a".', 'Pour jouer, clique d\'abord sur l\'écran.', 'Si tu gardes une touche appuyée, sa commande recommence dix fois par seconde.'],
+    exemple: demo(TEXTES.fiches.CommandesClavier!.exemple!.code, 'Clique dans l\'écran de la démo, puis utilise les flèches.'),
+  },
+  Cercle: {
+    exemple: demo('rond = new Cercle(140, 240, 80);\nrond.définirCouleur("rouge");\ntangara.attendre(800);\nrond.avancer(200);\ntangara.attendre(800);\nrond.définirRayon(140);'),
+  },
+  Rectangle: {
+    exemple: demo('boite = new Rectangle(100, 120, 300, 240);\nboite.définirCouleur("orange");\ntangara.attendre(800);\nboite.avancer(150);\ntangara.attendre(800);\nboite.définirHauteur(220);'),
   },
   outils: {
     exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(260, 300);\n\nage = outils.convertirTexteEnNombre("10");\ntangara.écrire("L\'an prochain : " + (age + 1));'),
@@ -119,6 +132,12 @@ function demo(code: string, aide?: string) {
 /** Le nom d'une fiche est exact : « Écran » n'est pas « écran ». */
 const classe = (nom: string) => classeParNom(nom) ?? classeFournie(nom)
 
+/** Deux réglages de départ ne sont pas ceux de l'ancien Tangara : la taille des lettres, et les commandes répétées, qui ne s'écrivent pas. */
+function adapter(c: Commande): Commande {
+  if (c.code.includes('afficherCommandes(')) return { ...c, code: c.code.replace('false', 'true'), texte: 'Écrit ses commandes sous le programme, à chaque fois.' }
+  return { ...c, texte: c.texte.replace(' Au départ, elle est de 11.', '') }
+}
+
 function preparer(brute: PageAide): PageAide | null {
   const fiche = { ...brute, ...CHANGEMENTS[brute.nom] }
   const objet = classe(brute.nom)
@@ -126,8 +145,7 @@ function preparer(brute: PageAide): PageAide | null {
   // Une commande que l'objet n'a pas encore n'est pas montrée.
   const connue = ({ code }: Commande) => !objet || objet.commandes.some((c) => c.nom === /\.([^.(]+)\(/.exec(code)?.[1])
   const sections = [...(fiche.sections ?? []), ...(AJOUTS[brute.nom] ? [AJOUTS[brute.nom]!] : [])]
-    // Les lettres n'ont pas la même taille au départ que dans l'ancien Tangara.
-    .map((s) => ({ ...s, commandes: s.commandes.filter(connue).map((c) => ({ ...c, texte: c.texte.replace(' Au départ, elle est de 11.', '') })) }))
+    .map((s) => ({ ...s, commandes: s.commandes.filter(connue).map(adapter) }))
     .filter((s) => s.commandes.length > 0)
     .sort((a, b) => Number(!!a.repliee) - Number(!!b.repliee))
   return { ...fiche, sections }

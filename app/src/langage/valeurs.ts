@@ -45,8 +45,11 @@ export interface ParametreNatif {
 /** Demande de pause renvoyée par une commande : l'interpréteur attend sans bloquer. */
 export class Attente {
   readonly ms: number
-  constructor(ms: number) {
+  /** Si elle est donnée, l'attente dure jusqu'à ce que cette condition soit vraie, par exemple une réponse de l'élève. */
+  readonly finie: (() => boolean) | null
+  constructor(ms: number, finie: (() => boolean) | null = null) {
     this.ms = ms
+    this.finie = finie
   }
 }
 

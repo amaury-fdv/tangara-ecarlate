@@ -151,7 +151,7 @@ export class Personnage implements ObjetRognable {
     const m = marges(SQUELETTES[this.modele]!)
     const animal = SQUELETTES[this.modele]!.elements.some((e) => e.nom === 'tail')
     return {
-      genre: 'personnage', id: this.id, nom: null, modele: this.modele,
+      genre: 'personnage', id: this.id, nom: null, classe: this.classe.nom, modele: this.modele,
       x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, margeGauche: m.gauche, margeHaut: m.haut,
       rogne: this.rogne,
       brasGauche: this.brasGauche + (animal ? 0 : this.respiration),

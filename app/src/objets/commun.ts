@@ -1,4 +1,5 @@
-import type { Commande } from '../langage'
+import { ErreurTangara, type Classe, type Commande } from '../langage'
+import type { Dessin } from '../moteur/protocole'
 import type { Monde, ObjetVisible } from './monde'
 
 export interface ObjetPlace extends ObjetVisible {
@@ -40,6 +41,63 @@ export const COMMANDES_TAILLE: Commande<ObjetRognable>[] = [
     executer: (o, [hauteur]) => o.dimensionner(null, hauteur),
   },
 ]
+
+/** Un objet visible qui se déplace d'un coup. Il reste à écrire son dessin. */
+export abstract class ObjetSimple implements ObjetRognable {
+  abstract readonly classe: Classe
+  readonly id: number
+  readonly monde: Monde
+  visible = true
+  x = 0
+  y = 0
+  largeur: number
+  hauteur: number
+
+  constructor(monde: Monde, largeur: number, hauteur: number) {
+    this.monde = monde
+    this.id = monde.numero()
+    this.largeur = largeur
+    this.hauteur = hauteur
+    monde.ajouter(this)
+  }
+
+  abstract dessiner(): Dessin
+
+  protected place() {
+    return { id: this.id, nom: null, classe: this.classe.nom, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur }
+  }
+
+  dimensionner(largeur: number | null, hauteur: number | null) {
+    if (largeur !== null) this.largeur = Math.max(1, largeur)
+    if (hauteur !== null) this.hauteur = Math.max(1, hauteur)
+    this.monde.change = true
+  }
+
+  deplacer(dx: number, dy: number) {
+    this.placer(this.x + dx, this.y + dy)
+  }
+
+  placer(x: number | null, y: number | null) {
+    if (x !== null) this.x = x
+    if (y !== null) this.y = y
+    this.monde.change = true
+  }
+}
+
+/** Les commandes que l'élève range dans un objet pour plus tard. */
+export class Commandes {
+  liste: string[] = []
+
+  ajouter(commande: string) {
+    if (this.liste.length >= COMMANDES_MAX) throw new ErreurTangara('cet objet a trop de commandes', `Tangara en accepte ${COMMANDES_MAX}. Vérifie que ta boucle s'arrête bien.`)
+    this.liste.push(commande)
+  }
+
+  vider() {
+    this.liste = []
+  }
+}
+const COMMANDES_MAX = 100
 
 /** Commandes que tous les objets visibles comprennent. */
 export const COMMANDES_COMMUNES: Commande<ObjetPlace>[] = [

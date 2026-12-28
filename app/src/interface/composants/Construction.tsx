@@ -3,7 +3,7 @@ import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../../moteur/protocol
 import { TAILLE_MIN_CADRE } from '../../objets/cadre'
 import type { Place } from '../application'
 import { ecrirePlacement, placements, planifier } from '../placement'
-import { Code, nomDuGenre, useApplication, useEtat } from './commun'
+import { Code, useApplication, useEtat } from './commun'
 
 /** Bord ou coin d'un cadre : h, b, g, d pour haut, bas, gauche, droite. */
 type Bord = 'hg' | 'h' | 'hd' | 'd' | 'bd' | 'b' | 'bg' | 'g'
@@ -93,7 +93,7 @@ export function Prises({ scene, zone, glisse, setGlisse }: { scene: Dessin[]; zo
       {scene.map((d) => {
         const nom = d.nom ?? 'sans nom'
         const style = { left: pour100(d.x, LARGEUR_ECRAN), top: pour100(d.y, HAUTEUR_ECRAN), width: pour100(d.largeur, LARGEUR_ECRAN), height: pour100(d.hauteur, HAUTEUR_ECRAN) }
-        const commun = { 'aria-pressed': !point && d.id === choisi, 'aria-label': `${nom}, ${nomDuGenre[d.genre]}, position ${Math.round(d.x)}, ${Math.round(d.y)}. Les flèches le déplacent.`, title: `${nom} (${nomDuGenre[d.genre]})`, ...gestes(d, null) }
+        const commun = { 'aria-pressed': !point && d.id === choisi, 'aria-label': `${nom}, ${d.classe}, position ${Math.round(d.x)}, ${Math.round(d.y)}. Les flèches le déplacent.`, title: `${nom} (${d.classe})`, ...gestes(d, null) }
         if (d.genre !== 'cadre') return <button key={d.id} className="prise" style={style} {...commun} />
         return (
           <div key={d.id} className="prise-cadre" style={style}>
@@ -166,7 +166,7 @@ export function Atelier({ scene }: { scene: Dessin[] }) {
           {scene.map((d) => (
             <button key={d.id} aria-pressed={!point && d.id === choisi} onClick={() => app.choisir(d.id)}>
               <span className="mono fort nom">{d.nom ?? 'sans nom'}</span>
-              <span className="discret genre">{nomDuGenre[d.genre]}</span>
+              <span className="discret genre">{d.classe}</span>
               <span className="mono position">{Math.round(d.x)}, {Math.round(d.y)}</span>
             </button>
           ))}

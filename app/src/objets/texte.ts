@@ -85,7 +85,7 @@ export class Texte implements ObjetRognable {
   }
 
   dessiner(): Dessin {
-    return { genre: 'texte', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, texte: affichable(this.contenu), tailleTexte: this.taille, couleur: this.couleur, largeurTexte: this.largeurTexte, rogne: this.rogne, main: this.main }
+    return { genre: 'texte', id: this.id, nom: null, classe: this.classe.nom, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, texte: affichable(this.contenu), tailleTexte: this.taille, couleur: this.couleur, largeurTexte: this.largeurTexte, rogne: this.rogne, main: this.main }
   }
 }
 

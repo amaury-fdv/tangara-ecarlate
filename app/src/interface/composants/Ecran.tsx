@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../../moteur/protocole'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type Geste } from '../../moteur/protocole'
 import { SQUELETTES } from '../../objets/personnage'
-import { Icone, nomDuGenre, Oiseau, useApplication, useEtat } from './commun'
+import { Icone, Oiseau, useApplication, useEtat } from './commun'
 import { Atelier, Prises, Regles, type Glisse } from './Construction'
 
 const FICHIERS = import.meta.glob<string>('../../ressources/personnages/*/*.gif', { eager: true, query: '?url', import: 'default' })
@@ -13,6 +13,8 @@ export function PanneauEcran() {
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
   const titre = useEtat((e) => e.titre)
+  const dialogue = useEtat((e) => e.dialogue)
+  const clavier = useEtat((e) => e.clavier)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
   const zone = useRef<HTMLDivElement>(null)
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
@@ -27,7 +29,7 @@ export function PanneauEcran() {
       )}
       <div className="plateau">
         {construction && <Regles />}
-        <Scene scene={scene} cliquer={app.cliquer} fond={!construction && scene.length === 0 && <SceneVide />} zone={zone}>
+        <Scene scene={scene} agir={app.agir} dialogue={construction ? null : dialogue} clavier={clavier && !construction} jouer fond={!construction && scene.length === 0 && <SceneVide />} zone={zone}>
           {construction && <Prises scene={scene} zone={zone} glisse={glisse} setGlisse={setGlisse} />}
         </Scene>
       </div>
@@ -37,7 +39,17 @@ export function PanneauEcran() {
 }
 
 /** L'écran mesure toujours 640 sur 480, puis il est agrandi pour remplir la place. */
-export function Scene({ scene, cliquer, fond, zone, children }: { scene: Dessin[]; cliquer: (objet: number) => void; fond?: ReactNode; zone?: RefObject<HTMLDivElement | null>; children?: ReactNode }) {
+export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, children }: {
+  scene: Dessin[]
+  agir: (geste: Geste) => void
+  dialogue: Dialogue | null
+  clavier: boolean
+  /** Prend le clavier dès que le programme l'écoute, sauf si l'élève est en train d'écrire. */
+  jouer?: boolean
+  fond?: ReactNode
+  zone?: RefObject<HTMLDivElement | null>
+  children?: ReactNode
+}) {
   const propre = useRef<HTMLDivElement>(null)
   const cadre = zone ?? propre
   const [echelle, setEchelle] = useState(1)
@@ -46,13 +58,60 @@ export function Scene({ scene, cliquer, fond, zone, children }: { scene: Dessin[
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
   }, [cadre])
+  const touches = useRef(new Set<string>())
+  const relacher = () => {
+    for (const touche of touches.current) agir({ genre: 'touche', touche, appuyee: false })
+    touches.current.clear()
+  }
+  useEffect(() => {
+    if (clavier && jouer && !document.activeElement?.matches('input, textarea, [contenteditable=true], .monaco-editor *')) cadre.current?.focus({ preventScroll: true })
+  }, [clavier, jouer, cadre])
+  const taper = (e: ReactKeyboardEvent, appuyee: boolean) => {
+    const touche = nomDeTouche(e.nativeEvent)
+    // Écrire dans une ZoneSaisie ne fait pas bouger les personnages.
+    if (!clavier || !touche || (appuyee && (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey))) return
+    if (appuyee) e.preventDefault()
+    if (touches.current.has(touche) === appuyee) return
+    if (appuyee) touches.current.add(touche)
+    else touches.current.delete(touche)
+    agir({ genre: 'touche', touche, appuyee })
+  }
   return (
-    <div ref={cadre} className="scene" data-testid="scene">
+    <div
+      ref={cadre} className="scene" data-testid="scene" tabIndex={clavier ? 0 : undefined} aria-label={clavier ? 'Écran du programme, qui écoute le clavier' : undefined} role={clavier ? 'application' : undefined}
+      onKeyDown={(e) => taper(e, true)} onKeyUp={(e) => taper(e, false)} onBlur={relacher}
+    >
       {fond}
       <div className="scene-objets" style={{ width: LARGEUR_ECRAN, height: HAUTEUR_ECRAN, transform: `scale(${echelle})` }}>
-        {scene.map((d) => <ObjetDessine key={d.id} dessin={d} cliquer={cliquer} />)}
+        {scene.map((d) => <ObjetDessine key={d.id} dessin={d} agir={agir} />)}
       </div>
       {children}
+      {dialogue && <Reponse key={dialogue.id} dialogue={dialogue} agir={agir} />}
+    </div>
+  )
+}
+
+/** Le nom qu'un élève donne à cette touche, ou null si aucun programme ne peut l'écouter. */
+function nomDeTouche(e: KeyboardEvent): string | null {
+  const noms: Record<string, string> = { ArrowLeft: 'gauche', ArrowRight: 'droite', ArrowUp: 'haut', ArrowDown: 'bas', ' ': 'espace', Enter: 'entrée' }
+  return noms[e.key] ?? ([...e.key].length === 1 ? e.key.toLowerCase() : null)
+}
+
+/** Un message ou une question du programme. */
+function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Geste) => void }) {
+  const repondre = (choix: number) => agir({ genre: 'repondre', dialogue: d.id, choix })
+  const premier = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const avant = document.activeElement
+    premier.current?.focus({ preventScroll: true })
+    return () => { if (avant instanceof HTMLElement) avant.focus({ preventScroll: true }) }
+  }, [])
+  return (
+    <div className="reponse" onKeyDown={(e) => e.stopPropagation()}>
+      <div role="alertdialog" aria-modal="true" aria-label={d.texte}>
+        <p>{d.texte}</p>
+        <div>{d.boutons.map((texte, n) => <button key={texte} ref={n === 0 ? premier : null} className={n === 0 ? 'principal' : 'borde'} onClick={() => repondre(n)}>{texte}</button>)}</div>
+      </div>
     </div>
   )
 }
@@ -66,15 +125,42 @@ function SceneVide() {
   )
 }
 
-function ObjetDessine({ dessin: d, cliquer }: { dessin: Dessin; cliquer: (objet: number) => void }) {
+function ObjetDessine({ dessin: d, agir }: { dessin: Dessin; agir: (geste: Geste) => void }) {
+  const cliquer = () => agir({ genre: 'clic', objet: d.id })
   const place: CSSProperties = { width: d.largeur, height: d.hauteur, transform: `translate(${d.x}px, ${d.y}px)` }
   if (d.genre === 'personnage') return <Personnage d={d} place={place} />
   if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
-  if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => cliquer(d.id)}>{d.texte}</div>
+  if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={cliquer}>{d.texte}</div>
+  if (d.genre === 'figure') return <Figure d={d} place={place} />
+  if (d.genre === 'saisie') return <Saisie key={d.version} d={d} place={place} agir={agir} />
   return (
-    <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={() => cliquer(d.id)}>
+    <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={cliquer}>
       {d.texte}
     </button>
+  )
+}
+
+/** Le trait est à l'intérieur : la figure ne dépasse pas de sa largeur et de sa hauteur. */
+function Figure({ d, place }: { d: Extract<Dessin, { genre: 'figure' }>; place: CSSProperties }) {
+  const [l, h] = [d.largeur - 1, d.hauteur - 1]
+  const trait = { fill: d.couleur, stroke: '#000', strokeWidth: 1, strokeLinejoin: 'round' as const }
+  return (
+    <svg className="objet figure" role="img" aria-label={`${d.nom ?? 'figure'}, ${d.classe}`} data-nom={d.nom} style={place} viewBox={`-0.5 -0.5 ${d.largeur} ${d.hauteur}`}>
+      {d.coins ? <polygon points={d.coins.map(([x, y]) => `${x * l},${y * h}`).join(' ')} {...trait} /> : <ellipse cx={l / 2} cy={h / 2} rx={l / 2} ry={h / 2} {...trait} />}
+    </svg>
+  )
+}
+
+/** Le texte tapé reste dans la case : le programme en reçoit une copie à chaque lettre. */
+function Saisie({ d, place, agir }: { d: Extract<Dessin, { genre: 'saisie' }>; place: CSSProperties; agir: (geste: Geste) => void }) {
+  return (
+    <input
+      className="objet saisie" aria-label={d.nom ?? 'case à remplir'} data-nom={d.nom} style={{ ...place, fontSize: Math.max(8, Math.min(40, d.hauteur * 0.55)) }} defaultValue={d.texte} maxLength={2000} autoComplete="off" spellCheck={false}
+      onChange={(e) => agir({ genre: 'saisie', objet: d.id, texte: e.target.value, valide: false })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) agir({ genre: 'saisie', objet: d.id, texte: e.currentTarget.value, valide: true })
+      }}
+    />
   )
 }
 
@@ -113,7 +199,7 @@ function ObjetsPresents() {
         {scene.slice(0, 50).map((d) => (
           <button key={d.id} disabled={!d.nom} title="Écrire une commande pour cet objet" onClick={() => app.preparer(`${d.nom}.`)}>
             <span className="mono fort nom">{d.nom ?? 'sans nom'}</span>
-            <span className="discret genre">{nomDuGenre[d.genre]}</span>
+            <span className="discret genre">{d.classe}</span>
             <span className="mono discret position">{d.x}, {d.y}</span>
           </button>
         ))}

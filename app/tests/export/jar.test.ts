@@ -56,9 +56,9 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     )
   }, 120_000)
 
-  const ouvrir = async (nom: string, programme: string, x: number, y: number) => {
+  const ouvrir = async (nom: string, programme: string, x: number, y: number, ...gestes: string[]) => {
     const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
-    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', exporter(nom, programme), join(ici, 'Cliquer.java'), String(x), String(y), image])
+    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', exporter(nom, programme), join(ici, 'Cliquer.java'), String(x), String(y), image, ...gestes])
     return stdout
   }
 
@@ -75,5 +75,11 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     const [largeur, hauteur] = /TAILLE (\d+) (\d+)/.exec(stdout)!.slice(1).map(Number) as [number, number]
     expect(largeur / hauteur).toBeCloseTo(2, 1)
     expect(stdout).toContain('MESSAGES dedans')
+  }, 60_000)
+
+  test('clavier, case à remplir, question et figures', async () => {
+    const programme = 'r = new Rectangle(20, 20, 120, 80); r.définirCouleur("orange"); c = new Cercle(300, 240, 60); c.définirCouleur("rouge"); t = new Triangle(420, 60, 380, 160, 500, 160); t.définirCouleur("vert"); k = new CommandesClavier(); k.ajouterCommande("droite", "tangara.écrire(\\"droite\\")"); k.ajouterCommandeRepos("é", "tangara.écrire(\\"é relâché\\")"); z = new ZoneSaisie(); z.définirPosition(60, 380); z.ajouterCommande("q.poser()"); q = new Question("Tu es sûr ?"); q.ajouterCommandeOui("tangara.écrire(z.récupérerTexte())"); m = new Minuteur(); m.répéter(false); m.définirDélai(500); m.ajouterCommande("tangara.écrire(\\"minuteur\\")"); m.démarrer();'
+    const stdout = await ouvrir('gestes', programme, 600, 20, 'touche:droite', 'touche:é', 'case:Léa', 'reponse:Oui')
+    expect(stdout).toContain('MESSAGES minuteur|droite|é relâché|Léa')
   }, 60_000)
 })

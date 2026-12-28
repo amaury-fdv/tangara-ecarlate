@@ -2,12 +2,17 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.EventQueue;
 import java.awt.Frame;
+import java.awt.Window;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
+import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 
 /** Ouvre la vraie fenêtre du .jar, clique à un endroit de l'écran, et écrit ce qu'elle montre. Arguments : x et y depuis le coin de l'écran, une image à créer. */
 public class Cliquer {
@@ -29,6 +34,12 @@ public class Cliquer {
       for (int genre : new int[] {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED}) ecran.dispatchEvent(new MouseEvent(ecran, genre, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
     });
     Thread.sleep(1500);
+    // Ensuite, des gestes comme « touche:droite », « case:Léa » ou « reponse:Oui ».
+    for (int i = 3; i < a.length; i++) {
+      String[] geste = a[i].split(":", 2);
+      EventQueue.invokeLater(() -> faire(ecran, geste[0], geste[1]));
+      Thread.sleep(700);
+    }
     EventQueue.invokeAndWait(() -> {
       BufferedImage image = new BufferedImage(f.getContentPane().getWidth(), f.getContentPane().getHeight(), BufferedImage.TYPE_INT_RGB);
       f.getContentPane().paint(image.getGraphics());
@@ -42,6 +53,32 @@ public class Cliquer {
       System.out.println("MESSAGES " + messages(f.getContentPane()).replace('\n', '|'));
     });
     System.exit(0);
+  }
+
+  private static void faire(Component ecran, String genre, String valeur) {
+    if (genre.equals("touche")) {
+      int code = valeur.equals("droite") ? KeyEvent.VK_RIGHT : KeyEvent.getExtendedKeyCodeForChar(valeur.charAt(0));
+      char lettre = valeur.length() > 1 ? KeyEvent.CHAR_UNDEFINED : valeur.charAt(0);
+      for (int sens : new int[] {KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED}) ecran.dispatchEvent(new KeyEvent(ecran, sens, System.currentTimeMillis(), 0, code, lettre));
+    } else if (genre.equals("case")) {
+      JTextField champ = trouver((Container) ecran, JTextField.class, null);
+      champ.setText(valeur);
+      champ.postActionEvent();
+    } else {
+      for (Window w : Window.getWindows()) {
+        JButton bouton = w.isShowing() && w instanceof JDialog ? trouver(w, JButton.class, valeur) : null;
+        if (bouton != null) bouton.doClick();
+      }
+    }
+  }
+
+  private static <T extends Component> T trouver(Container c, Class<T> genre, String texte) {
+    for (Component x : c.getComponents()) {
+      if (genre.isInstance(x) && (texte == null || texte.equals(((JButton) x).getText()))) return genre.cast(x);
+      T dedans = x instanceof Container ? trouver((Container) x, genre, texte) : null;
+      if (dedans != null) return dedans;
+    }
+    return null;
   }
 
   private static String messages(Container c) {

@@ -1,8 +1,12 @@
 import { sansAccents, type Classe, type Objet } from '../langage'
 import { Bouton, CLASSE_BOUTON } from './bouton'
 import { Cadre, CLASSE_CADRE } from './cadre'
+import { CLASSE_CLAVIER, CommandesClavier } from './clavier'
+import { CLASSE_INFORMATION, CLASSE_QUESTION, CLASSE_ZONE_SAISIE, Information, Question, ZoneSaisie } from './dialogues'
+import { Cercle, CLASSE_CERCLE, CLASSE_RECTANGLE, CLASSE_TRIANGLE, Rectangle, Triangle } from './figures'
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
 import type { Monde } from './monde'
+import { Chronometre, CLASSE_CALCULATRICE, CLASSE_CHRONOMETRE, CLASSE_HASARD, CLASSE_MINUTEUR, CLASSE_POSITION, Hasard, Minuteur, Position } from './temps'
 import { CLASSE_TEXTE, Texte } from './texte'
 import { CLASSE_PERSONNAGE, Personnage } from './personnage'
 
@@ -14,6 +18,18 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_PERSONNAGE, creer: (monde, [type = 'garçon']) => new Personnage(monde, type) },
   { classe: CLASSE_TEXTE, creer: (monde, [texte = '']) => new Texte(monde, texte) },
   { classe: CLASSE_BOUTON, creer: (monde, [texte = '']) => new Bouton(monde, texte) },
+  { classe: CLASSE_CLAVIER, creer: (monde) => new CommandesClavier(monde) },
+  { classe: CLASSE_MINUTEUR, creer: (monde) => new Minuteur(monde) },
+  { classe: CLASSE_HASARD, creer: (monde) => new Hasard(monde) },
+  { classe: CLASSE_QUESTION, creer: (monde, [texte = '']) => new Question(monde, texte) },
+  { classe: CLASSE_INFORMATION, creer: (monde, [texte = '']) => new Information(monde, texte) },
+  { classe: CLASSE_ZONE_SAISIE, creer: (monde) => new ZoneSaisie(monde) },
+  { classe: CLASSE_CERCLE, creer: (monde, valeurs) => new Cercle(monde, valeurs) },
+  { classe: CLASSE_RECTANGLE, creer: (monde, valeurs) => new Rectangle(monde, valeurs) },
+  { classe: CLASSE_TRIANGLE, creer: (monde, valeurs) => new Triangle(monde, valeurs) },
+  { classe: CLASSE_CHRONOMETRE, creer: (monde) => new Chronometre(monde) },
+  { classe: CLASSE_CALCULATRICE, creer: () => ({ classe: CLASSE_CALCULATRICE }) },
+  { classe: CLASSE_POSITION, creer: (_, [x = 0, y = 0]) => new Position(x, y) },
   { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
 ]
 

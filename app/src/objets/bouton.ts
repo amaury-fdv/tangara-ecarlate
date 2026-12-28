@@ -81,7 +81,7 @@ export class Bouton implements ObjetPlace {
 
   dessiner(): Dessin {
     return {
-      genre: 'bouton', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur,
+      genre: 'bouton', id: this.id, nom: null, classe: this.classe.nom, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur,
       texte: affichable(this.texte), tailleTexte: this.tailleTexte, couleur: this.couleur, actif: this.actif,
     }
   }

@@ -52,7 +52,7 @@ export class Cadre implements ObjetPlace {
   }
 
   dessiner(): Dessin {
-    return { genre: 'cadre', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, couleur: this.couleur }
+    return { genre: 'cadre', id: this.id, nom: null, classe: this.classe.nom, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, couleur: this.couleur }
   }
 }
 

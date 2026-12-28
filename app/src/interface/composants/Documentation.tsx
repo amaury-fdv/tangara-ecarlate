@@ -125,7 +125,7 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
           </div>
         </div>
         <div ref={ecran} className="demo-ecran">
-          <Scene scene={etat.scene} cliquer={demo.cliquer} fond={fiche.reperes && <ReperesCoins />} />
+          <Scene scene={etat.scene} agir={demo.agir} dialogue={etat.dialogue} clavier={etat.clavier} fond={fiche.reperes && <ReperesCoins />} />
         </div>
       </div>
       <p role="status" className={`demo-message ${erreur || dit?.erreur ? 'alerte' : ''}`}>

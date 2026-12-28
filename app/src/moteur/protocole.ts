@@ -13,8 +13,24 @@ export type Demande =
   | { genre: 'placer'; numero: number; objet: number; x: number; y: number; largeur: number | null; hauteur: number | null }
   | { genre: 'effacerEcran' }
   | { genre: 'clic'; objet: number }
+  /** Une touche du clavier, avec le nom que l'élève lui donne : « gauche », « espace », « a ». */
+  | { genre: 'touche'; touche: string; appuyee: boolean }
+  /** L'élève a changé le texte d'une ZoneSaisie. `valide` : il a appuyé sur Entrée. */
+  | { genre: 'saisie'; objet: number; texte: string; valide: boolean }
+  /** Le bouton choisi dans la petite fenêtre affichée. */
+  | { genre: 'repondre'; dialogue: number; choix: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
   | { genre: 'imageAffichee' }
+
+/** Ce que l'élève fait dans l'écran de Tangara. */
+export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'repondre' }>
+
+/** Une petite fenêtre au milieu de l'écran, qui attend une réponse. */
+export interface Dialogue {
+  id: number
+  texte: string
+  boutons: string[]
+}
 
 export type EtatMoteur = 'repos' | 'encours' | 'pause'
 
@@ -36,7 +52,7 @@ export interface MessageConsole {
 }
 
 /** Dessin d'un objet, prêt à être affiché. Les positions sont en pixels de l'écran Tangara. */
-export type Dessin = { id: number; nom: string | null; x: number; y: number; largeur: number; hauteur: number } & (
+export type Dessin = { id: number; nom: string | null; /** Le modèle de l'objet, comme « Personnage ». */ classe: string; x: number; y: number; largeur: number; hauteur: number } & (
   | {
       genre: 'personnage'
       modele: string
@@ -51,6 +67,9 @@ export type Dessin = { id: number; nom: string | null; x: number; y: number; lar
     }
   | { genre: 'cadre'; couleur: string | null }
   | { genre: 'texte'; texte: string; tailleTexte: number; couleur: string; /** Place prévue pour le texte entier. */ largeurTexte: number; rogne: boolean; main: boolean }
+  | { genre: 'figure'; couleur: string; /** Null pour un ovale, sinon les coins, de 0 à 1 dans la largeur et la hauteur. */ coins: [number, number][] | null }
+  /** `version` change quand le programme écrit dans la case : l'interface remplace alors ce que l'élève tapait. */
+  | { genre: 'saisie'; texte: string; version: number }
   | { genre: 'bouton'; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
 
@@ -68,6 +87,9 @@ export type Annonce =
       ligne: number | null
       /** Titre choisi par le programme, ou null. */
       titre: string | null
+      dialogue: Dialogue | null
+      /** Vrai si le programme écoute le clavier. */
+      clavier: boolean
       /** Null si rien n'a bougé depuis la dernière image. */
       scene: Dessin[] | null
     }

@@ -70,7 +70,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les objets Animation, Promeneur, Bloc, Dessin, Image, Son, Minuteur, Question, CommandesClavier, Hasard, Espace3D, Cube3D, Internet et les autres objets ; les commandes `quitter` et `chargerProgramme` ; les langues autres que le français.
+`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (Animation, Dessin, Image, Liste, Promeneur, Son, Tableau, les objets 3D…) ; les langues autres que le français.
 
 ## Distribuer
 

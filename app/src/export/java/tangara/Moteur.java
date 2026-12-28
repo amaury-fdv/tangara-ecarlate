@@ -34,17 +34,34 @@ class Moteur {
   private final Consumer<String> ecrire;
   private final Consumer<String> expliquer;
   private final Consumer<String> nommer;
+  private final Consumer<Dialogue> demanderReponse;
   private Scriptable portee;
   private Scriptable moteur;
   private Scriptable squelettes;
   private ScheduledFuture<?> suite;
 
-  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer) {
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse) {
     this.montrer = montrer;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
     this.nommer = nommer;
+    this.demanderReponse = demanderReponse;
     dansLeFil(this::demarrer);
+  }
+
+  /** Une petite fenêtre qui attend une réponse. */
+  static class Dialogue {
+    final int id;
+    final String texte;
+    final String[] boutons;
+
+    Dialogue(Scriptable d) {
+      id = (int) nombre(d, "id");
+      texte = texte(d, "texte");
+      NativeArray noms = (NativeArray) ScriptableObject.getProperty(d, "boutons");
+      boutons = new String[(int) noms.getLength()];
+      for (int i = 0; i < boutons.length; i++) boutons[i] = Context.toString(noms.get(i, noms));
+    }
   }
 
   static String lire(String nom) throws IOException {
@@ -56,6 +73,19 @@ class Moteur {
 
   void cliquer(int objet) {
     demander("{genre:'clic',objet:" + objet + "}");
+  }
+
+  /** Le nom d'une touche contient n'importe quelle lettre : il passe par une variable, jamais par le texte de la demande. */
+  void touche(String nom, boolean appuyee) {
+    demander("{genre:'touche',touche:String(valeur),appuyee:" + appuyee + "}", nom);
+  }
+
+  void saisir(int objet, String texte, boolean valide) {
+    demander("{genre:'saisie',objet:" + objet + ",texte:String(valeur),valide:" + valide + "}", texte);
+  }
+
+  void repondre(int dialogue, int choix) {
+    demander("{genre:'repondre',dialogue:" + dialogue + ",choix:" + choix + "}");
   }
 
   void imageAffichee() {
@@ -84,7 +114,12 @@ class Moteur {
   }
 
   private void demander(String demande) {
+    demander(demande, "");
+  }
+
+  private void demander(String demande, String valeur) {
     dansLeFil(c -> {
+      ScriptableObject.putProperty(portee, "valeur", valeur);
       c.evaluateString(portee, "moteur.recevoir(" + demande + ")", "demande", 1, null);
       avancer(c);
     });
@@ -118,6 +153,8 @@ class Moteur {
     Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");
     List<Dessin> dessins = scene instanceof NativeArray ? Dessin.lire((NativeArray) scene, squelettes) : null;
+    Object ouvert = ScriptableObject.getProperty(annonce, "dialogue");
+    Dialogue dialogue = ouvert instanceof Scriptable ? new Dialogue((Scriptable) ouvert) : null;
     var messages = new java.util.ArrayList<String[]>();
     for (Object m : (NativeArray) ScriptableObject.getProperty(annonce, "messages")) messages.add(new String[] {texte((Scriptable) m, "genre"), texte((Scriptable) m, "texte")});
     EventQueue.invokeLater(() -> {
@@ -128,6 +165,8 @@ class Moteur {
         if (m[0].equals("message")) ecrire.accept(m[1]);
         else if (m[0].equals("erreur")) expliquer.accept(m[1]);
       }
+      // En dernier : cette fenêtre bloque la suite jusqu'à la réponse.
+      if (dialogue != null) demanderReponse.accept(dialogue);
     });
   }
 

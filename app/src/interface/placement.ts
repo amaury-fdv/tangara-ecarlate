@@ -121,8 +121,9 @@ function creer(d: Dessin): string {
   switch (d.genre) {
     case 'cadre': return 'new Cadre()'
     case 'personnage': return `new Personnage("${d.modele === 'garcon' ? 'garçon' : d.modele}")`
-    case 'texte': return `new Texte(${JSON.stringify(d.texte)})`
     case 'bouton': return `new Bouton(${JSON.stringify(d.texte)})`
+    case 'texte': if (d.classe === 'Texte') return `new Texte(${JSON.stringify(d.texte)})`
+    default: return `new ${d.classe}()`
   }
 }
 

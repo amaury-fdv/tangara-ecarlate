@@ -3,8 +3,8 @@ import { planifier } from '../../src/interface/placement'
 import type { Dessin } from '../../src/moteur/protocole'
 import { Banc, ecrit } from './aide'
 
-const chat = (x: number, y: number): Dessin => ({ genre: 'personnage', id: 1, nom: 'minou', x, y, largeur: 80, hauteur: 100, modele: 'chat', margeGauche: 0, rogne: false, margeHaut: 0, brasGauche: 0, brasDroit: 0, queue: 0, torse: 0 })
-const cadre = (x: number, y: number, largeur: number, hauteur: number): Dessin => ({ genre: 'cadre', id: 2, nom: 'cadre', x, y, largeur, hauteur, couleur: null })
+const chat = (x: number, y: number): Dessin => ({ genre: 'personnage', id: 1, nom: 'minou', classe: 'Personnage', x, y, largeur: 80, hauteur: 100, modele: 'chat', margeGauche: 0, rogne: false, margeHaut: 0, brasGauche: 0, brasDroit: 0, queue: 0, torse: 0 })
+const cadre = (x: number, y: number, largeur: number, hauteur: number): Dessin => ({ genre: 'cadre', id: 2, nom: 'cadre', classe: 'Cadre', x, y, largeur, hauteur, couleur: null })
 const appliquer = (source: string, d: Dessin) => {
   const { modifications, note } = planifier(source, d)
   return { note, code: [...modifications].reverse().reduce((s, m) => s.slice(0, m.debut) + m.texte + s.slice(m.fin), source) }

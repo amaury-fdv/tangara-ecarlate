@@ -5,11 +5,22 @@ import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /** L'écran de Tangara, de 640 sur 480, ou la partie choisie par un Cadre. Il est agrandi pour remplir la fenêtre. */
 class Ecran extends JPanel {
@@ -18,16 +29,22 @@ class Ecran extends JPanel {
   private static final Color CIEL = new Color(0xe6f5f8);
   private static final Color SOL = new Color(0x9cc7d5);
   private List<Dessin> dessins = List.of();
+  private final Map<Integer, JTextField> cases = new HashMap<>();
+  private final Set<String> touches = new HashSet<>();
+  private boolean ecritParLeProgramme;
   private Moteur moteur;
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
   Ecran() {
+    super(null);
+    setFocusable(true);
     setBackground(new Color(0x11191d));
     MouseAdapter souris = new MouseAdapter() {
       private Dessin enfonce;
 
       @Override
       public void mousePressed(MouseEvent e) {
+        requestFocusInWindow();
         enfonce = sous(e);
       }
 
@@ -45,12 +62,114 @@ class Ecran extends JPanel {
         setCursor(Cursor.getPredefinedCursor(d != null && d.montreMain() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
       }
     };
+    addKeyListener(new KeyAdapter() {
+      @Override
+      public void keyPressed(KeyEvent e) {
+        taper(e, true);
+      }
+
+      @Override
+      public void keyReleased(KeyEvent e) {
+        taper(e, false);
+      }
+    });
+    addFocusListener(new FocusAdapter() {
+      @Override
+      public void focusLost(FocusEvent e) {
+        relacher();
+      }
+    });
     addMouseListener(souris);
     addMouseMotionListener(souris);
   }
 
   void demarrer(Moteur moteur) {
     this.moteur = moteur;
+    requestFocusInWindow();
+  }
+
+  Moteur moteur() {
+    return moteur;
+  }
+
+  /** Le nom qu'un élève donne à cette touche, comme nomDeTouche dans Ecran.tsx. Null si aucun programme ne peut l'écouter. */
+  private static String nomDeTouche(KeyEvent e) {
+    switch (e.getKeyCode()) {
+      case KeyEvent.VK_LEFT: case KeyEvent.VK_KP_LEFT: return "gauche";
+      case KeyEvent.VK_RIGHT: case KeyEvent.VK_KP_RIGHT: return "droite";
+      case KeyEvent.VK_UP: case KeyEvent.VK_KP_UP: return "haut";
+      case KeyEvent.VK_DOWN: case KeyEvent.VK_KP_DOWN: return "bas";
+      case KeyEvent.VK_SPACE: return "espace";
+      case KeyEvent.VK_ENTER: return "entrée";
+      default:
+        char c = e.getKeyChar();
+        return c == KeyEvent.CHAR_UNDEFINED || Character.isISOControl(c) ? null : String.valueOf(Character.toLowerCase(c));
+    }
+  }
+
+  private void taper(KeyEvent e, boolean appuyee) {
+    String nom = nomDeTouche(e);
+    if (nom == null || moteur == null || (appuyee ? !touches.add(nom) : !touches.remove(nom))) return;
+    moteur.touche(nom, appuyee);
+  }
+
+  private void relacher() {
+    for (String nom : touches) moteur.touche(nom, false);
+    touches.clear();
+  }
+
+  /** Pose un vrai champ de texte sur chaque ZoneSaisie. */
+  private void poserCases() {
+    Map<Integer, JTextField> avant = new HashMap<>(cases);
+    cases.clear();
+    for (Dessin d : dessins) {
+      if (!(d instanceof Dessin.Saisie)) continue;
+      Dessin.Saisie s = (Dessin.Saisie) d;
+      JTextField champ = avant.remove(d.id);
+      if (champ == null) {
+        champ = new JTextField(s.contenu);
+        champ.putClientProperty("version", s.version);
+        JTextField nouveau = champ;
+        champ.addActionListener(e -> moteur.saisir(d.id, nouveau.getText(), true));
+        champ.getDocument().addDocumentListener(new DocumentListener() {
+          @Override
+          public void insertUpdate(DocumentEvent e) {
+            if (!ecritParLeProgramme) moteur.saisir(d.id, nouveau.getText(), false);
+          }
+
+          @Override
+          public void removeUpdate(DocumentEvent e) {
+            insertUpdate(e);
+          }
+
+          @Override
+          public void changedUpdate(DocumentEvent e) {}
+        });
+        add(champ);
+      } else if (!champ.getClientProperty("version").equals(s.version)) {
+        // Le programme a écrit dans la case.
+        champ.putClientProperty("version", s.version);
+        ecritParLeProgramme = true;
+        champ.setText(s.contenu);
+        ecritParLeProgramme = false;
+      }
+      cases.put(d.id, champ);
+    }
+    for (JTextField champ : avant.values()) remove(champ);
+    doLayout();
+  }
+
+  @Override
+  public void doLayout() {
+    double k = echelle();
+    double gauche = (getWidth() - partie.getWidth() * k) / 2 - partie.getX() * k;
+    double haut = (getHeight() - partie.getHeight() * k) / 2 - partie.getY() * k;
+    for (Dessin d : dessins) {
+      JTextField champ = cases.get(d.id);
+      if (champ == null) continue;
+      champ.setBounds((int) Math.round(gauche + d.x * k), (int) Math.round(haut + d.y * k), (int) Math.round(d.largeur * k), (int) Math.round(d.hauteur * k));
+      champ.setFont(champ.getFont().deriveFont((float) (Math.max(8, Math.min(40, d.hauteur * 0.55)) * k)));
+    }
   }
 
   /** La partie visible de l'écran, dans les coordonnées du programme. */
@@ -68,6 +187,7 @@ class Ecran extends JPanel {
       plusGrand = d.largeur * d.hauteur;
       partie = new Rectangle2D.Double(d.x, d.y, d.largeur, d.hauteur);
     }
+    poserCases();
     repaint();
   }
 

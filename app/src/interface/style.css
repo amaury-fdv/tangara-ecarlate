@@ -173,6 +173,14 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara .objet.bouton { padding: 0; text-align: center; white-space: nowrap; overflow: hidden; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 8px; }
 .tangara .objet.bouton:hover:not(:disabled) { filter: brightness(0.94); }
 .tangara .objet.bouton:active:not(:disabled) { filter: brightness(0.85); }
+.objet.figure { overflow: visible; pointer-events: none; }
+.objet.saisie { padding: 0 8px; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 6px; font-family: inherit; font-weight: 600; user-select: text; }
+.objet.saisie:focus { outline: 3px solid #17607a; }
+.scene[tabindex]:focus { outline: 3px solid #17607a; outline-offset: -3px; }
+.reponse { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: 12px; background: #13232a73; }
+.reponse > div { max-width: 88%; max-height: 100%; overflow: auto; padding: 16px 18px; color: var(--tx); background: var(--side); border: 1px solid var(--line); border-radius: 10px; }
+.reponse p { margin-bottom: 14px; font-size: 18px; font-weight: 600; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reponse > div > div { display: flex; justify-content: flex-end; gap: 8px; }
 .objets-presents { padding: 14px 8px 16px; }
 .tangara .objets-presents .liste > button { align-items: baseline; gap: 12px; }
 .objets-presents .genre { flex: 1; }

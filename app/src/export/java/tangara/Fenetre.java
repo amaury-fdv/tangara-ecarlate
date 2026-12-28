@@ -29,6 +29,7 @@ public class Fenetre extends JFrame {
   private final JScrollPane bas = new JScrollPane(texte);
   private final Deque<String> messages = new ArrayDeque<>();
   private boolean erreurMontree;
+  private int dernierDialogue;
   private double echelle;
   private Dimension taille;
   private final Timer cadrage = new Timer(ATTENTE_CADRE_MS, e -> cadrer());
@@ -62,7 +63,7 @@ public class Fenetre extends JFrame {
     add(bas, BorderLayout.SOUTH);
     setMinimumSize(new Dimension(200, 150));
     cadrage.setRepeats(false);
-    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle));
+    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle, this::repondre));
   }
 
   private void montrer(List<Dessin> dessins) {
@@ -95,6 +96,15 @@ public class Fenetre extends JFrame {
     // La fenêtre s'agrandit pour les messages : l'écran garde sa taille.
     if (isVisible() && (getExtendedState() & MAXIMIZED_BOTH) == 0) setSize(getWidth(), getHeight() + bas.getPreferredSize().height);
     validate();
+  }
+
+  private void repondre(Moteur.Dialogue d) {
+    if (d.id == dernierDialogue) return;
+    dernierDialogue = d.id;
+    cadrer();
+    // Fermer la fenêtre sans choisir compte comme le dernier bouton : « Non », ou « OK ».
+    int choix = JOptionPane.showOptionDialog(this, d.texte, getTitle(), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, d.boutons, d.boutons[0]);
+    ecran.moteur().repondre(d.id, choix < 0 ? d.boutons.length - 1 : choix);
   }
 
   /** Une seule boîte à la fois : une erreur dans une boucle ne doit pas en ouvrir cent. */

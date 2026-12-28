@@ -1,7 +1,7 @@
 import { ficheParNom, type PageAide } from '../aide/fiches'
 import { analyser, sansAccents } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
-import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
+import type { Dessin, Dialogue, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
 import { Demo } from './demo'
 import { ecrirePlacement, placements, planifier } from './placement'
 import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Session } from '../principal/pont'
@@ -83,6 +83,10 @@ export interface Etat {
   messages: MessageConsole[]
   /** Titre choisi par le programme avec tangara.définirTitre. */
   titre: string | null
+  /** La petite fenêtre qui attend une réponse. */
+  dialogue: Dialogue | null
+  /** Vrai si le programme écoute le clavier. */
+  clavier: boolean
   commandes: LigneCommande[]
   /** Texte en cours d'écriture dans la ligne de commande. */
   commande: string
@@ -117,7 +121,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: () => vo
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], titre: null, construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
@@ -632,7 +636,7 @@ export class Application {
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], titre: null, messages: [], dit: 'Prêt' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], dialogue: null, clavier: false, titre: null, messages: [], dit: 'Prêt' })
   }
 
   // ----- Mode construction -----
@@ -714,12 +718,12 @@ export class Application {
   private ligneActuelle = (ligne: number) => this.retouches.reduce((l, r) => (l > r.ligne ? l + r.lignes : l), ligne)
   private positionActuelle = (position: number) => this.retouches.reduce((p, r) => (p >= r.fin ? p + r.longueur - (r.fin - r.debut) : p), position)
 
-  cliquer = (objet: number) => this.moteur.demander({ genre: 'clic', objet })
+  agir = (geste: Geste) => this.moteur.demander(geste)
 
   private recevoir(annonce: Annonce) {
     if (annonce.genre === 'image') {
       if (annonce.programme !== this.programmeLance && this.programmeLance) return
-      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, titre: annonce.titre, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
+      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, titre: annonce.titre, dialogue: annonce.dialogue, clavier: annonce.clavier, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
       const nouveau = this.aChoisir && annonce.scene?.find((d) => d.nom === this.aChoisir)
       if (nouveau) {
         this.aChoisir = null
@@ -754,7 +758,7 @@ export class Application {
 
   private moteurPerdu() {
     this.dernierPlacement = 0
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], titre: null, dit: 'Programme arrêté' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
     this.cheminLance = null
   }
 
