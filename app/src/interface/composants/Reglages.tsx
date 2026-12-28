@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { sansAccents } from '../../langage'
-import { CATEGORIES, REGLAGES, REGLAGES_DEPART, type Reglage } from '../../principal/reglages'
+import { CATEGORIES, chercherReglages, REGLAGES, REGLAGES_DEPART, type Reglage } from '../../principal/reglages'
 import { Icone, useApplication, useEtat } from './commun'
 
 /** Les réglages s'ouvrent dans un onglet, à côté des programmes. Chaque changement se voit tout de suite. */
@@ -9,12 +8,10 @@ export function PageReglages() {
   const reglages = useEtat((e) => e.reglages)
   const [cherche, setCherche] = useState('')
   const [categorie, setCategorie] = useState<string | null>(null)
-  const net = (texte: string) => sansAccents(texte.toLowerCase())
-  const mots = net(cherche).split(/\s+/).filter(Boolean)
-  const groupes = CATEGORIES
-    // Une recherche regarde partout.
-    .filter((c) => mots.length > 0 || !categorie || c.nom === categorie)
-    .map((c) => ({ ...c, reglages: c.reglages.filter((r) => mots.every((m) => net(`${r.nom} ${r.aide} ${r.mots ?? ''} ${c.nom} ${r.choix?.map(([, nom]) => nom).join(' ') ?? ''}`).includes(m))) }))
+  const trouves = chercherReglages(cherche)
+  // Une recherche regarde partout.
+  const groupes = CATEGORIES.filter((c) => trouves || !categorie || c.nom === categorie)
+    .map((c) => ({ ...c, reglages: c.reglages.filter((r) => trouves?.has(r) ?? true) }))
     .filter((c) => c.reglages.length > 0)
   const changes = REGLAGES.filter((r) => reglages[r.cle] !== REGLAGES_DEPART[r.cle])
   return (
@@ -27,7 +24,7 @@ export function PageReglages() {
       <div className="reglages-corps">
         <nav aria-label="Catégories de réglages" className="liste">
           {[null, ...CATEGORIES.map((c) => c.nom)].map((nom) => (
-            <button key={nom} aria-pressed={mots.length === 0 && categorie === nom} onClick={() => { setCategorie(nom); setCherche('') }}>{nom ?? 'Tous les réglages'}</button>
+            <button key={nom} aria-pressed={!trouves && categorie === nom} onClick={() => { setCategorie(nom); setCherche('') }}>{nom ?? 'Tous les réglages'}</button>
           ))}
         </nav>
         <div className="reglages-liste">

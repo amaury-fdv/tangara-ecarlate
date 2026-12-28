@@ -42,8 +42,17 @@ function decoderAvec(octets: Uint8Array, encodage: string | undefined): string {
   return new TextDecoder('windows-1252').decode(octets)
 }
 
-export function encoder(contenu: string): Buffer {
-  return Buffer.from(ENTETE + contenu, 'utf8')
+export function encoder(contenu: string, windows = false): Buffer {
+  const texte = ENTETE + contenu
+  return Buffer.from(windows ? texte.replaceAll('\n', '\r\n') : texte, 'utf8')
+}
+
+/** Vrai si les lignes de ce fichier finissent comme sous Windows. Tangara les garde ainsi, pour les outils qui comparent les fichiers. */
+async function finsWindows(chemin: string): Promise<boolean> {
+  // En UTF-16, chaque lettre simple est suivie ou précédée d'un zéro.
+  const texte = (await fs.readFile(chemin, 'latin1').catch(() => '')).replaceAll('\0', '')
+  const nombre = (fin: string) => texte.split(fin).length - 1
+  return nombre('\r\n') * 2 > nombre('\n')
 }
 
 const files = new Map<string, Promise<unknown>>()
@@ -61,12 +70,13 @@ function enFile<T>(cle: string, action: () => Promise<T>): Promise<T> {
  * Écrit à côté puis remplace d'un seul coup : après une coupure de courant,
  * le fichier contient soit l'ancien texte, soit le nouveau, jamais un mélange.
  */
-export function ecrireSurement(chemin: string, octets: Buffer): Promise<void> {
+/** `octets` peut être une fonction, appelée quand c'est le tour de cette écriture. */
+export function ecrireSurement(chemin: string, octets: Buffer | (() => Promise<Buffer>)): Promise<void> {
   return enFile(chemin, async () => {
     const cible = await fs.realpath(chemin).catch(() => chemin)
     const provisoire = join(dirname(cible), `.${basename(cible)}.${process.pid}.tmp`)
     try {
-      await ecrireEtVider(provisoire, octets, 'w')
+      await ecrireEtVider(provisoire, typeof octets === 'function' ? await octets() : octets, 'w')
       await remplacer(provisoire, cible)
     } catch (erreur) {
       await fs.rm(provisoire, { force: true }).catch(() => undefined)
@@ -215,7 +225,7 @@ export async function nomLibre(dossier: string, nom: string, pris: string[] = []
 export async function enregistrerProgramme(chemin: string, contenu: string, creer: boolean): Promise<Fiche> {
   verifier(chemin)
   if (!creer) {
-    await ecrireSurement(chemin, encoder(contenu))
+    await ecrireSurement(chemin, async () => encoder(contenu, await finsWindows(chemin)))
     return fiche(chemin)
   }
   await fs.mkdir(dirname(chemin), { recursive: true })

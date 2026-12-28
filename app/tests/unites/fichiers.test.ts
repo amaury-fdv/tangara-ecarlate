@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { creerDossier, creerFichier, decoder, ecrireSession, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
-import { REGLAGES, REGLAGES_DEPART, verifierReglages } from '../../src/principal/reglages'
+import { chercherReglages, REGLAGES, REGLAGES_DEPART, verifierReglages } from '../../src/principal/reglages'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -35,6 +35,20 @@ describe('enregistrement', () => {
     await Promise.all(Array.from({ length: 50 }, (_, n) => enregistrerProgramme(chemin, `n = ${n};`, false)))
     expect(await lireProgramme(chemin)).toBe('n = 49;')
     expect(await fs.readdir(dossier)).toEqual(['jeu.tgr'])
+  })
+  test('les fins de ligne du fichier restent les mêmes', async () => {
+    const chemin = join(dossier, 'jeu.tgr')
+    const enregistrer = async (avant: string | Buffer) => {
+      await fs.writeFile(chemin, avant)
+      await enregistrerProgramme(chemin, 'a;\nb;\n', false)
+      return (await fs.readFile(chemin, 'utf8')).replace(/^.*?\n/s, '')
+    }
+    expect(await enregistrer('//<tangara version="1.0" encoding="UTF-8">//\r\na;\r\n')).toBe('a;\r\nb;\r\n')
+    expect(await enregistrer(Buffer.from('\ufeffa;\r\nc;', 'utf16le'))).toBe('a;\r\nb;\r\n')
+    expect(await enregistrer('a;\nc;\n')).toBe('a;\nb;\n')
+    expect(await enregistrer('')).toBe('a;\nb;\n')
+    // Une ligne collée d'ailleurs ne change pas tout le fichier.
+    expect(await enregistrer('a;\nb;\nc;\r\n')).toBe('a;\nb;\n')
   })
   // Sous Windows, les droits d'un dossier ne se règlent pas avec chmod.
   test.skipIf(process.platform === 'win32')('un échec garde l\'ancien contenu', async () => {
@@ -103,6 +117,16 @@ test('une session abîmée ne bloque pas le démarrage', async () => {
     expect(await lireSession(chemin), contenu).toEqual(sessionVide())
   }
   expect(await lireSession(join(dossier, 'absent.json'))).toEqual(sessionVide())
+})
+
+test('réglages : les mots courants les trouvent', () => {
+  const cles = (texte: string) => [...chercherReglages(texte)!].map((r) => r.cle)
+  for (const [mot, cle] of [
+    ['enregistrer', 'enregistrer'], ['Enregistre', 'enregistrer'], ['sauvegarde', 'enregistrer'], ['indenter', 'retraitAuto'], ['tabulation', 'retrait'], ['agrandir', 'taille'], ['zoom', 'taille'], ['colorer', 'theme'],
+    ['couleur', 'theme'], ['silence', 'volume'], ['correction', 'fautes'], ['ouvrir', 'rouvrir'], ['heure', 'heures'], ['numéro', 'numeros'], ['plein écran', 'plein'], ['compléter', 'aide'], ['demarrer', 'depart'],
+  ] as const) expect(cles(mot), mot).toContain(cle)
+  expect(chercherReglages('  ')).toBeNull()
+  expect(cles('kangourou')).toEqual([])
 })
 
 test('réglages : une valeur abîmée reprend sa valeur d\'origine, les autres restent', () => {

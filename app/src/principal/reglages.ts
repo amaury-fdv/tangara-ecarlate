@@ -1,3 +1,5 @@
+import { sansAccents } from '../langage'
+
 /** Tous les réglages. Une ligne ici suffit pour qu'un réglage soit montré, gardé et vérifié ; il reste à l'appliquer. */
 
 export interface Reglages {
@@ -36,42 +38,56 @@ export const REGLAGES_DEPART: Reglages = {
 export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
   {
     nom: 'Écriture du code', reglages: [
-      { cle: 'retraitAuto', nom: 'Indentation automatique', aide: 'Les lignes entre accolades se décalent toutes seules, quand tu écris et quand tu colles du code.', mots: 'indenter retrait espaces' },
-      { cle: 'retrait', nom: 'Largeur de l\'indentation', aide: 'Le nombre d\'espaces ajoutés à chaque décalage, et par la touche Tab.', choix: [[2, '2 espaces'], [3, '3 espaces'], [4, '4 espaces'], [8, '8 espaces']], mots: 'retrait tabulation' },
-      { cle: 'fermer', nom: 'Fermer les parenthèses et les guillemets', aide: 'Quand tu ouvres une parenthèse, une accolade ou un guillemet, Tangara écrit aussi celui qui le ferme.', mots: 'crochets accolades automatique' },
-      { cle: 'aide', nom: 'Suggestions pendant l\'écriture', aide: 'Une liste propose les objets et les commandes dès les premières lettres.', mots: 'aide complétion autocomplétion proposer' },
-      { cle: 'explications', nom: 'Explications sous la souris', aide: 'Laisse la souris sur une commande : Tangara dit à quoi elle sert et montre un exemple.', mots: 'aide bulle survol' },
-      { cle: 'fautes', nom: 'Souligner les fautes', aide: 'Une faute d\'écriture est soulignée en rouge avant même d\'exécuter le programme.', mots: 'aide erreurs' },
+      { cle: 'retraitAuto', nom: 'Indentation automatique', aide: 'Les lignes entre accolades se décalent toutes seules, quand tu écris et quand tu colles du code.', mots: 'indenter retrait espaces ranger aligner décaler mise en forme' },
+      { cle: 'retrait', nom: 'Largeur de l\'indentation', aide: 'Le nombre d\'espaces ajoutés à chaque décalage, et par la touche Tab.', choix: [[2, '2 espaces'], [3, '3 espaces'], [4, '4 espaces'], [8, '8 espaces']], mots: 'indenter retrait tabulation tabuler espaces décaler' },
+      { cle: 'fermer', nom: 'Fermer les parenthèses et les guillemets', aide: 'Quand tu ouvres une parenthèse, une accolade ou un guillemet, Tangara écrit aussi celui qui le ferme.', mots: 'crochets accolades automatique compléter' },
+      { cle: 'aide', nom: 'Suggestions pendant l\'écriture', aide: 'Une liste propose les objets et les commandes dès les premières lettres.', mots: 'aide complétion autocomplétion compléter proposer proposition deviner' },
+      { cle: 'explications', nom: 'Explications sous la souris', aide: 'Laisse la souris sur une commande : Tangara dit à quoi elle sert et montre un exemple.', mots: 'aide bulle survol info documentation' },
+      { cle: 'fautes', nom: 'Souligner les fautes', aide: 'Une faute d\'écriture est soulignée en rouge avant même d\'exécuter le programme.', mots: 'aide erreurs corriger correction orthographe rouge' },
     ],
   },
   {
     nom: 'Affichage', reglages: [
-      { cle: 'theme', nom: 'Thème', aide: 'Les couleurs de Tangara. Le thème clair se lit mieux au tableau.', choix: [['sombre', 'Sombre'], ['clair', 'Clair']], mots: 'couleurs noir blanc' },
-      { cle: 'taille', nom: 'Taille du code', aide: 'La taille des lettres dans l\'éditeur.', min: 10, max: 40, pas: 1, unite: 'pixels', mots: 'texte police grand petit' },
-      { cle: 'numeros', nom: 'Afficher les numéros de ligne', aide: 'Les erreurs de la console donnent le numéro de la ligne.' },
-      { cle: 'guides', nom: 'Traits d\'indentation', aide: 'De fins traits verticaux montrent où commence et où finit chaque bloc.', mots: 'retrait lignes' },
-      { cle: 'repli', nom: 'Retour à la ligne', aide: 'Une ligne trop longue continue dessous, au lieu de sortir de l\'éditeur.', mots: 'couper longue' },
-      { cle: 'apercu', nom: 'Vue d\'ensemble', aide: 'Montre tout le programme en miniature à droite, pour s\'y déplacer vite.', mots: 'minimap miniature carte' },
+      { cle: 'theme', nom: 'Thème', aide: 'Les couleurs de Tangara. Le thème clair se lit mieux au tableau.', choix: [['sombre', 'Sombre'], ['clair', 'Clair']], mots: 'couleurs colorer noir blanc sombre clair nuit jour apparence' },
+      { cle: 'taille', nom: 'Taille du code', aide: 'La taille des lettres dans l\'éditeur.', min: 10, max: 40, pas: 1, unite: 'pixels', mots: 'texte police lettres caractères zoom grand petit agrandir' },
+      { cle: 'numeros', nom: 'Afficher les numéros de ligne', aide: 'Les erreurs de la console donnent le numéro de la ligne.', mots: 'numéroter compter' },
+      { cle: 'guides', nom: 'Traits d\'indentation', aide: 'De fins traits verticaux montrent où commence et où finit chaque bloc.', mots: 'retrait lignes indenter' },
+      { cle: 'repli', nom: 'Retour à la ligne', aide: 'Une ligne trop longue continue dessous, au lieu de sortir de l\'éditeur.', mots: 'couper longue replier largeur' },
+      { cle: 'apercu', nom: 'Vue d\'ensemble', aide: 'Montre tout le programme en miniature à droite, pour s\'y déplacer vite.', mots: 'minimap miniature carte plan défiler' },
     ],
   },
   {
     nom: 'Console et sons', reglages: [
-      { cle: 'tailleConsole', nom: 'Taille du texte de la console', aide: 'Compte aussi pour l\'onglet Commandes.', min: 12, max: 30, pas: 1, unite: 'pixels', mots: 'police grand petit' },
-      { cle: 'heures', nom: 'Afficher l\'heure des messages', aide: 'Chaque ligne de la console commence par l\'heure où elle est arrivée.' },
-      { cle: 'volume', nom: 'Volume des sons', aide: 'Pour tous les programmes et toutes les démos. À 0, Tangara est muet.', min: 0, max: 100, pas: 5, unite: '%', mots: 'bruit musique muet haut-parleur' },
+      { cle: 'tailleConsole', nom: 'Taille du texte de la console', aide: 'Compte aussi pour l\'onglet Commandes.', min: 12, max: 30, pas: 1, unite: 'pixels', mots: 'texte police lettres caractères zoom grand petit agrandir messages' },
+      { cle: 'heures', nom: 'Afficher l\'heure des messages', aide: 'Chaque ligne de la console commence par l\'heure où elle est arrivée.', mots: 'date temps horloge' },
+      { cle: 'volume', nom: 'Volume des sons', aide: 'Pour tous les programmes et toutes les démos. À 0, Tangara est muet.', min: 0, max: 100, pas: 5, unite: '%', mots: 'bruit musique muet silence haut-parleur audio couper' },
     ],
   },
   {
     nom: 'Démarrage et fichiers', reglages: [
-      { cle: 'depart', nom: 'Mode au démarrage', aide: 'Après 60 jours sans être utilisé, Tangara revient au mode simplifié.', choix: [['dernier', 'Le dernier utilisé'], ['simplifie', 'Simplifié'], ['avance', 'Avancé']], mots: 'ouvrir' },
-      { cle: 'plein', nom: 'Mode simplifié en plein écran', aide: 'Le mode simplifié prend tout l\'écran dès qu\'il s\'ouvre. Échap en sort.' },
-      { cle: 'rouvrir', nom: 'Rouvrir mon dernier programme au démarrage', aide: 'Sinon, Tangara s\'ouvre sur la page de démarrage.' },
-      { cle: 'enregistrer', nom: 'Enregistrement automatique', aide: 'Tes programmes s\'enregistrent tout seuls pendant que tu écris. Sinon, ils s\'enregistrent quand tu les exécutes, quand tu les fermes, ou avec Ctrl S.', mots: 'sauvegarder' },
+      { cle: 'depart', nom: 'Mode au démarrage', aide: 'Après 60 jours sans être utilisé, Tangara revient au mode simplifié.', choix: [['dernier', 'Le dernier utilisé'], ['simplifie', 'Simplifié'], ['avance', 'Avancé']], mots: 'ouvrir ouverture lancer commencer débutant' },
+      { cle: 'plein', nom: 'Mode simplifié en plein écran', aide: 'Le mode simplifié prend tout l\'écran dès qu\'il s\'ouvre. Échap en sort.', mots: 'fenêtre agrandir taille plein-écran' },
+      { cle: 'rouvrir', nom: 'Rouvrir mon dernier programme au démarrage', aide: 'Sinon, Tangara s\'ouvre sur la page de démarrage.', mots: 'ouvrir ouverture lancer reprendre récent session fichier' },
+      { cle: 'enregistrer', nom: 'Enregistrement automatique', aide: 'Tes programmes s\'enregistrent tout seuls pendant que tu écris. Sinon, ils s\'enregistrent quand tu les exécutes, quand tu les fermes, ou avec Ctrl S.', mots: 'enregistrer sauvegarder sauvegarde garder fichier' },
     ],
   },
 ]
 
 export const REGLAGES: Reglage[] = CATEGORIES.flatMap((c) => c.reglages)
+
+const net = (texte: string) => sansAccents(texte.toLowerCase())
+
+/** Null si rien n'est cherché. « enregistrer » trouve aussi « enregistrement » : si aucun réglage n'a le mot entier, son début suffit. */
+export function chercherReglages(texte: string): Set<Reglage> | null {
+  const mots = net(texte).split(/\s+/).filter(Boolean)
+  if (mots.length === 0) return null
+  const avec = (cherches: string[]) => new Set(CATEGORIES.flatMap((c) => c.reglages.filter((r) => {
+    const dedans = net(`${r.nom} ${r.aide} ${r.mots ?? ''} ${c.nom} ${r.choix?.map(([, nom]) => nom).join(' ') ?? ''}`)
+    return cherches.every((m) => dedans.includes(m))
+  })))
+  const exacts = avec(mots)
+  return exacts.size > 0 ? exacts : avec(mots.map((m) => m.slice(0, Math.max(5, m.length - 3))))
+}
 
 function convient(r: Reglage, valeur: unknown): valeur is Valeur {
   if (r.choix) return r.choix.some(([v]) => v === valeur)
