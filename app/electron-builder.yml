@@ -26,3 +26,4 @@ linux:
   category: Education
   target: [{ target: AppImage, arch: [x64] }, { target: deb, arch: [x64] }]
   maintainer: Tangara
+  syncDesktopName: true

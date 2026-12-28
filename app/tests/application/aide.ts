@@ -3,6 +3,9 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+/** Pour tester un Tangara déjà fabriqué : TANGARA_LOGICIEL=chemin du logiciel. */
+const LOGICIEL = process.env.TANGARA_LOGICIEL
+
 /** Une vraie application Tangara, avec ses propres dossiers. */
 export class Tangara {
   app!: ElectronApplication
@@ -15,7 +18,7 @@ export class Tangara {
   }
 
   async lancer(...args: string[]) {
-    this.app = await _electron.launch({ args: ['.', ...args], env: { ...(process.env as Record<string, string>), TANGARA_TEST: '1', TANGARA_DONNEES: join(this.dossier, 'donnees'), TANGARA_DOSSIER: join(this.dossier, 'programmes') } })
+    this.app = await _electron.launch({ ...(LOGICIEL ? { executablePath: LOGICIEL, args } : { args: ['.', ...args] }), env: { ...(process.env as Record<string, string>), TANGARA_TEST: '1', TANGARA_DONNEES: join(this.dossier, 'donnees'), TANGARA_DOSSIER: join(this.dossier, 'programmes') } })
     this.page = await this.app.firstWindow()
     this.page.on('pageerror', (e) => this.erreurs.push(String(e)))
     this.page.on('console', (m) => m.type() === 'error' && this.erreurs.push(m.text()))
