@@ -38,6 +38,8 @@ class Ecran extends JPanel {
   static final int HAUTEUR = 480;
   private static final Color CIEL = new Color(0xe6f5f8);
   private static final Color SOL = new Color(0x9cc7d5);
+  /** Le numéro de sa Fenêtre, ou 0 pour l'écran du programme. */
+  private final int fenetre;
   private List<Dessin> dessins = List.of();
   private final Map<Integer, JTextField> cases = new HashMap<>();
   private final Map<Integer, JComboBox<String>> listes = new HashMap<>();
@@ -51,8 +53,9 @@ class Ecran extends JPanel {
   private final java.awt.Rectangle signeMicro = new java.awt.Rectangle();
   private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
-  Ecran() {
+  Ecran(int fenetre) {
     super(null);
+    this.fenetre = fenetre;
     setFocusable(true);
     setBackground(new Color(0x11191d));
     MouseAdapter souris = new MouseAdapter() {
@@ -200,11 +203,11 @@ class Ecran extends JPanel {
   private void taper(KeyEvent e, boolean appuyee) {
     String nom = nomDeTouche(e);
     if (nom == null || moteur == null || (appuyee ? !touches.add(nom) : !touches.remove(nom))) return;
-    moteur.touche(nom, appuyee);
+    moteur.touche(nom, appuyee, fenetre);
   }
 
   private void relacher() {
-    for (String nom : touches) moteur.touche(nom, false);
+    for (String nom : touches) moteur.touche(nom, false, fenetre);
     touches.clear();
   }
 

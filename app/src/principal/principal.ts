@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
+import { lireAutreProgramme, programmesPourJar } from './programmes'
 import { arbresPourJar, ecrireArbre, lireArbre } from './arbres'
 import { decrireChoix } from './choix'
 import { contenuDuJar } from './jar'
@@ -251,6 +252,7 @@ function installerDemandes() {
   repondre('lireSon', (chemin: string) => essayer(() => lireSon(chemin)))
   repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(() => enregistrerImage(dossier, nom, adresse, remplacer)))
   repondre('enregistrerSon', (dossier: string, nom: string, wav: Wav, remplacer: boolean) => essayer(() => enregistrerSon(dossier, nom, wav, remplacer)))
+  repondre('lireAutreProgramme', (dossier: string, nom: string) => essayer(() => lireAutreProgramme(dossier, nom)))
   repondre('lireArbre', (dossier: string, nom: string) => essayer(() => lireArbre(dossier, nom)))
   repondre('ecrireArbre', (dossier: string, nom: string, contenu: string, remplacer: boolean) => essayer(() => ecrireArbre(dossier, nom, contenu, remplacer)))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
@@ -269,8 +271,9 @@ function installerDemandes() {
     return essayer(async () => {
       // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
       if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
-      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...(await imagesPourJar(dossier, contenu)), ...(await sonsPourJar(dossier, contenu)), ...(await arbresPourJar(dossier, contenu))]))
-      return { ...fiche(chemin), laisses: await sonsLaisses(dossier, contenu) }
+      const { textes, entrees } = await programmesPourJar(dossier, contenu)
+      await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...entrees, ...(await imagesPourJar(dossier, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes))]))
+      return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes) }
     })
   })
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))

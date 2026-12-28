@@ -5,6 +5,7 @@ import { Cadre, CLASSE_CADRE } from './cadre'
 import { CLASSE_CLAVIER, CommandesClavier } from './clavier'
 import { CLASSE_INFORMATION, CLASSE_QUESTION, CLASSE_ZONE_SAISIE, Information, Question, ZoneSaisie } from './dialogues'
 import { Cercle, CLASSE_CERCLE, CLASSE_RECTANGLE, CLASSE_TRIANGLE, Rectangle, Triangle } from './figures'
+import { CLASSE_FENETRE, Fenetre } from './fenetre'
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
 import { Animation, CLASSE_ANIMATION } from './animation'
 import { CLASSES_TEMOINS, Temoin } from './evenements'
@@ -29,7 +30,7 @@ import { CLASSE_PERSONNAGE, Personnage } from './personnage'
  * Pour ajouter un objet à Tangara : écrire son fichier sur le modèle de bouton.ts,
  * puis l'ajouter ici. L'aide, les suggestions et la liste des objets le trouvent toutes seules.
  */
-export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => Objet }[] = [
+export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[], ancien?: unknown) => Objet }[] = [
   { classe: CLASSE_PERSONNAGE, creer: (monde, [type = 'garçon']) => new Personnage(monde, type) },
   { classe: CLASSE_TEXTE, creer: (monde, [texte = '']) => new Texte(monde, texte) },
   { classe: CLASSE_BOUTON, creer: (monde, [texte = '']) => new Bouton(monde, texte) },
@@ -68,6 +69,7 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_AFFICHAGE_TABLEAU, creer: (monde, [colonnes = 0, lignes = 0]) => new AffichageTableau(monde, colonnes, lignes) },
   ...CLASSES_TEMOINS.map((classe) => ({ classe, creer: (monde: Monde) => new Temoin(monde, classe) })),
   { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
+  { classe: CLASSE_FENETRE, creer: (monde, [nom = null], ancien) => Fenetre.ouvrir(monde, nom, ancien) },
 ]
 
 export const FOURNIS: { nom: string; classe: Classe }[] = [

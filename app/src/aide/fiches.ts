@@ -247,6 +247,18 @@ const CHANGEMENTS: Record<string, Partial<PageAide>> = {
     aSavoir: ['Les fils se comptent à partir de 1.', 'Tous les nœuds d\'un arbre sont du même genre : un NoeudTableau n\'accepte pas un NoeudTexte comme fils.'],
     exemple: demo('notes = new Tableau(2);\nnotes.définirValeur(1, 15);\n\ndepart = new NoeudTableau(notes);\nsuite = new NoeudTableau();\ndepart.ajouterFils(suite);\ntangara.écrire("Nombre de fils : " + depart.récupérerNombreFils());\n\nchiffres = depart.récupérerContenu();\ntangara.écrire("Première note : " + chiffres.récupérerValeur(1));'),
   },
+  Fenêtre: {
+    intro: 'Une autre fenêtre s\'ouvre par-dessus, avec son propre écran. Tu peux y lancer un programme ou des commandes. Déplace-la par sa barre, et ferme-la avec sa croix.',
+    aSavoir: [
+      'Range l\'autre programme dans le même dossier que celui-ci.',
+      'Ton programme attend que celui de la fenêtre soit fini, puis il continue.',
+      'Les deux programmes partagent leurs variables : donne des noms différents à leurs objets.',
+      'Un cadre créé dans la fenêtre décide de sa taille.',
+      'Si une fenêtre de ce nom existe déjà, elle revient devant et le programme n\'est pas lancé une deuxième fois.',
+    ],
+    exemple: demo('autre = new Fenêtre();\nautre.exécuterCommande("minou = new Personnage(\\"chat\\")");\nautre.exécuterCommande("minou.définirPosition(60, 200)");\ntangara.attendre(600);\nautre.exécuterCommande("minou.avancer(200)");'),
+    inserer: 'autre = new Fenêtre();',
+  },
   BoutonFichier: {
     aSavoir: [
       'Dans la commande, le signe % entre guillemets est remplacé par le nom du fichier choisi.',

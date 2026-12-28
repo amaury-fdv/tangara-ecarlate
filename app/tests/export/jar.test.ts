@@ -11,6 +11,7 @@ import type { Annonce } from '../../src/moteur/protocole'
 import { arbresPourJar } from '../../src/principal/arbres'
 import { imagesPourJar } from '../../src/principal/images'
 import { contenuDuJar } from '../../src/principal/jar'
+import { programmesPourJar } from '../../src/principal/programmes'
 import { sonsPourJar } from '../../src/principal/sons'
 import { ecrireWav, lireWav } from '../../src/principal/wav'
 
@@ -35,7 +36,8 @@ beforeAll(async () => void (lecteur = await jarSansProgramme()), 60_000)
 
 const exporter = async (nom: string, programme: string, images = dossier) => {
   const chemin = join(dossier, `${nom}.jar`)
-  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...(await imagesPourJar(images, programme)), ...(await sonsPourJar(dossier, programme)), ...(await arbresPourJar(dossier, programme))]))
+  const { textes, entrees } = await programmesPourJar(dossier, programme)
+  writeFileSync(chemin, contenuDuJar(lecteur, nom, programme, [...entrees, ...(await imagesPourJar(images, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes))]))
   return chemin
 }
 
@@ -153,6 +155,22 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     expect(stdout).toContain('MESSAGES Où ?Ici|Ici|Ligne 1 : il n\'y a pas d\'arbre "rien.nod" dans ton dossier. Arbres trouvés : Été.nod.')
   }, 60_000)
 
+  test('une Fenêtre s\'ouvre avec son programme, ses clics, ses touches et ses questions, puis se ferme', async () => {
+    // Son image ne vient que si le texte de cet autre programme est lu à l'export.
+    writeFileSync(join(dossier, 'Été.tgr'), 'fond = new Image("foret"); b = new Bouton("Dedans"); b.définirPosition(200, 100); b.ajouterCommande("q.poser()"); q = new Question("Encore ?"); q.ajouterCommandeOui("tangara.écrire(\\"oui\\")"); k = new CommandesClavier(); k.ajouterCommande("a", "tangara.écrire(\\"touche\\")"); tangara.écrire(fond.récupérerLargeur());')
+    const programme = 'p = new Personnage("chat"); f = new Fenêtre("été"); g = new Fenêtre(); g.exécuterCommande("c = new Cadre()"); g.exécuterCommande("tangara.définirTitre(\\"Petite\\")"); h = new Bouton("Fermer"); h.définirPosition(300, 100); h.ajouterCommande("g.supprimer()");'
+    const image = join(process.env.TANGARA_CAPTURES ?? dossier, 'jar-fenetre.png')
+    const stdout = await ouvrir('fenetres', programme, 5, 475, 'fenetres:1', 'touche:a', 'clic:310,110', 'fenetres:2', `photo:${image}`, 'dans:Été:touche:a', 'dans:Été:clic:210,110', 'reponse:Oui', 'fermer:Été', 'fenetres:3', 'touche:a')
+    const [, a, b, c] = [0, 1, 2, 3].map((n) => new RegExp(`FENETRES ${n}(.*)`).exec(stdout)?.[1]?.trim())
+    const tailles = Object.fromEntries(a!.split(' ').map((t) => t.split('='))) as Record<string, string>
+    const [large, petite] = [tailles['Été'], tailles.Petite].map((t) => Number(t!.split('x')[0]))
+    expect(large! / petite!).toBeCloseTo(640 / 300, 1)
+    expect(b).toMatch(/^Été=\d+x\d+$/)
+    expect(c).toBe('')
+    const [largeurImage, ...suite] = /MESSAGES (.*)/.exec(stdout)![1]!.split('|')
+    expect(Number(largeurImage)).toBeGreaterThan(100)
+    expect(suite).toEqual(['touche', 'oui'])
+  }, 60_000)
   test('un long message se lit en entier, et un message répété ne s\'écrit qu\'une fois', async () => {
     const programme = 'for (i = 0; i < 23; i++) { tangara.écrire("La plus grande vitesse est 100."); } s = new Son("ce son porte un nom vraiment très long, bien plus long que la largeur de la petite fenêtre, et il continue encore un peu.wav");'
     expect(await ouvrir('long', programme, 5, 5)).toMatch(/MESSAGES La plus grande vitesse est 100\. {2}\(23 fois\)\|/)

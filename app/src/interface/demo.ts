@@ -1,4 +1,4 @@
-import type { Annonce, Dessin, Dialogue, ErreurAffichee, EtatMoteur, Geste } from '../moteur/protocole'
+import type { Annonce, Dessin, Dialogue, ErreurAffichee, EtatMoteur, FenetreOuverte, Geste } from '../moteur/protocole'
 import type { CreerMoteur, Moteur } from './application'
 
 export interface EtatDemo {
@@ -8,6 +8,7 @@ export interface EtatDemo {
   /** Erreur dans le code de la démo, avec sa ligne. */
   erreur: ErreurAffichee | null
   scene: Dessin[]
+  fenetres: FenetreOuverte[]
   dialogue: Dialogue | null
   clavier: boolean
   /** Dernier message écrit, ou ce qui n'a pas marché dans une commande essayée. */
@@ -26,7 +27,7 @@ export class Demo {
   private enAttente: string | null = null
 
   constructor(code: string, creerMoteur: CreerMoteur, surCode: (code: string) => void) {
-    this.etat = { code, marche: 'repos', ligne: null, erreur: null, scene: [], dialogue: null, clavier: false, dit: null }
+    this.etat = { code, marche: 'repos', ligne: null, erreur: null, scene: [], fenetres: [], dialogue: null, clavier: false, dit: null }
     this.surCode = surCode
     this.moteur = creerMoteur((annonce) => this.recevoir(annonce), (seul) => this.oublier(seul))
   }
@@ -84,7 +85,7 @@ export class Demo {
     if (annonce.genre === 'image') {
       if (annonce.programme !== this.numero) return
       const message = annonce.messages.findLast((m) => m.genre === 'message' || (m.genre === 'erreur' && !this.etat.erreur))
-      this.changer({ marche: annonce.etat, ligne: annonce.ligne, dialogue: annonce.dialogue, clavier: annonce.clavier, ...(annonce.scene ? { scene: annonce.scene } : {}), ...(message ? { dit: { texte: message.texte, erreur: message.genre === 'erreur' } } : {}) })
+      this.changer({ marche: annonce.etat, ligne: annonce.ligne, dialogue: annonce.dialogue, clavier: annonce.clavier, ...(annonce.scene ? { scene: annonce.scene, fenetres: annonce.fenetres ?? [] } : {}), ...(message ? { dit: { texte: message.texte, erreur: message.genre === 'erreur' } } : {}) })
     } else if (annonce.genre === 'finProgramme' && annonce.numero === this.numero) {
       const { enAttente } = this
       this.changer({ marche: 'repos', ligne: null, erreur: annonce.erreur })
@@ -99,6 +100,6 @@ export class Demo {
   private oublier(seul: boolean) {
     this.codeLance = null
     this.enAttente = null
-    this.changer({ marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, ...(seul ? { dit: { texte: 'Ce programme a demandé trop de mémoire. Vérifie que tes boucles s\'arrêtent bien.', erreur: true } } : {}) })
+    this.changer({ marche: 'repos', ligne: null, scene: [], fenetres: [], dialogue: null, clavier: false, ...(seul ? { dit: { texte: 'Ce programme a demandé trop de mémoire. Vérifie que tes boucles s\'arrêtent bien.', erreur: true } } : {}) })
   }
 }

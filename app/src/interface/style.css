@@ -269,6 +269,16 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .reponse > div { max-width: 88%; max-height: 100%; overflow: auto; padding: 16px 18px; color: var(--tx); background: var(--side); border: 1px solid var(--line); border-radius: 10px; }
 .reponse p { margin-bottom: 14px; font-size: 18px; font-weight: 600; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reponse > div > div { display: flex; justify-content: flex-end; gap: 8px; }
+/* Les fenêtres ouvertes par un programme. Entre elles, on peut cliquer sur ce qui est dessous. */
+.fenetres-programme { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
+.fenetres-programme.derriere { opacity: 0.25; }
+.fenetres-programme.derriere .fenetre-programme { pointer-events: none; }
+.fenetre-programme { position: absolute; left: 0; top: 0; pointer-events: auto; color: var(--tx); background: var(--side); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 12px 36px #0007; }
+.fenetre-programme > header { margin: 0; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 14px; cursor: move; touch-action: none; user-select: none; }
+.fenetre-programme > header h2 { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
+.fenetre-dedans { position: relative; display: grid; place-items: center; min-width: 240px; min-height: 140px; background: #11191d; }
+.fenetre-dedans > div:first-child { overflow: hidden; }
+.fenetre-dedans .objet.cadre { border: 0; }
 .objets-presents { padding: 14px 8px 16px; }
 .tangara .objets-presents .liste > button { align-items: baseline; gap: 12px; }
 .objets-presents .genre { flex: 1; }
@@ -386,7 +396,8 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .demo-code .fausse { background: #cd17132e; }
 .demo-code textarea { position: absolute; left: 18px; top: 14px; width: calc(100% - 38px); height: calc(100% - 28px); padding: 0; font: inherit; color: transparent; caret-color: var(--tx); background: transparent; border: 0; outline: 0; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .demo-code:focus-within { box-shadow: inset 0 0 0 2px var(--sky); }
-.demo-ecran { flex: 1 1 320px; min-width: 0; }
+.demo-ecran { position: relative; flex: 1 1 320px; min-width: 0; }
+.demo-ecran .fenetres-programme { position: absolute; }
 .demo-message { min-height: 48px; display: flex; align-items: center; padding: 9px 18px; border-top: 1px solid var(--line); }
 .reperes-coins { position: absolute; inset: 0; font-size: 14px; font-weight: 700; color: #13232a; }
 .reperes-coins span { position: absolute; }

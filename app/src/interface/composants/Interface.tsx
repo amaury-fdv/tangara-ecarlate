@@ -5,7 +5,7 @@ import { Centre } from './Centre'
 import { Bord } from './Colonnes'
 import { ContexteApplication, useApplication, useEtat } from './commun'
 import { Marque, pluriel, viserCommande } from './Console'
-import { EcranRange, PanneauEcran } from './Ecran'
+import { EcranRange, FenetresDuProgramme, PanneauEcran } from './Ecran'
 import { Entete, EnteteSimple } from './Entete'
 import { Avis, CadreManquant, Recherche, Renommer } from './Fenetres'
 import { BarreActivites, PanneauLateral } from './PanneauLateral'
@@ -44,6 +44,7 @@ function Fenetre() {
         {(simple || (surProgramme && !range)) && <PanneauEcran />}
         {!simple && surProgramme && range && <EcranRange />}
       </div>
+      <FenetresDuProgramme />
       <Pied />
       <Recherche />
       <Renommer />

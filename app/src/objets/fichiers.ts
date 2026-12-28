@@ -29,7 +29,7 @@ export function memeNom(connu: string, voulu: string, { fins }: Sorte): boolean 
 }
 
 /** Trouve un fichier du dossier du programme, ou explique ce qui ne va pas. */
-export function chercherFichier<F extends { nom: string; abimee?: true }>(connus: F[], nom: string, sorte: Sorte): F {
+export function chercherFichier<F extends { nom: string; abimee?: true }>(connus: F[], nom: string, sorte: Pick<Sorte, 'fins' | 'absent' | 'ranger' | 'trouves' | 'abime' | 'inconnu'>): F {
   const voulu = simplifier(nom)
   const fin = finDe(voulu)
   const essais = fin === null ? sorte.fins.map((f) => `${voulu}.${f}`) : [voulu]

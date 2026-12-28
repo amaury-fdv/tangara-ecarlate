@@ -1,10 +1,11 @@
 import { ficheParNom, type PageAide } from '../aide/fiches'
 import { IMAGES_DEMO } from '../aide/images'
+import { EXEMPLES } from './exemples'
 import { SONS_DEMO } from '../aide/sons'
 import { analyser, sansAccents } from '../langage'
 import { remettreEnRetrait } from '../langage/retrait'
 import { versErreurAffichee } from '../moteur/moteur'
-import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type ReponseArbre, type Annonce, type Demande, type DemandeArbre, type Geste, type SonAEnregistrer } from '../moteur/protocole'
+import { SON_MAX_MO, type Dessin, type DessinAEnregistrer, type Dialogue, type ErreurAffichee, type EtatMoteur, type FichierImage, type FichierSon, type MessageConsole, type ReponseArbre, type ReponseProgramme, type FenetreOuverte, type Annonce, type Demande, type DemandeArbre, type Geste, type SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
 import { enImage, photographier } from './photo'
@@ -85,6 +86,8 @@ export interface Etat {
   erreur: (ErreurAffichee & { chemin: string }) | null
   dit: string
   scene: Dessin[]
+  /** Les fenêtres ouvertes par le programme. La dernière est devant. */
+  fenetres: FenetreOuverte[]
   /** Mode construction : l'élève place les objets à la souris pendant que le programme attend. */
   construction: boolean
   /** Objet choisi en mode construction, ou point de l'écran dont on lit les coordonnées. */
@@ -153,7 +156,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: b
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', plein: false, largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
   recherche: null, renommage: null, cadreManquant: false, avis: null, joue: false, micro: false, etapesFaites: [],
 }
 
@@ -611,6 +614,10 @@ export class Application {
         const { nom, ecrire } = annonce.demande
         if (ecrire) arbres.set(nom, ecrire.contenu)
         moteur.demander({ genre: 'arbreFini', numero: annonce.numero, reponse: { contenu: ecrire ? null : arbres.get(nom) ?? null, existe: false, noms: [...arbres.keys()], probleme: null } })
+      } else if (annonce.genre === 'lireProgramme') {
+        const exemples = Object.values(EXEMPLES)
+        const nom = annonce.nom.replace(/(\.tgr)?$/i, '.tgr')
+        moteur.demander({ genre: 'programmeLu', numero: annonce.numero, reponse: { nom, contenu: exemples.find((e) => e.nom === nom)?.contenu ?? null, noms: exemples.map((e) => e.nom) } })
       } else recevoir(annonce)
     }, (seul) => {
       preparer()
@@ -744,6 +751,8 @@ export class Application {
       return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
     }
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
+    // Les programmes lancés dans une Fenêtre sont lus sur le disque.
+    if (/fen[êe]tre/i.test(programme.contenu)) await this.toutEnregistrer()
     const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
     if (!reponse) return
     if (!reponse.ok) return this.changer({ avis: reponse.message })
@@ -970,6 +979,15 @@ export class Application {
     if (ecrire && !reponse.probleme && !reponse.existe) await this.actualiserListe()
   }
 
+  /** Un programme pour une Fenêtre. S'il est ouvert dans un onglet, c'est ce que l'élève y voit qui compte. */
+  private async servirProgramme(numero: number, nom: string) {
+    const dossier = this.dossierLance
+    const lu = dossier === null ? null : await this.pont.lireAutreProgramme(dossier, nom)
+    const reponse: ReponseProgramme = lu?.ok ? lu.valeur : { nom, contenu: null, noms: [] }
+    const ouvert = lu?.ok && Object.values(this.etat.programmes).find((p) => p.dossier.startsWith(dossier!) && p.chemin.replaceAll('\\', '/') === `${dossier!.replaceAll('\\', '/')}/${reponse.nom}`)
+    this.moteur.demander({ genre: 'programmeLu', numero, reponse: ouvert ? { ...reponse, contenu: ouvert.contenu } : reponse })
+  }
+
   executer() {
     const programme = this.programmeActif
     if (!programme) return
@@ -1036,7 +1054,7 @@ export class Application {
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Prêt' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Prêt' })
   }
 
   // ----- Mode construction -----
@@ -1139,20 +1157,21 @@ export class Application {
   private recevoir(annonce: Annonce) {
     if (annonce.genre === 'image') {
       if (annonce.programme !== this.programmeLance && this.programmeLance) return
-      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, titre: annonce.titre, dialogue: annonce.dialogue, clavier: annonce.clavier, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
+      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, titre: annonce.titre, dialogue: annonce.dialogue, clavier: annonce.clavier, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}), ...(annonce.scene ? { fenetres: annonce.fenetres ?? [] } : {}) })
       const nouveau = this.aChoisir && annonce.scene?.find((d) => d.nom === this.aChoisir)
       if (nouveau) {
         this.aChoisir = null
         this.choisir(nouveau.id)
       }
       // Le programme attend une réponse : il faut la voir.
-      if (annonce.dialogue && this.etat.ecranRange) this.rangerEcran(false)
+      if (annonce.dialogue && !annonce.dialogue.fenetre && this.etat.ecranRange) this.rangerEcran(false)
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.noter(messages)
     } else if (this.servir(this.moteur, annonce, this.dossierLance)) return
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
     else if (annonce.genre === 'arbre') void this.servirArbre(annonce.numero, annonce.demande)
+    else if (annonce.genre === 'lireProgramme') void this.servirProgramme(annonce.numero, annonce.nom)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
       const erreur = annonce.erreur && this.erreurActuelle(annonce.erreur)
@@ -1277,7 +1296,7 @@ export class Application {
   /** `seul` : le programme s'est arrêté de lui-même, sans que l'élève l'ait demandé. */
   private moteurPerdu(seul: boolean) {
     this.dernierPlacement = 0
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
     if (seul) {
       this.noter([{ genre: 'erreur', texte: 'ce programme a demandé trop de mémoire : Tangara l\'a arrêté', aide: 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
       this.montrerBas('console')

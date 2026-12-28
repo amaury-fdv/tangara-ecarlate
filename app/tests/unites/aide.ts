@@ -2,7 +2,7 @@ import { Moteur } from '../../src/moteur/moteur'
 import { IMAGES_DEMO } from '../../src/aide/images'
 import { SONS_DEMO } from '../../src/aide/sons'
 import { resumer } from '../../src/objets/masque'
-import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, FichierChoisi, LectureSon, MessageConsole, SonAEnregistrer } from '../../src/moteur/protocole'
+import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, FichierChoisi, LectureSon, MessageConsole, SonAEnregistrer, FenetreOuverte } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
 export class Banc {
@@ -35,6 +35,9 @@ export class Banc {
   pellicule: ((x: number, y: number) => number) | null = () => 0xffffff
   /** Les fichiers .nod du dossier. */
   readonly arbres = new Map<string, string>()
+  /** Les autres programmes du dossier. */
+  readonly programmes = new Map([['deux-amis.tgr', 'milo = new Personnage("garçon"); tangara.attendre(600); milo.avancer(40);']])
+  fenetres: FenetreOuverte[] = []
   photos: Extract<Annonce, { genre: 'photo' }>[] = []
   gardees: string[] = []
   /** Le fichier choisi avec un BoutonFichier, ou null si l'élève annule. Les choix demandés : vrai pour enregistrer. */
@@ -80,6 +83,7 @@ export class Banc {
       this.choix.push(a.enregistrer)
       this.moteur.recevoir({ genre: 'fichierChoisi', numero: a.numero, choix: this.fichier })
     }
+    else if (a.genre === 'lireProgramme') this.moteur.recevoir({ genre: 'programmeLu', numero: a.numero, reponse: { nom: a.nom, contenu: this.programmes.get(a.nom) ?? null, noms: [...this.programmes.keys()] } })
     else if (a.genre === 'arbre') {
       const { nom, ecrire } = a.demande
       const existe = ecrire !== null && !ecrire.remplacer && this.arbres.has(nom)
@@ -96,7 +100,7 @@ export class Banc {
       this.ligne = a.ligne
       this.journal.push(...a.messages)
       this.messages.push(...a.messages.filter((m) => m.genre !== 'avertissement' && !m.texte.startsWith('Programme terminé')).map((m) => m.texte))
-      if (a.scene) this.scene = a.scene
+      if (a.scene) [this.scene, this.fenetres] = [a.scene, a.fenetres ?? []]
       if (a.sons) this.sons = a.sons
       if (a.dialogue && a.dialogue.id !== this.dialogue) this.dialogues.push(a.dialogue.texte)
       this.dialogue = a.dialogue?.id ?? null

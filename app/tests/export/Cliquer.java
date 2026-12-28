@@ -70,7 +70,17 @@ public class Cliquer {
   }
 
   private static void faire(Component ecran, String genre, String valeur) {
-    if (genre.equals("debrancher")) {
+    if (genre.equals("dans")) {
+      // Un geste dans une Fenêtre : « dans:titre:clic:40,30 ».
+      String[] suite = valeur.split(":", 3);
+      faire(volet(suite[0]).getContentPane().getComponent(0), suite[1], suite[2]);
+    } else if (genre.equals("fermer")) {
+      volet(valeur).dispatchEvent(new java.awt.event.WindowEvent(volet(valeur), java.awt.event.WindowEvent.WINDOW_CLOSING));
+    } else if (genre.equals("fenetres")) {
+      StringBuilder liste = new StringBuilder("FENETRES " + valeur);
+      for (Window w : Window.getWindows()) if (w.isShowing() && w instanceof JDialog) liste.append(" ").append(((JDialog) w).getTitle()).append("=").append(((JDialog) w).getContentPane().getWidth()).append("x").append(((JDialog) w).getContentPane().getHeight());
+      System.out.println(liste);
+    } else if (genre.equals("debrancher")) {
       // Ce faux micro s'arrête quand on interrompt son fil.
       for (Thread t : Thread.getAllStackTraces().keySet()) if (t.getName().equals("micro")) t.interrupt();
     } else if (genre.equals("micro")) {
@@ -118,6 +128,11 @@ public class Cliquer {
         if (bouton != null) bouton.doClick();
       }
     }
+  }
+
+  private static JDialog volet(String titre) {
+    for (Window w : Window.getWindows()) if (w.isShowing() && w instanceof JDialog && ((JDialog) w).getTitle().equals(titre)) return (JDialog) w;
+    throw new IllegalStateException("Pas de fenêtre " + titre);
   }
 
   private static <T extends Component> T trouver(Container c, Class<T> genre, String texte) {

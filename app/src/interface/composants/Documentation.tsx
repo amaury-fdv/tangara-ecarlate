@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CATEGORIES, essai, ficheParNom, type Commande, type PageAide } from '../../aide/fiches'
 import { FICHE } from '../application'
 import { Code, useApplication } from './commun'
-import { Scene } from './Ecran'
+import { Fenetres, Scene } from './Ecran'
 
 export function DessinFiche({ dessin, taille }: { dessin: string; taille: number }) {
   return (
@@ -131,7 +131,8 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
           </div>
         </div>
         <div ref={ecran} className="demo-ecran">
-          <Scene scene={etat.scene} agir={demo.agir} dialogue={etat.dialogue} clavier={etat.clavier} fond={fiche.reperes && <ReperesCoins />} />
+          <Scene scene={etat.scene} agir={demo.agir} dialogue={etat.dialogue?.fenetre ? null : etat.dialogue} clavier={etat.clavier} fond={fiche.reperes && <ReperesCoins />} />
+          <Fenetres fenetres={etat.fenetres} dialogue={etat.dialogue} agir={demo.agir} />
         </div>
       </div>
       <p role="status" className={`demo-message ${erreur || dit?.erreur ? 'alerte' : ''}`}>

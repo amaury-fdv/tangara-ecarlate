@@ -11,7 +11,11 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
@@ -26,11 +30,14 @@ import javax.swing.WindowConstants;
 public class Fenetre extends JFrame {
   private static final int MESSAGES_MAX = 500;
   /** Le programme place son Cadre en plusieurs commandes : on attend qu'il ait fini avant de changer la fenêtre. */
-  private static final int ATTENTE_CADRE_MS = 200;
-  private final Ecran ecran = new Ecran();
+  static final int ATTENTE_CADRE_MS = 200;
+  private final Ecran ecran = new Ecran(0);
   private final JTextArea texte = new JTextArea(5, 20);
   private final JScrollPane bas = new JScrollPane(texte);
   private final Deque<String> messages = new ArrayDeque<>();
+  /** Les fenêtres ouvertes par le programme, avec leur numéro. */
+  private final Map<Integer, Volet> volets = new HashMap<>();
+  private int devant;
   private String dernier;
   private int fois;
   private boolean erreurMontree;
@@ -70,12 +77,25 @@ public class Fenetre extends JFrame {
     add(bas, BorderLayout.SOUTH);
     setMinimumSize(new Dimension(200, 150));
     cadrage.setRepeats(false);
-    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle, this::repondre, ecran::montrerMicro, this::choisir));
+    ecran.demarrer(new Moteur(this::montrer, this::montrerFenetres, this::ajouter, this::expliquer, this::setTitle, this::repondre, ecran::montrerMicro, this::choisir));
   }
 
   private void montrer(List<Dessin> dessins) {
     ecran.montrer(dessins);
     if (!voulue().equals(taille)) cadrage.start();
+  }
+
+  /** La dernière est devant. */
+  private void montrerFenetres(List<Moteur.Ouverte> ouvertes) {
+    Set<Integer> fermees = new HashSet<>(volets.keySet());
+    for (Moteur.Ouverte o : ouvertes) {
+      fermees.remove(o.id);
+      volets.computeIfAbsent(o.id, id -> new Volet(this, id, volets.size(), echelle, ecran.moteur())).montrer(o.titre, o.dessins);
+    }
+    for (int id : fermees) volets.remove(id).fermer();
+    int dernier = ouvertes.isEmpty() ? 0 : ouvertes.get(ouvertes.size() - 1).id;
+    if (dernier != devant && dernier != 0 && volets.get(dernier).isVisible() && !volets.get(dernier).isActive()) volets.get(dernier).toFront();
+    devant = dernier;
   }
 
   private Dimension voulue() {
@@ -124,7 +144,9 @@ public class Fenetre extends JFrame {
     if (d.id == dernierDialogue) return;
     dernierDialogue = d.id;
     cadrer();
-    ecran.moteur().repondre(d.id, Boite.demander(this, d.texte, d.boutons));
+    Volet volet = volets.get(d.fenetre);
+    if (volet != null) volet.cadrer();
+    ecran.moteur().repondre(d.id, Boite.demander(volet == null ? this : volet, d.texte, d.boutons));
   }
 
   /** Une seule boîte : une erreur dans une boucle ne doit pas en ouvrir cent. Elle n'arrête rien : les messages suivants arrivent, et le programme peut continuer. */

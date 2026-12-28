@@ -37,6 +37,7 @@ class Moteur {
     return t;
   });
   private final Consumer<List<Dessin>> montrer;
+  private final Consumer<List<Ouverte>> montrerFenetres;
   private final Consumer<String> ecrire;
   private final Consumer<String> expliquer;
   private final Consumer<String> nommer;
@@ -49,9 +50,10 @@ class Moteur {
   private Scriptable squelettes;
   private ScheduledFuture<?> suite;
 
-  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro, Function<Boolean, File> choisir) {
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<List<Ouverte>> montrerFenetres, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer, Consumer<Dialogue> demanderReponse, Consumer<Boolean> montrerMicro, Function<Boolean, File> choisir) {
     sons = new Sons(ouvert -> EventQueue.invokeLater(() -> montrerMicro.accept(ouvert)), () -> fermerMicro("Le micro ne répond plus. Ce qui a été enregistré avant est gardé."));
     this.montrer = montrer;
+    this.montrerFenetres = montrerFenetres;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
     this.nommer = nommer;
@@ -60,14 +62,31 @@ class Moteur {
     dansLeFil(this::demarrer);
   }
 
+  /** Une fenêtre ouverte par le programme, et ce qu'elle montre. */
+  static class Ouverte {
+    final int id;
+    final String titre;
+    final List<Dessin> dessins;
+
+    Ouverte(Scriptable f, Scriptable squelettes) {
+      id = (int) nombre(f, "id");
+      titre = texte(f, "titre");
+      dessins = Dessin.lire((NativeArray) ScriptableObject.getProperty(f, "scene"), squelettes);
+    }
+  }
+
   /** Une petite fenêtre qui attend une réponse. */
   static class Dialogue {
+    /** La Fenêtre qui pose la question, ou 0. */
+    final int fenetre;
     final int id;
     final String texte;
     final String[] boutons;
 
     Dialogue(Scriptable d) {
       id = (int) nombre(d, "id");
+      Object de = ScriptableObject.getProperty(d, "fenetre");
+      fenetre = de instanceof Number ? ((Number) de).intValue() : 0;
       texte = texte(d, "texte");
       NativeArray noms = (NativeArray) ScriptableObject.getProperty(d, "boutons");
       boutons = new String[(int) noms.getLength()];
@@ -87,8 +106,8 @@ class Moteur {
   }
 
   /** Le nom d'une touche contient n'importe quelle lettre : il passe par une variable, jamais par le texte de la demande. */
-  void touche(String nom, boolean appuyee) {
-    demander("{genre:'touche',touche:String(valeur),appuyee:" + appuyee + "}", nom);
+  void touche(String nom, boolean appuyee, int fenetre) {
+    demander("{genre:'touche',touche:String(valeur),appuyee:" + appuyee + ",fenetre:" + fenetre + "}", nom);
   }
 
   void saisir(int objet, String texte, boolean valide) {
@@ -102,6 +121,14 @@ class Moteur {
   /** Voir EtapeSouris dans protocole.ts. */
   void souris(int objet, String etape, double x, double y) {
     demander("{genre:'souris',objet:" + objet + ",etape:'" + etape + "',x:" + x + ",y:" + y + "}");
+  }
+
+  void fermerFenetre(int fenetre) {
+    demander("{genre:'fermerFenetre',fenetre:" + fenetre + "}");
+  }
+
+  void passerDevant(int fenetre) {
+    demander("{genre:'fenetreDevant',fenetre:" + fenetre + "}");
   }
 
   void repondre(int dialogue, int choix) {
@@ -305,6 +332,33 @@ class Moteur {
     });
   }
 
+  /** Un autre programme pour une Fenêtre. Même règle que « chercher » dans programmes.ts. */
+  private void lireProgramme(int numero, String nom) {
+    dansLeFil(c -> {
+      String voulu = simplifier(nom.trim().replace('\\', '/'));
+      if (!voulu.endsWith(".tgr")) voulu += ".tgr";
+      String seul = voulu.substring(voulu.lastIndexOf('/') + 1);
+      ScriptableObject.putProperty(portee, "programmes", lire("programmes.json"));
+      NativeArray connus = (NativeArray) c.evaluateString(portee, "JSON.parse(String(programmes))", "programmes", 1, null);
+      Scriptable trouve = null;
+      for (Object o : connus) {
+        String connu = simplifier(texte((Scriptable) o, "nom"));
+        if (connu.equals(voulu)) {
+          trouve = (Scriptable) o;
+          break;
+        }
+        if (trouve == null && connu.substring(connu.lastIndexOf('/') + 1).equals(seul)) trouve = (Scriptable) o;
+      }
+      Scriptable reponse = c.newObject(portee);
+      ScriptableObject.putProperty(reponse, "nom", trouve == null ? nom : texte(trouve, "nom"));
+      ScriptableObject.putProperty(reponse, "contenu", trouve == null ? null : lire(texte(trouve, "source")));
+      ScriptableObject.putProperty(reponse, "noms", c.newArray(portee, connus.stream().map(o -> texte((Scriptable) o, "nom")).toArray()));
+      ScriptableObject.putProperty(portee, "valeur", reponse);
+      c.evaluateString(portee, "moteur.recevoir({ genre: 'programmeLu', numero: " + numero + ", reponse: valeur })", "demande", 1, null);
+      avancer(c);
+    });
+  }
+
   /** Lit ou écrit un fichier .nod. À côté du .jar, il passe avant celui qui est dedans : le programme a pu l'enregistrer une autre fois. */
   private void arbre(int numero, Scriptable demande) {
     String nom = texte(demande, "nom");
@@ -395,6 +449,7 @@ class Moteur {
     if (texte(annonce, "genre").equals("garderPhoto")) Images.garder(texte(annonce, "source"), ((Cliche) ScriptableObject.getProperty(annonce, "pixels")).image);
     if (texte(annonce, "genre").equals("choisirFichier")) choisirFichier((int) nombre(annonce, "numero"), Boolean.TRUE.equals(ScriptableObject.getProperty(annonce, "enregistrer")));
     if (texte(annonce, "genre").equals("arbre")) arbre((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "demande"));
+    if (texte(annonce, "genre").equals("lireProgramme")) lireProgramme((int) nombre(annonce, "numero"), texte(annonce, "nom"));
     if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
     if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
     if (!texte(annonce, "genre").equals("image")) return;
@@ -407,13 +462,19 @@ class Moteur {
     Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");
     List<Dessin> dessins = scene instanceof NativeArray ? Dessin.lire((NativeArray) scene, squelettes) : null;
+    var fenetres = new java.util.ArrayList<Ouverte>();
+    Object ouvertes = ScriptableObject.getProperty(annonce, "fenetres");
+    if (ouvertes instanceof NativeArray) for (Object f : (NativeArray) ouvertes) fenetres.add(new Ouverte((Scriptable) f, squelettes));
     Object ouvert = ScriptableObject.getProperty(annonce, "dialogue");
     Dialogue dialogue = ouvert instanceof Scriptable ? new Dialogue((Scriptable) ouvert) : null;
     var messages = new java.util.ArrayList<String[]>();
     for (Object m : (NativeArray) ScriptableObject.getProperty(annonce, "messages")) messages.add(new String[] {texte((Scriptable) m, "genre"), texte((Scriptable) m, "texte")});
     EventQueue.invokeLater(() -> {
       if (titre != null) nommer.accept(titre.toString());
-      if (dessins != null) montrer.accept(dessins);
+      if (dessins != null) {
+        montrer.accept(dessins);
+        montrerFenetres.accept(fenetres);
+      }
       imageAffichee();
       for (String[] m : messages) {
         if (m[0].equals("message")) ecrire.accept(m[1]);

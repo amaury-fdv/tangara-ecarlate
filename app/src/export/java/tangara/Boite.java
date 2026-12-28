@@ -3,6 +3,7 @@ package tangara;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -10,6 +11,7 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Window;
 import java.awt.event.KeyEvent;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -27,8 +29,8 @@ class Boite extends JDialog {
   private static final int HAUTEUR_MAX = 320;
   private int choix;
 
-  private Boite(Frame parent, String texte, String[] boutons) {
-    super(parent, parent.getTitle(), true);
+  private Boite(Window parent, String titre, String texte, String[] boutons) {
+    super(parent, titre, ModalityType.APPLICATION_MODAL);
     // Fermer sans choisir compte comme le dernier bouton : « Non », ou « OK ».
     choix = boutons.length - 1;
     JPanel fond = new JPanel(new BorderLayout(0, 18));
@@ -71,8 +73,9 @@ class Boite extends JDialog {
   }
 
   /** Pose la question et attend. Renvoie le numéro du bouton choisi. */
-  static int demander(Frame parent, String texte, String[] boutons) {
-    Boite boite = new Boite(parent, texte, boutons);
+  static int demander(Window parent, String texte, String[] boutons) {
+    String titre = parent instanceof Frame ? ((Frame) parent).getTitle() : ((Dialog) parent).getTitle();
+    Boite boite = new Boite(parent, titre, texte, boutons);
     boite.setVisible(true);
     return boite.choix;
   }

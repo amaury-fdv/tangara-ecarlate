@@ -12,6 +12,8 @@ interface Lieu {
 
 interface Tache {
   genre: 'programme' | 'commande' | 'evenement'
+  /** L'écran où apparaissent les objets qu'elle crée. */
+  monde: Monde
   numero: number
   source: string
   execution: Execution
@@ -75,6 +77,10 @@ export class Moteur {
   /** Ce qu'il faut faire quand l'interface répondra. */
   private readonly suites = new Map<number, (reponse: any) => void>()
   private readonly monde: Monde
+  /** L'écran de la tâche qui s'exécute. */
+  private mondeCourant: Monde
+  /** Le nom de chaque programme lancé dans une fenêtre, avec son texte pour clé. */
+  private readonly charges = new Map<string, string>()
   private readonly interprete: Interprete
   private readonly horloge: () => number
   private readonly annoncer: (annonce: Annonce) => void
@@ -88,17 +94,17 @@ export class Moteur {
       ecrire,
       avertir: this.avertir,
       reinitialiser: () => (this.reinitialisationDemandee = true),
-      lancer: (commandes, afficher, avant) => {
+      lancer: (monde, commandes, afficher, avant) => {
         for (const commande of commandes) {
           if (afficher) this.ajouterMessage({ genre: 'commande', texte: commande, ligne: this.ligneDeCommande(commande) })
-          this.lancer('evenement', commande, 0, 0, avant)
+          this.lancer('evenement', commande, { monde, avant })
         }
       },
-      enchainer: (commandes) => {
+      enchainer: (monde, commandes) => {
         const lancees: Tache[] = []
         for (const commande of commandes) {
           const precedente = lancees.at(-1)
-          const tache = this.lancer('evenement', commande, 0, 0, null, ENCHAINEES_MAX)
+          const tache = this.lancer('evenement', commande, { monde, max: ENCHAINEES_MAX })
           if (!tache) continue
           if (precedente) tache.finie = () => !this.taches.includes(precedente)
           lancees.push(tache)
@@ -109,7 +115,7 @@ export class Moteur {
       nomDe: (objet) => this.interprete.nomDe(objet),
       lireMasque: (image, couleur, suite) => this.annoncer({ genre: 'masque', numero: this.attendre(suite), image, couleur }),
       enregistrerSon: (son, suite) => this.annoncer({ genre: 'enregistrerSon', numero: this.attendre(suite), son }),
-      photographier: (zone, suite) => this.annoncer({ genre: 'photo', numero: this.attendre(suite), zone, scene: this.scene() }),
+      photographier: (monde, zone, suite) => this.annoncer({ genre: 'photo', numero: this.attendre(suite), zone, scene: this.scene(monde) }),
       garderPhoto: (nom, largeur, hauteur, pixels) => {
         // La démo d'une fiche et le programme ont chacun leur moteur : l'heure évite de donner deux fois la même source.
         const source = `${nom}-${Math.round(this.horloge() * 1000)}`
@@ -118,12 +124,26 @@ export class Moteur {
       },
       choisirFichier: (enregistrer, suite) => this.annoncer({ genre: 'choisirFichier', numero: this.attendre(suite), enregistrer }),
       fichierArbre: (demande, suite) => this.annoncer({ genre: 'arbre', numero: this.attendre(suite), demande }),
+      lireProgramme: (nom, suite) => this.annoncer({ genre: 'lireProgramme', numero: this.attendre(suite), nom }),
+      charger: (monde, nom, source) => {
+        this.charges.set(source, nom)
+        const tache = this.lancer('evenement', source, { monde, max: ENCHAINEES_MAX })
+        return () => !tache || !this.taches.includes(tache)
+      },
+      abandonner: (monde) => {
+        const abandonnees = this.taches.filter((t) => t.monde === monde)
+        this.taches = this.taches.filter((t) => t.monde !== monde)
+        // Celle qui ferme sa propre fenêtre s'arrête à la fin de son pas.
+        for (const t of abandonnees) if (t !== this.courante) t.execution.return()
+      },
       ouvrirMicro: (suite) => this.annoncer({ genre: 'micro', numero: this.attendre(suite), etape: 'commencer' }),
       fermerMicro: (suite) => this.annoncer(suite ? { genre: 'micro', numero: this.attendre(suite), etape: 'finir' } : { genre: 'micro', numero: 0, etape: 'abandonner' }),
     })
+    this.mondeCourant = this.monde
+    const moteur = this
     this.interprete = new Interprete({
-      classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
-      objets: Object.fromEntries(FOURNIS.map((f) => [sansAccents(f.nom), { classe: f.classe, monde: this.monde, interprete: () => this.interprete }])),
+      classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs, _, ancien) => o.creer(this.mondeCourant, valeurs, ancien) }])),
+      objets: Object.fromEntries(FOURNIS.map((f) => [sansAccents(f.nom), { classe: f.classe, get monde() { return moteur.mondeCourant }, interprete: () => this.interprete }])),
       ecrire,
       remplacer: (nom, ancien) => {
         // Un objet que l'élève n'a jamais vu, comme Minuteur, ne manque à personne.
@@ -141,11 +161,11 @@ export class Moteur {
         this.toutEffacer()
         this.programme = demande.numero
         this.sourceProgramme = demande.source
-        this.lancer('programme', demande.source, demande.numero, demande.images)
+        this.lancer('programme', demande.source, demande)
         return
       case 'commande':
         this.enPause = false
-        this.lancer('commande', demande.source, demande.numero, demande.images)
+        this.lancer('commande', demande.source, demande)
         return
       case 'images':
         if (demande.numero < this.imagesRecues) return
@@ -187,6 +207,15 @@ export class Moteur {
         return
       case 'fichierChoisi':
         this.repondre(demande.numero, demande.choix)
+        return
+      case 'programmeLu':
+        this.repondre(demande.numero, demande.reponse)
+        return
+      case 'fermerFenetre':
+        this.monde.fenetre(demande.fenetre)?.fermer()
+        return
+      case 'fenetreDevant':
+        this.monde.fenetre(demande.fenetre)?.montrer()
         return
       case 'arbreFini':
         if (this.suites.has(demande.numero) && demande.reponse.probleme) this.ajouterMessage({ genre: 'erreur', texte: demande.reponse.probleme })
@@ -231,7 +260,8 @@ export class Moteur {
         return
       case 'clic': {
         if (this.enPause || this.construction) return
-        this.monde.lancer(this.monde.chercher(demande.objet)?.clic?.() ?? [], false)
+        const objet = this.monde.chercher(demande.objet) as ObjetPlace | undefined
+        objet?.monde.lancer(objet.clic?.() ?? [], false)
         return
       }
       case 'souris':
@@ -242,7 +272,7 @@ export class Moteur {
       case 'touche':
         // Une touche relâchée pendant une pause est quand même relâchée.
         if (demande.appuyee && (this.enPause || this.construction)) return
-        for (const clavier of this.monde.claviers) demande.appuyee ? clavier.appuyer(demande.touche) : clavier.relacher(demande.touche)
+        for (const clavier of (demande.fenetre ? this.monde.fenetre(demande.fenetre) : this.monde)?.claviers ?? []) demande.appuyee ? clavier.appuyer(demande.touche) : clavier.relacher(demande.touche)
         return
       case 'saisie':
         this.monde.chercher(demande.objet)?.saisir?.(demande.texte, demande.valide && !this.enPause && !this.construction)
@@ -276,8 +306,8 @@ export class Moteur {
     return this.prochainDelai()
   }
 
-  private scene() {
-    return this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
+  private scene = (monde: Monde) => {
+    return monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(monde.chercher(d.id)!) }))
   }
 
   /** Garde ce qu'il faudra faire, et renvoie le numéro de la question à poser à l'interface. */
@@ -292,13 +322,13 @@ export class Moteur {
     suite?.(reponse)
   }
 
-  private lancer(genre: Tache['genre'], source: string, numero: number, images = 0, avant: (() => void) | null = null, max = TACHES_MAX): Tache | null {
+  private lancer(genre: Tache['genre'], source: string, { numero = 0, images = 0, avant = null, max = TACHES_MAX, monde = this.monde }: { numero?: number; images?: number; avant?: (() => void) | null; max?: number; monde?: Monde }): Tache | null {
     if (this.taches.length >= max) return null
     try {
-      const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme', valeursPermises: genre === 'commande' })
+      const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' && !this.charges.has(source), valeursPermises: genre === 'commande' })
       const derniere = programme.instructions.at(-1)
       const donneValeur = derniere?.genre === 'expression' && !['affectation', 'increment', 'nouveau'].includes(derniere.expression.genre)
-      const tache: Tache = { genre, donneValeur, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, lieu: { source, position: 0 }, avant, ligne: null }
+      const tache: Tache = { genre, monde, donneValeur, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, lieu: { source, position: 0 }, avant, ligne: null }
       this.taches.push(tache)
       return tache
     } catch (erreur) {
@@ -309,11 +339,14 @@ export class Moteur {
 
   private poursuivre(tache: Tache) {
     this.courante = tache
+    this.mondeCourant = tache.monde
     this.interprete.sourceCourante = tache.lieu.source
     this.interprete.positionCourante = tache.lieu.position
     this.continuer(tache)
     tache.lieu = this.lieu()
     this.courante = null
+    // Finie, ou sa fenêtre vient de se fermer.
+    if (!this.taches.includes(tache)) tache.execution.return()
   }
 
   private lieu = (): Lieu => ({ source: this.interprete.sourceCourante, position: this.interprete.positionCourante })
@@ -353,18 +386,20 @@ export class Moteur {
   private signaler(erreur: unknown, tache: Pick<Tache, 'genre' | 'source' | 'numero'>, position = 0) {
     const affichee = versErreurAffichee(erreur, tache.source, position)
     const source = (erreur instanceof ErreurTangara && erreur.source) || tache.source
+    const fichier = this.charges.get(source)
+    const ici = fichier ? `Dans ${fichier}, ligne` : 'Ligne'
     const dans = source === this.sourceProgramme ? 'programme' : tache.genre === 'commande' ? 'commande' : null
-    const ligne = dans === 'programme' ? affichee.ligne : tache.genre === 'evenement' ? this.ligneDeCommande(tache.source) : null
+    const ligne = dans === 'programme' ? affichee.ligne : tache.genre === 'evenement' && !fichier ? this.ligneDeCommande(tache.source) : null
     const details = { aide: affichee.aide, erreur: affichee, ligne, dans, ...(tache.genre === 'commande' ? { essai: tache.numero } : {}) } as const
     if (tache.genre === 'programme') {
       this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: affichee })
-      this.ajouterMessage({ genre: 'erreur', texte: `Ligne ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}`, ...details })
+      this.ajouterMessage({ genre: 'erreur', texte: `${ici} ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}`, ...details })
     } else if (tache.genre === 'commande') {
       this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: affichee })
       this.ajouterMessage({ genre: 'erreur', texte: `${affichee.titre}. ${affichee.aide}`, ...details })
     } else {
       // Un minuteur répète la même erreur sans fin : une fois suffit.
-      const texte = `Dans la commande ${tache.source} : ${affichee.titre}. ${affichee.aide}`
+      const texte = `${fichier ? `${ici} ${affichee.ligne}` : `Dans la commande ${tache.source}`} : ${affichee.titre}. ${affichee.aide}`
       if (texte !== this.derniereErreur) this.ajouterMessage({ genre: 'erreur', texte, ...details })
       this.derniereErreur = texte
     }
@@ -390,6 +425,7 @@ export class Moteur {
     this.derniereErreur = ''
     this.sourceProgramme = ''
     this.avertis.clear()
+    this.charges.clear()
   }
 
   private reinitialiser() {
@@ -468,11 +504,9 @@ export class Moteur {
     if (this.imageEnAttente || (etat === this.dernierEtat && ligne === this.derniereLigne && this.messages.length === 0 && !this.monde.change && !sonsChangent)) return
     const messages = this.messages.map((m) => this.preparer(m))
     if (this.messagesIgnores > 0) messages.unshift({ genre: 'info', texte: `(${this.messagesIgnores} messages plus anciens ne sont pas affichés)` })
-    let scene = null
-    if (this.monde.change) {
-      scene = this.scene()
-    }
-    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0, sons: sonsChangent ? ecoutes.lectures(this.monde.temps, silence) : null })
+    const scene = this.monde.change ? this.scene(this.monde) : null
+    const fenetres = scene ? this.monde.fenetres(this.scene) : []
+    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ...(fenetres.length ? { fenetres } : {}), ligne, titre: this.monde.titre, dialogue: this.monde.dialogue(), clavier: this.monde.claviers.size > 0, sons: sonsChangent ? ecoutes.lectures(this.monde.temps, silence) : null })
     this.messages = []
     this.messagesIgnores = this.lettres = 0
     this.monde.change = false

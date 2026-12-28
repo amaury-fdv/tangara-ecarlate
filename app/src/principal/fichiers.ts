@@ -69,8 +69,8 @@ function enFile<T>(cle: string, action: () => Promise<T>): Promise<T> {
 /**
  * Écrit à côté puis remplace d'un seul coup : après une coupure de courant,
  * le fichier contient soit l'ancien texte, soit le nouveau, jamais un mélange.
+ * `octets` peut être une fonction, appelée quand c'est le tour de cette écriture.
  */
-/** `octets` peut être une fonction, appelée quand c'est le tour de cette écriture. */
 export function ecrireSurement(chemin: string, octets: Buffer | (() => Promise<Buffer>)): Promise<void> {
   return enFile(chemin, async () => {
     const cible = await fs.realpath(chemin).catch(() => chemin)

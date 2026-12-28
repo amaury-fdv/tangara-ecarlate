@@ -30,7 +30,7 @@ export type Demande =
   | { genre: 'vue'; largeur: number; hauteur: number }
   | { genre: 'clic'; objet: number }
   /** Une touche du clavier, avec le nom que l'élève lui donne : « gauche », « espace », « a ». */
-  | { genre: 'touche'; touche: string; appuyee: boolean }
+  | { genre: 'touche'; touche: string; appuyee: boolean; /** Null ou absente : l'écran du programme. */ fenetre?: number | null }
   /** L'élève a changé le texte d'une ZoneSaisie. `valide` : il a appuyé sur Entrée. */
   | { genre: 'saisie'; objet: number; texte: string; valide: boolean }
   /** Un trait à la souris sur une feuille : des points « x,y » séparés par des espaces, depuis son coin en haut à gauche. */
@@ -43,6 +43,11 @@ export type Demande =
   | { genre: 'photoPrise'; numero: number; pixels: Pixels | null }
   /** Réponse à « choisirFichier ». Null si l'élève a annulé. */
   | { genre: 'fichierChoisi'; numero: number; choix: FichierChoisi | null }
+  /** Réponse à « lireProgramme ». */
+  | { genre: 'programmeLu'; numero: number; reponse: ReponseProgramme }
+  /** L'élève ferme une fenêtre ouverte par le programme, ou clique dedans. */
+  | { genre: 'fermerFenetre'; fenetre: number }
+  | { genre: 'fenetreDevant'; fenetre: number }
   /** Réponse à « arbre ». */
   | { genre: 'arbreFini'; numero: number; reponse: ReponseArbre }
   /** Le bouton choisi dans la petite fenêtre affichée. */
@@ -51,10 +56,30 @@ export type Demande =
   | { genre: 'imageAffichee' }
 
 /** Ce que l'élève fait dans l'écran de Tangara. */
-export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'tracer' | 'souris' | 'repondre' }>
+export type Geste = Extract<Demande, { genre: 'clic' | 'touche' | 'saisie' | 'tracer' | 'souris' | 'repondre' | 'fermerFenetre' | 'fenetreDevant' }>
 
 /** Le bouton est appuyé, la souris bouge avec le bouton appuyé, le bouton est relâché. */
 export type EtapeSouris = 'appui' | 'glisse' | 'fin'
+
+/** Un programme à lancer dans une autre fenêtre. `noms` : ceux du dossier, pour aider l'élève. `contenu` : null s'il n'existe pas ou ne peut pas être lu. */
+export interface ReponseProgramme {
+  nom: string
+  contenu: string | null
+  noms: string[]
+}
+
+/** Une fenêtre ouverte par le programme, avec son propre écran. `x`, `y`, `largeur` et `hauteur` : ce qu'elle en montre, c'est-à-dire son plus grand Cadre, ou tout. */
+export interface FenetreOuverte {
+  id: number
+  titre: string
+  x: number
+  y: number
+  largeur: number
+  hauteur: number
+  /** Son programme écoute le clavier. */
+  clavier: boolean
+  scene: Dessin[]
+}
 
 export interface FichierImage {
   /** Depuis le dossier du programme : « chateau.png » ou « Images/chateau.png ». */
@@ -156,6 +181,8 @@ export interface DessinAEnregistrer {
 
 /** Une petite fenêtre au milieu de l'écran, qui attend une réponse. */
 export interface Dialogue {
+  /** La fenêtre qui pose la question. Null ou absente : l'écran du programme. */
+  fenetre?: number | null
   id: number
   texte: string
   boutons: string[]
@@ -255,6 +282,8 @@ export type Annonce =
       clavier: boolean
       /** Null si rien n'a bougé depuis la dernière image. */
       scene: Dessin[] | null
+      /** Change en même temps que `scene`. La dernière est devant. Absente s'il n'y en a pas. */
+      fenetres?: FenetreOuverte[]
       /**
        * Tous les sons qui doivent s'entendre : les autres se taisent, ceux qui sont déjà commencés continuent.
        * Null si rien n'a changé.
@@ -272,6 +301,8 @@ export type Annonce =
   /** Ouvre la fenêtre de l'ordinateur pour ouvrir ou enregistrer un fichier. */
   | { genre: 'choisirFichier'; numero: number; enregistrer: boolean }
   | { genre: 'arbre'; numero: number; demande: DemandeArbre }
+  /** Lit un autre programme du dossier. */
+  | { genre: 'lireProgramme'; numero: number; nom: string }
   | { genre: 'enregistrerSon'; numero: number; son: SonAEnregistrer }
   /** Un seul enregistrement à la fois. « abandonner » n'attend pas de réponse. */
   | { genre: 'micro'; numero: number; etape: 'commencer' | 'finir' | 'abandonner' }

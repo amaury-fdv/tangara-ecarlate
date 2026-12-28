@@ -75,7 +75,7 @@ type Fin = undefined | 'sortir' | 'continuer' | { retour: Valeur | undefined }
 export type Execution<T = void> = Generator<Attente | undefined, T, void>
 
 export interface OptionsInterprete {
-  classes: Map<string, { classe: Classe; creer: (valeurs: any[], signature: number) => Objet }>
+  classes: Map<string, { classe: Classe; creer: (valeurs: any[], signature: number, ancien?: Valeur) => Objet }>
   objets: Record<string, Objet>
   /** Appelée pour System.out.println. */
   ecrire: (texte: string) => void
@@ -103,6 +103,8 @@ export class Interprete {
   private pas = 0
   private appelsImbriques = 0
   private creees = 0
+  /** Ce que contient la variable qui va recevoir le nouvel objet. */
+  private ancien: Valeur | undefined
   private readonly options: OptionsInterprete
 
   constructor(options: OptionsInterprete) {
@@ -279,17 +281,18 @@ export class Interprete {
       if (!v.valeur) valeur = valeurParDefaut(type)
       else if (v.valeur.genre === 'listeValeurs') valeur = yield* this.tableauDepuisListe(v.valeur, type, portee)
       else {
+        this.ancien = portee.variables.get(v.nom)?.valeur
         const calculee = yield* this.evaluer(v.valeur, portee)
         valeur = this.a(v.valeur, () => ranger(calculee, type))
       }
-      if (v.valeur) this.verifierRemplacement(v.nom, portee.variables.get(v.nom), v.valeur)
+      if (v.valeur) this.verifierRemplacement(v.nom, portee.variables.get(v.nom), v.valeur, valeur)
       portee.variables.set(v.nom, { valeur, type, creation: v.valeur?.genre === 'nouveau' ? v.valeur : undefined })
     }
   }
 
   /** L'élève donne à un nouvel objet le nom d'un autre. Dans une boucle, c'est voulu : la même ligne crée tous les objets. */
-  private verifierRemplacement(nom: string, variable: Variable | undefined, creation: Expression) {
-    if (creation.genre === 'nouveau' && variable?.creation && variable.creation !== creation && estObjet(variable.valeur)) this.options.remplacer?.(this.joli(nom), variable.valeur)
+  private verifierRemplacement(nom: string, variable: Variable | undefined, creation: Expression, nouvelle: Valeur | undefined) {
+    if (creation.genre === 'nouveau' && variable?.valeur !== nouvelle && variable?.creation && variable.creation !== creation && estObjet(variable.valeur)) this.options.remplacer?.(this.joli(nom), variable.valeur)
   }
 
   private verifierNomLibre(nom: string, zone: Zone) {
@@ -442,6 +445,7 @@ export class Interprete {
     const lieu = yield* this.lieu(e.cible, portee)
     let valeur: Valeur | undefined
     if (e.operateur === null) {
+      this.ancien = e.cible.genre === 'nom' ? portee.chercher(e.cible.nom)?.valeur : undefined
       valeur = yield* this.evaluer(e.valeur, portee)
     } else {
       const avant = lieu.lire()
@@ -452,7 +456,7 @@ export class Interprete {
     }
     if (e.operateur !== null || e.cible.genre !== 'nom') return this.a(e.valeur, () => lieu.ecrire(valeur))
     const { nom } = e.cible
-    this.verifierRemplacement(nom, portee.chercher(nom), e.valeur)
+    this.verifierRemplacement(nom, portee.chercher(nom), e.valeur, valeur)
     const rangee = this.a(e.valeur, () => lieu.ecrire(valeur))
     const variable = portee.chercher(nom)
     if (variable) variable.creation = e.valeur.genre === 'nouveau' ? e.valeur : undefined
@@ -566,13 +570,20 @@ export class Interprete {
   }
 
   private *nouveau(e: ExpressionDe<'nouveau'>, portee: Portee): Execution<Valeur> {
+    // Lu tout de suite : un paramètre peut créer un autre objet.
+    const { ancien } = this
+    this.ancien = undefined
     const modele = this.options.classes.get(e.classe)
     if (!modele) throw this.nomInconnu(e.classe, e.zoneNom, `l'objet ${this.joli(e.classe)} n'existe pas`, this.nomsClasses())
     const valeurs = yield* this.listeArguments(e.arguments, portee)
     const signatures = modele.classe.constructeurs.map((c) => ({ nom: modele.classe.nom, ...c }))
     const { signature, valeurs: natives } = this.a(e, () => choisirSignature(signatures, valeurs))
-    const objet = this.a(e, () => modele.creer(natives, signature))
-    if (objet.pret) yield objet.pret
+    const objet = this.a(e, () => modele.creer(natives, signature, ancien))
+    for (let attente: Attente | void | null = objet.pret; attente;) {
+      const suite: Attente['suite'] = attente.suite
+      yield attente
+      attente = suite ? this.a(e, suite) : null
+    }
     // Un objet comme Tableau peut déjà contenir beaucoup de valeurs.
     this.compter(10 + (objet.objetsRanges?.().length ?? 0), e, portee)
     return objet

@@ -32,7 +32,7 @@ export class Son implements Enregistreur, Minuterie {
   readonly classe = CLASSE_SON
   /** Moment où l'enregistrement s'arrête de lui-même. */
   reveil: number | null = null
-  private readonly monde: Monde
+  readonly monde: Monde
   private fichier: FichierSon | null = null
   /** La partie gardée du fichier, en millisecondes : couper ne change pas le fichier. */
   private debut = 0
@@ -120,7 +120,7 @@ export class Son implements Enregistreur, Minuterie {
   private jouer(depuis: number) {
     const { source } = this.contenu()
     this.taire()
-    this.ecoute = this.monde.ecoutes.lancer(source, depuis, this.fin, this.volume(), this.monde.temps)
+    this.ecoute = this.monde.ecoutes.lancer(source, depuis, this.fin, this.volume(), this.monde.temps, this.monde)
   }
 
   ecouter() {

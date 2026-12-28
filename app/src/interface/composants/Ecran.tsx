@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
-import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FichierImage, type Geste } from '../../moteur/protocole'
+import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierImage, type Geste } from '../../moteur/protocole'
 import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from '../dessins'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { SQUELETTES } from '../../objets/personnage'
@@ -14,7 +14,7 @@ export function PanneauEcran() {
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
   const titre = useEtat((e) => e.titre)
-  const dialogue = useEtat((e) => e.dialogue)
+  const dialogue = useEtat((e) => (e.dialogue?.fenetre ? null : e.dialogue))
   const clavier = useEtat((e) => e.clavier)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
   const zone = useRef<HTMLDivElement>(null)
@@ -129,6 +129,78 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, plan,
       {children}
       {dialogue && <Reponse key={dialogue.id} dialogue={dialogue} agir={agir} />}
     </div>
+  )
+}
+
+/** Les fenêtres ouvertes par le programme de l'élève. */
+export function FenetresDuProgramme() {
+  const app = useApplication()
+  const construction = useEtat((e) => e.construction)
+  const fenetres = useEtat((e) => e.fenetres)
+  const dialogue = useEtat((e) => e.dialogue)
+  // En mode construction, elles cacheraient les objets à placer.
+  return construction ? null : <Fenetres fenetres={fenetres} dialogue={dialogue} agir={app.agir} jouer />
+}
+
+const BARRE = 38
+const DECALAGE = 32
+
+/** Des fenêtres qu'on déplace par leur barre et qu'on ferme, par-dessus le reste. Elles montrent la même chose que dans le .jar. */
+export function Fenetres({ fenetres, dialogue, agir, jouer }: { fenetres: FenetreOuverte[]; dialogue: Dialogue | null; agir: (geste: Geste) => void; jouer?: boolean }) {
+  const zone = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<Vue | null>(null)
+  useEffect(() => {
+    const mesure = new ResizeObserver(([entree]) => entree && setPlace({ largeur: entree.contentRect.width, hauteur: entree.contentRect.height }))
+    mesure.observe(zone.current!)
+    return () => mesure.disconnect()
+  }, [])
+  // Le même ordre dans la page que l'ordre d'ouverture : changer de place ferait perdre le clavier à une fenêtre.
+  const rangees = [...fenetres].sort((a, b) => a.id - b.id)
+  return (
+    <div ref={zone} className={`fenetres-programme ${dialogue && !dialogue.fenetre ? 'derriere' : ''}`}>
+      {place && rangees.map((f, n) => <FenetreFlottante key={f.id} f={f} rang={n} etage={fenetres.indexOf(f)} place={place} dialogue={dialogue?.fenetre === f.id ? dialogue : null} agir={agir} jouer={jouer} />)}
+    </div>
+  )
+}
+
+function FenetreFlottante({ f, rang, etage, place, dialogue, agir, jouer }: { f: FenetreOuverte; rang: number; etage: number; place: Vue; dialogue: Dialogue | null; agir: (geste: Geste) => void; jouer?: boolean }) {
+  const tout = besoin(f.scene, false)
+  const k = Math.min(1, (place.largeur * 0.9) / f.largeur, (place.hauteur * 0.9 - BARRE) / f.hauteur)
+  const [largeur, hauteur] = [f.largeur * k, f.hauteur * k]
+  /** Là où l'élève l'a mise. Null : au milieu, un peu plus loin que la précédente. */
+  const [choisie, setChoisie] = useState<{ x: number; y: number } | null>(null)
+  const prise = useRef<{ x: number; y: number } | null>(null)
+  const { x, y } = choisie ?? { x: (place.largeur - largeur) / 2 + rang * DECALAGE, y: (place.hauteur - hauteur - BARRE) / 2 + rang * DECALAGE }
+  // La barre reste toujours attrapable.
+  const [gauche, haut] = [Math.max(80 - Math.max(largeur, 240), Math.min(place.largeur - 80, x)), Math.max(0, Math.min(place.hauteur - BARRE, y))]
+  const agirIci = (geste: Geste) => agir(geste.genre === 'touche' ? { ...geste, fenetre: f.id } : geste)
+  return (
+    <section
+      role="dialog" aria-label={f.titre} className="fenetre-programme" style={{ transform: `translate(${gauche}px, ${haut}px)`, zIndex: etage }}
+      onPointerDownCapture={() => agir({ genre: 'fenetreDevant', fenetre: f.id })}
+    >
+      <header
+        style={{ height: BARRE }}
+        onPointerDown={(e) => {
+          if (e.button || (e.target as Element).closest('button')) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          prise.current = { x: e.clientX - gauche, y: e.clientY - haut }
+        }}
+        onPointerMove={(e) => prise.current && setChoisie({ x: e.clientX - prise.current.x, y: e.clientY - prise.current.y })}
+        onPointerUp={() => void (prise.current = null)} onPointerCancel={() => void (prise.current = null)}
+      >
+        <h2 className="nom">{f.titre}</h2>
+        <button className="carre discret" aria-label={`Fermer la fenêtre ${f.titre}`} title="Fermer la fenêtre" onClick={() => agir({ genre: 'fermerFenetre', fenetre: f.id })}><Icone nom="fermer" trait={2} /></button>
+      </header>
+      <div className="fenetre-dedans">
+        <div style={{ width: largeur, height: hauteur }}>
+          <div style={{ width: tout.largeur * k, marginLeft: -f.x * k, marginTop: -f.y * k }}>
+            <Scene scene={f.scene} agir={agirIci} dialogue={null} clavier={f.clavier} jouer={jouer} />
+          </div>
+        </div>
+        {dialogue && <Reponse key={dialogue.id} dialogue={dialogue} agir={agir} />}
+      </div>
+    </section>
   )
 }
 

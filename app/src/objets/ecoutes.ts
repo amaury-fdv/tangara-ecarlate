@@ -12,6 +12,8 @@ export interface Ecoute {
   volume: number
   /** L'interface le connaît déjà. */
   annoncee: boolean
+  /** L'écran de l'objet qui le fait écouter. */
+  readonly ecran: unknown
 }
 
 const ECOUTES_MAX = 50
@@ -25,10 +27,10 @@ export class Ecoutes {
   /** Vrai si l'interface doit recevoir la liste. */
   change = false
 
-  lancer(source: string, depuis: number, fin: number, volume: number, temps: number): Ecoute {
+  lancer(source: string, depuis: number, fin: number, volume: number, temps: number, ecran: unknown = null): Ecoute {
     this.liste = this.liste.filter((e) => temps - e.depart < e.fin - e.depuis + MARGE_MS)
     if (this.liste.filter((e) => !this.finie(e, temps)).length >= ECOUTES_MAX) throw new ErreurTangara('il y a trop de sons en même temps', `Tangara en accepte ${ECOUTES_MAX}. Vérifie que ta boucle s'arrête bien.`)
-    const ecoute = { numero: this.prochaine++, source, depuis, fin, depart: temps, volume, annoncee: false }
+    const ecoute = { numero: this.prochaine++, source, depuis, fin, depart: temps, volume, annoncee: false, ecran }
     this.liste.push(ecoute)
     this.change = true
     return ecoute
@@ -37,6 +39,11 @@ export class Ecoutes {
   arreter(ecoute: Ecoute) {
     this.liste = this.liste.filter((e) => e !== ecoute)
     this.change = true
+  }
+
+  /** Une fenêtre se ferme. */
+  arreterDe(ecran: unknown) {
+    for (const ecoute of this.liste) if (ecoute.ecran === ecran) this.arreter(ecoute)
   }
 
   regler(ecoute: Ecoute, volume: number) {

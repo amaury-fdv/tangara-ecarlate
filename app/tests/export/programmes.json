@@ -3916,5 +3916,8 @@
 "rien = 1; rien.avancer(%);",
 "a = new NoeudTexte(\"Il vole ?\"); b = new NoeudTexte(\"oui\"); a.ajouterFils(b); a.ajouterFils(new NoeudTexte()); b.ajouterFils(a); a.enregistrerFichier(\"essai\"); c = new NoeudTexte(); c.chargerFichier(\"essai.nod\"); tangara.écrire(c.récupérerFils(1).récupérerContenu() + c.récupérerNombreFils() + c.récupérerFils(2).récupérerContenu()); d = c.récupérerFils(1).récupérerFils(1); tangara.écrire(d == c); a.enregistrerFichier(\"essai\"); e = new NoeudTableau(); e.chargerFichier(\"essai\");",
 "t = new Tableau(2); t.définirValeur(2, 2.5); a = new NoeudTableau(t); a.enregistrerFichier(\"t.nod\"); b = new NoeudTableau(); b.chargerFichier(\"t\"); u = b.récupérerContenu(); tangara.écrire(u.récupérerValeur(1) + \" \" + u.récupérerValeur(2)); a.ajouterFils(new NoeudTexte());",
-"a = new NoeudTexte(); tangara.écrire(a.récupérerContenu()); a.chargerFichier(\"rien\");"
+"a = new NoeudTexte(); tangara.écrire(a.récupérerContenu()); a.chargerFichier(\"rien\");",
+"f = new Fenêtre(\"jeu.tgr\"); tangara.écrire(\"fin\"); p = new Personnage(\"chat\"); f.exécuterCommande(\"b = new Bouton(\"Ok\")\"); f = new Fenêtre(\"jeu.tgr\"); f = new Fenêtre(\"faux.tgr\"); f.montrer(); f.ajusterTaille();",
+"f = new Fenêtre(); f.chargerProgramme(\"faux.tgr\"); f.supprimer(); f.montrer(); tangara.écrire(\"fin\"); g = new Fenêtre(\"jeux.tgr\");",
+"f = new Fenêtre(\"moi.tgr\");"
 ]

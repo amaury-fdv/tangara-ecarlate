@@ -1,19 +1,27 @@
 /** Fait passer des programmes dans un moteur et note tout ce qui en sort. Lu par Node et par Rhino : JavaScript ancien seulement. */
 function passer(creerMoteur, programmes) {
+  var PROGRAMMES = {
+    'jeu.tgr': 'cadre = new Cadre(); rex = new Personnage("chien"); tangara.attendre(300); rex.avancer(20); tangara.définirTitre("Jeu"); tangara.écrire("jeu");',
+    'faux.tgr': 'x = 1;\nx.avancer(3);',
+    'moi.tgr': 'f = new Fenêtre("moi.tgr");'
+  }
   return programmes.map(function (source) {
-    var temps = 0, image = false, sorties = [], scene = null, aEcrire = [], masques = [], sons = [], autres = [], arbres = {}
+    var temps = 0, image = false, sorties = [], scene = null, fenetres = null, aEcrire = [], masques = [], sons = [], autres = [], arbres = {}
     try {
       var moteur = creerMoteur(function () { return (temps += 0.02) }, function (a) {
         if (a.genre === 'image') {
           image = true
           a.messages.forEach(function (m) { sorties.push(m.genre + ' ' + m.texte) })
-          if (a.scene) scene = a.scene
+          if (a.scene) {
+            scene = a.scene
+            fenetres = a.fenetres || null
+          }
           if (a.sons) sorties.push(a.sons)
         } else {
           sorties.push(a)
           if (a.genre === 'enregistrerImage') aEcrire.push(a)
           if (a.genre === 'masque') masques.push(a)
-          if (a.genre === 'photo' || a.genre === 'choisirFichier' || a.genre === 'arbre') autres.push(a)
+          if (a.genre === 'photo' || a.genre === 'choisirFichier' || a.genre === 'arbre' || a.genre === 'lireProgramme') autres.push(a)
           if (a.genre === 'enregistrerSon' || a.genre === 'micro') sons.push(a)
         }
       })
@@ -32,6 +40,8 @@ function passer(creerMoteur, programmes) {
           var voulu = autre.demande, connu = arbres[voulu.nom] || null, existe = !!voulu.ecrire && !voulu.ecrire.remplacer && !!connu
           if (voulu.ecrire && !existe) arbres[voulu.nom] = voulu.ecrire.contenu
           moteur.recevoir({ genre: 'arbreFini', numero: autre.numero, reponse: { contenu: voulu.ecrire ? null : connu, existe: existe, noms: Object.keys(arbres), probleme: null } })
+        } else if (autre && autre.genre === 'lireProgramme') {
+          moteur.recevoir({ genre: 'programmeLu', numero: autre.numero, reponse: { nom: autre.nom, contenu: PROGRAMMES[autre.nom] || null, noms: Object.keys(PROGRAMMES) } })
         } else if (autre) moteur.recevoir({ genre: 'fichierChoisi', numero: autre.numero, choix: { nom: 'Images/lune.png', image: { nom: 'Images/lune.png', source: 'l', largeur: 60, hauteur: 60 }, son: null, existants: [] } })
         var son = sons.shift()
         if (son && son.etape === 'commencer') moteur.recevoir({ genre: 'microOuvert', numero: son.numero, probleme: null })
@@ -45,6 +55,6 @@ function passer(creerMoteur, programmes) {
     } catch (e) {
       sorties.push('PANNE ' + e)
     }
-    return JSON.stringify([source, sorties, scene])
+    return JSON.stringify([source, sorties, scene, fenetres])
   })
 }

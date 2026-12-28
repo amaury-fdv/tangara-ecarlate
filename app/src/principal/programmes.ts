@@ -1,0 +1,57 @@
+import { promises as fs } from 'node:fs'
+import { extname, join } from 'node:path'
+import type { ReponseProgramme } from '../moteur/protocole'
+import { decoder, listerFichiers } from './fichiers'
+
+/** Les autres programmes du dossier, que l'objet Fenêtre peut lancer. */
+const TAILLE_MAX = 1_000_000
+const PROGRAMMES_MAX = 200
+
+const simplifier = (nom: string) => nom.trim().replaceAll('\\', '/').normalize().toLowerCase()
+const nomSeul = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1)
+
+/** Même règle que chercherFichier dans src/objets/fichiers.ts : la fin du nom et le dossier peuvent manquer. */
+function chercher(noms: string[], nom: string): string | undefined {
+  const voulu = extname(nom).toLowerCase() === '.tgr' ? simplifier(nom) : `${simplifier(nom)}.tgr`
+  return noms.find((n) => simplifier(n) === voulu) ?? noms.find((n) => nomSeul(simplifier(n)) === nomSeul(voulu))
+}
+
+export async function lireAutreProgramme(dossier: string, nom: string): Promise<ReponseProgramme> {
+  if (typeof nom !== 'string') throw new Error('Ce nom ne convient pas.')
+  const noms = await listerFichiers(dossier, ['.tgr'])
+  const trouve = chercher(noms, nom)
+  if (!trouve || (await fs.stat(join(dossier, trouve))).size > TAILLE_MAX) return { nom: trouve ?? nom, contenu: null, noms }
+  return { nom: trouve, contenu: decoder(await fs.readFile(join(dossier, trouve))), noms }
+}
+
+const APPEL = /(?:Fen[êe]tre|chargerProgramme)\s*\(([^)]*)\)/gi
+
+/**
+ * Les programmes à mettre dans le .jar : ceux que ce programme lance dans une Fenêtre, et ceux que ceux-là lancent.
+ * Le dossier peut contenir d'autres travaux de l'élève : on ne les met tous que si un nom est fabriqué, comme "niveau" + n.
+ * `textes` : tous ces programmes, pour savoir quelles images et quels sons ils nomment.
+ */
+export async function programmesPourJar(dossier: string, programme: string): Promise<{ textes: string; entrees: { nom: string; contenu: Buffer }[] }> {
+  const pris = new Map<string, string>()
+  const aLire = [programme]
+  let noms: string[] | null = null
+  for (let texte = aLire.pop(); texte !== undefined; texte = aLire.pop()) {
+    const demandes = [...texte.normalize().matchAll(APPEL)].map((m) => m[1]!.trim()).filter(Boolean)
+    if (demandes.length === 0) continue
+    noms ??= await listerFichiers(dossier, ['.tgr'])
+    const fabrique = demandes.some((d) => !/^\\?"[^"]*"$/.test(d))
+    const voulus = fabrique ? noms : demandes.map((d) => chercher(noms!, d.replace(/^\\?"|\\?"$/g, '')))
+    for (const nom of voulus) {
+      if (!nom || pris.has(nom) || pris.size >= PROGRAMMES_MAX) continue
+      const { contenu } = await lireAutreProgramme(dossier, nom)
+      if (contenu === null) continue
+      pris.set(nom, contenu)
+      aLire.push(contenu)
+    }
+  }
+  const liste = [...pris].map(([nom], n) => ({ nom, source: `programmes/${n}.tgr` }))
+  return {
+    textes: [programme, ...pris.values()].join('\n'),
+    entrees: [{ nom: 'programmes.json', contenu: Buffer.from(JSON.stringify(liste)) }, ...[...pris.values()].map((texte, n) => ({ nom: `programmes/${n}.tgr`, contenu: Buffer.from(texte) }))],
+  }
+}

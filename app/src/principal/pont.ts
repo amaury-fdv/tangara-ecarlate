@@ -1,4 +1,4 @@
-import type { FichierChoisi, FichierImage, FichierSon, ReponseArbre } from '../moteur/protocole'
+import type { FichierChoisi, FichierImage, FichierSon, ReponseArbre, ReponseProgramme } from '../moteur/protocole'
 import type { Reglages } from './reglages'
 import type { Wav } from './wav'
 
@@ -26,6 +26,8 @@ export interface Pont {
   /** `adresse` : l'image elle-même, dans une adresse « data: ». Sans `remplacer`, une image déjà là est gardée. */
   enregistrerImage(dossier: string, nom: string, adresse: string, remplacer: boolean): Promise<Reponse<FichierImage>>
   enregistrerSon(dossier: string, nom: string, wav: Wav, remplacer: boolean): Promise<Reponse<FichierSon>>
+  /** Un programme de ce dossier, à lancer dans une Fenêtre. */
+  lireAutreProgramme(dossier: string, nom: string): Promise<Reponse<ReponseProgramme>>
   /** Les fichiers .nod, qui gardent les arbres des objets NoeudTexte et NoeudTableau. */
   lireArbre(dossier: string, nom: string): Promise<Reponse<ReponseArbre>>
   ecrireArbre(dossier: string, nom: string, contenu: string, remplacer: boolean): Promise<Reponse<ReponseArbre>>
