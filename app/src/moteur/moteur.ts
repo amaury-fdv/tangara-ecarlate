@@ -1,5 +1,6 @@
 import { analyser, ErreurTangara, Interprete, positionVersLigne, sansAccents, type Execution } from '../langage'
 import { FOURNIS, OBJETS } from '../objets'
+import type { ObjetPlace } from '../objets/commun'
 import { Monde } from '../objets/monde'
 import type { Annonce, Demande, ErreurAffichee, EtatMoteur, MessageConsole } from './protocole'
 
@@ -30,6 +31,8 @@ const DELAI_EN_COURS_MS = 150
 export class Moteur {
   private taches: Tache[] = []
   private enPause = false
+  private construction = false
+  private placement = 0
   private tempsProgramme = 0
   private derniereMesure: number
   private prochaineAnimation = PAS_ANIMATION_MS
@@ -68,13 +71,14 @@ export class Moteur {
         this.lancer('programme', demande.source, demande.numero)
         return
       case 'commande':
+        this.mesurerTemps()
         this.enPause = false
         this.lancer('commande', demande.source, demande.numero)
         return
       case 'arreter':
         if (this.taches.some((t) => t.genre === 'programme')) this.ajouterMessage({ genre: 'info', texte: 'Programme arrêté.' })
         this.abandonnerTaches()
-        this.enPause = false
+        this.enPause = this.construction = false
         this.annoncer({ genre: 'arrete' })
         return
       case 'pause':
@@ -85,11 +89,24 @@ export class Moteur {
         this.mesurerTemps()
         this.enPause = false
         return
+      case 'construire':
+        // En sortant, le programme repart, même si l'élève l'avait mis en pause avant.
+        this.mesurerTemps()
+        this.construction = demande.actif
+        this.enPause = false
+        return
+      case 'placer': {
+        this.placement = demande.numero
+        const objet = this.monde.chercher(demande.objet) as (ObjetPlace & { dimensionner?(largeur: number | null, hauteur: number | null): void }) | undefined
+        objet?.placer(demande.x, demande.y)
+        if (demande.largeur !== null || demande.hauteur !== null) objet?.dimensionner?.(demande.largeur, demande.hauteur)
+        return
+      }
       case 'effacerEcran':
         this.toutEffacer()
         return
       case 'clic': {
-        if (this.enPause) return
+        if (this.enPause || this.construction) return
         for (const commande of this.monde.chercher(demande.objet)?.clic?.() ?? []) this.lancer('evenement', commande, 0)
         return
       }
@@ -103,10 +120,11 @@ export class Moteur {
   avancer(): number | null {
     this.mesurerTemps()
     if (!this.enPause) {
-      this.animer()
+      if (!this.construction) this.animer()
       this.echeance = this.horloge() + TRANCHE_MS
       for (const tache of [...this.taches]) {
         if (this.reinitialisationDemandee) break
+        if (this.construction && tache.genre !== 'commande') continue
         if (tache.reveil <= this.tempsProgramme && this.taches.includes(tache)) this.poursuivre(tache)
       }
       if (this.reinitialisationDemandee) this.reinitialiser()
@@ -171,7 +189,7 @@ export class Moteur {
 
   private toutEffacer() {
     this.abandonnerTaches()
-    this.enPause = false
+    this.enPause = this.construction = false
     this.reinitialiser()
     this.messages = []
     this.messagesIgnores = 0
@@ -195,7 +213,7 @@ export class Moteur {
   /** Le temps du programme s'arrête pendant une pause. */
   private mesurerTemps() {
     const maintenant = this.horloge()
-    if (!this.enPause) this.tempsProgramme += maintenant - this.derniereMesure
+    if (!this.enPause && !this.construction) this.tempsProgramme += maintenant - this.derniereMesure
     this.derniereMesure = maintenant
   }
 
@@ -208,7 +226,7 @@ export class Moteur {
   }
 
   private etat(): EtatMoteur {
-    if (this.enPause) return 'pause'
+    if (this.enPause || (this.construction && this.taches.some((t) => t.genre === 'programme'))) return 'pause'
     return this.taches.some((t) => this.visible(t)) ? 'encours' : 'repos'
   }
 
@@ -226,7 +244,7 @@ export class Moteur {
     if (this.monde.change) {
       scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
     }
-    this.annoncer({ genre: 'image', programme: this.programme, etat, messages, scene, ligne })
+    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne })
     this.messages = []
     this.messagesIgnores = 0
     this.monde.change = false
@@ -237,6 +255,7 @@ export class Moteur {
 
   private prochainDelai(): number | null {
     if (this.enPause) return null
+    if (this.construction) return this.taches.some((t) => t.genre === 'commande' && t.reveil <= this.tempsProgramme) ? 0 : null
     const moments = this.taches.map((t) => t.reveil)
     for (const t of this.taches) if (!this.visible(t)) moments.push(t.debut + DELAI_EN_COURS_MS)
     if (this.monde.aDesAnimations()) moments.push(this.prochaineAnimation)

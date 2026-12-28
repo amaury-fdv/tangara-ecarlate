@@ -1,9 +1,10 @@
 import { constants, promises as fs } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
-import { REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { estImage, IMAGES, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
+const TAILLE_MAX_IMAGE = 30_000_000
 const ENTETE = '//<tangara version="1.0" encoding="UTF-8">//\n'
 const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/[^\n]*\r?\n?/
 const NOMS_INTERDITS = /^(con|prn|aux|nul|com\d|lpt\d)$/i
@@ -101,6 +102,12 @@ export async function lireProgramme(chemin: string): Promise<string> {
   return decoder(await fs.readFile(chemin))
 }
 
+export async function lireImage(chemin: string): Promise<string> {
+  if (typeof chemin !== 'string' || !isAbsolute(chemin) || !estImage(chemin)) throw new Error('Ce fichier n\'est pas une image que Tangara connaît.')
+  if ((await fs.stat(chemin)).size > TAILLE_MAX_IMAGE) throw new Error('Cette image est trop grosse pour être affichée.')
+  return `data:${IMAGES[extname(chemin).toLowerCase()]};base64,${(await fs.readFile(chemin)).toString('base64')}`
+}
+
 const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' })
 /** Dossiers du système ou des logiciels : sans intérêt pour l'élève. */
 const ignore = (nom: string) => /^[.$]/.test(nom) || nom === 'node_modules' || nom === 'System Volume Information'
@@ -119,7 +126,7 @@ export async function explorerDossier(chemin: string, deplies: string[], maximum
     const noms = contenu.filter((e) => !ignore(e.name))
     dossier.lu = true
     dossier.dossiers = noms.filter((e) => e.isDirectory()).map((e) => e.name).sort(parNom).map((nom) => vide(join(dossier.chemin, nom)))
-    dossier.fichiers = noms.filter((e) => !e.isDirectory() && extname(e.name).toLowerCase() === EXTENSION).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
+    dossier.fichiers = noms.filter((e) => !e.isDirectory() && (extname(e.name).toLowerCase() === EXTENSION || estImage(e.name))).map((e) => e.name).sort(parNom).map((nom) => fiche(join(dossier.chemin, nom)))
   }
   for (let niveau = [racine]; niveau.length > 0; niveau = niveau.flatMap((d) => d.dossiers)) {
     await Promise.all(niveau.filter((d) => d === racine || demandes.has(d.chemin) || restants-- > 0).map(lire))

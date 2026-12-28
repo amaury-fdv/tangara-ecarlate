@@ -13,6 +13,7 @@ import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -64,6 +65,7 @@ abstract class Dessin {
       Scriptable d = (Scriptable) o;
       switch (texte(d, "genre")) {
         case "personnage": dessins.add(new Personnage(d, (Scriptable) ScriptableObject.getProperty(squelettes, texte(d, "modele")))); break;
+        case "cadre": dessins.add(new Cadre(d)); break;
         case "texte": dessins.add(new Texte(d)); break;
         case "bouton": dessins.add(new Bouton(d)); break;
         default: throw new IllegalArgumentException("Dessin inconnu : " + texte(d, "genre"));
@@ -75,6 +77,28 @@ abstract class Dessin {
   private static Color couleur(Scriptable d, Color sinon) {
     Object c = ScriptableObject.getProperty(d, "couleur");
     return c == null ? sinon : Color.decode(c.toString());
+  }
+
+  /** La partie de l'écran que montre la fenêtre. Son bord est celui de la fenêtre : il n'est pas dessiné. */
+  static class Cadre extends Dessin {
+    private final Color fond;
+
+    Cadre(Scriptable d) {
+      super(d);
+      fond = Dessin.couleur(d, null);
+    }
+
+    @Override
+    boolean cliquable(double px, double py) {
+      return false;
+    }
+
+    @Override
+    void dessiner(Graphics2D g) {
+      if (fond == null) return;
+      g.setColor(fond);
+      g.fill(new Rectangle2D.Double(x, y, largeur, hauteur));
+    }
   }
 
   private static class Texte extends Dessin {

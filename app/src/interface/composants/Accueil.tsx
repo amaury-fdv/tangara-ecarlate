@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { EXEMPLES } from '../exemples'
 import { Case, Icone, Logo, useApplication, useEtat } from './commun'
+import { IconeFichier } from './IconeFichier'
 
 export function Accueil() {
   const app = useApplication()
@@ -53,7 +54,7 @@ export function Accueil() {
               <section>
                 <h2>Récents</h2>
                 {recents.slice(0, 5).map((chemin) => (
-                  <button key={chemin} title={chemin} onClick={() => app.ouvrir(chemin)}><Icone nom="programmes" taille={20} /><span>{chemin.split(/[\\/]/).at(-1)}</span></button>
+                  <button key={chemin} title={chemin} onClick={() => app.ouvrir(chemin)}><IconeFichier nom="tgr" taille={20} /><span>{chemin.split(/[\\/]/).at(-1)}</span></button>
                 ))}
               </section>
             )}

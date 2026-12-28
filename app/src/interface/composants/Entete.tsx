@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { BIENVENUE } from '../application'
 import { Icone, Logo, touche, useApplication, useEtat } from './commun'
 
 type Ligne = [nom: string, touche: string, action: () => void, inactif?: boolean]
@@ -10,7 +9,7 @@ export function Entete() {
   const theme = useEtat((e) => e.reglages.theme)
   const marche = useEtat((e) => e.marche)
   const actif = useEtat((e) => e.actif)
-  const sansProgramme = !actif || actif === BIENVENUE
+  const sansProgramme = useEtat(() => app.programmeActif === null)
   const changerTheme = () => app.regler({ theme: theme === 'clair' ? 'sombre' : 'clair' })
 
   useEffect(() => {
@@ -46,6 +45,7 @@ export function Entete() {
     Affichage: [
       ['Plein écran', 'F11', () => app.passerEnPlein('code')],
       ['Écran seul en plein écran', '', () => app.passerEnPlein('ecran'), sansProgramme],
+      ['Mode construction', '', () => app.construire(), sansProgramme],
       ['Rechercher', touche('P'), () => app.changer({ recherche: 'tout' })],
       ['Changer de thème', '', changerTheme],
       ['Réglages', '', () => app.changer({ panneau: 'reglages' })],
@@ -95,6 +95,7 @@ export function EntetePlein() {
   const app = useApplication()
   const plein = useEtat((e) => e.plein)
   const programme = useEtat(() => app.programmeActif)
+  const construction = useEtat((e) => e.construction)
   return (
     <header className="entete-plein">
       <strong className="titre">{programme?.nom ?? 'Tangara'}</strong>
@@ -103,6 +104,12 @@ export function EntetePlein() {
           <button aria-pressed={plein === 'code'} onClick={() => app.passerEnPlein('code')}>Code et écran</button>
           <button aria-pressed={plein === 'ecran'} onClick={() => app.passerEnPlein('ecran')}>Écran seul</button>
         </div>
+      )}
+      {programme && (
+        <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
+          <Icone nom="construction" trait={2} />
+          <span>Mode construction</span>
+        </button>
       )}
       <div className="droite-entete">
         {programme && <Marche />}

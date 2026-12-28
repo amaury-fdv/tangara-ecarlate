@@ -3879,5 +3879,8 @@
 "Personnage p = new Personnage(\"chat\"); p.avancer(100); tangara.attendre(1000); tangara.écrire(\"fini\");",
 "int n = 0; void plus() { n++; tangara.écrire(n); } Bouton b = new Bouton(\"+\"); b.ajouterCommande(\"plus()\");",
 "p = new Bouton(\"a\"); tangara.écrire(outils.récupérerNomObjet(p)); tangara.écrire(écran.récupérerLargeur()); tangara.écrire(outils.convertirTexteEnNombre(\"4\") + 1);",
-"int x = 2; switch (x) { case 1: tangara.écrire(\"un\"); break; case 2: tangara.écrire(\"deux\"); case 3: tangara.écrire(\"trois\"); break; default: tangara.écrire(\"autre\"); }"
+"int x = 2; switch (x) { case 1: tangara.écrire(\"un\"); break; case 2: tangara.écrire(\"deux\"); case 3: tangara.écrire(\"trois\"); break; default: tangara.écrire(\"autre\"); }",
+"c = new Cadre(); c.définirPosition(50, 60); c.définirLargeur(320); c.définirHauteur(200); tangara.écrire(c.récupérerLargeur());",
+"c = new Cadre(); c.définirCouleur(\"bleu\"); c.définirLargeur(3); t = new Texte(\"a\"); c.avancer(20);",
+"c = new Cadre(); c.cacher(); tangara.attendre(10); c.montrer(); c.supprimer(); c.définirCouleur(\"blue\");"
 ]

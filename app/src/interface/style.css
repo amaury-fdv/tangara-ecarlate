@@ -2,11 +2,13 @@
 .tangara {
   --chrome: #11191d; --side: #162025; --ed: #1b262c; --line: #2c3b43; --tx: #e6eff2; --mu: #a3b6be; --hov: #22313a; --sel: #2e434d;
   --ac: #cd1713; --acx: #ff9285; --sky: #9cc7d5; --k: #ff9a8c; --c: #8fd3e8; --f: #f3d27a; --s: #b7dda0; --n: #e3b8f2; --cm: #93a7b0; --pop: #22313a;
+  --i-oiseau: #f0473f; --i-aile: #8e1410; --i-oeil: #fff; --i-png: #5cc49a; --i-jpg: #f0a544; --i-gif: #bc95f2; --i-svg: #f2c744; --i-bmp: #62b0f0; --i-bmp2: #2c6da6; --i-webp: #4fc3d6; --i-dossier: var(--f);
   color-scheme: dark;
 }
 .tangara.clair {
   --chrome: #d3e8ee; --side: #eaf5f8; --ed: #ffffff; --line: #bcd6de; --tx: #13232a; --mu: #48606a; --hov: #dcedf2; --sel: #c3e0e9;
   --acx: #b3150f; --sky: #17607a; --k: #b3150f; --c: #0b6481; --f: #7a5200; --s: #2e6b1f; --n: #7a2e93; --cm: #566e78; --pop: #ffffff;
+  --i-oiseau: #cd1713; --i-aile: #6e0b08; --i-png: #1c8560; --i-jpg: #b4640a; --i-gif: #7b47c4; --i-svg: #967000; --i-bmp: #1f74bd; --i-bmp2: #8dbde6; --i-webp: #0f7f94;
   color-scheme: light;
 }
 
@@ -99,7 +101,7 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .onglets-liste { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
 .onglet { flex: none; display: flex; align-items: center; padding-right: 6px; border-top: 3px solid transparent; color: var(--mu); }
 .onglet.actif { color: var(--tx); background: var(--ed); border-top-color: var(--ac); }
-.tangara .onglet > button:first-child { padding: 8px 4px 8px 14px; white-space: nowrap; background: transparent; }
+.tangara .onglet > button:first-child { display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 12px; white-space: nowrap; background: transparent; }
 .tangara .onglet .fermer { width: 26px; height: 26px; padding: 0; text-align: center; color: var(--mu); }
 .onglets-actions { display: flex; align-items: center; padding: 0 10px; }
 .reprise { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 10px 10px 18px; color: #13232a; background: #e6f5f8; border-bottom: 1px solid var(--line); }
@@ -153,14 +155,17 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .droite.plein-ecran { flex: 1; border: 0; }
 .titre-ecran { flex: none; height: 49px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 16px; }
 .titre-ecran h2 { flex: 1; }
-.scene { position: relative; flex: none; align-self: center; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size; color: #000; background: linear-gradient(#e6f5f8 0 62%, #9cc7d5 62%); }
-.plein-ecran .scene { width: min(100%, calc((100vh - 86px) * 4 / 3)); margin: auto 0; }
+.plateau { position: relative; flex: none; align-self: center; width: 100%; }
+.plein-ecran .plateau { width: min(100%, calc((100vh - 86px) * 4 / 3)); margin: auto 0; }
+.scene { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size; color: #000; background: linear-gradient(#e6f5f8 0 62%, #9cc7d5 62%); }
 .scene-objets { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .scene-oiseau { position: absolute; left: 57%; top: 33.5%; width: 36%; }
 .scene-note { position: absolute; left: 6%; top: 10%; width: 56%; font-size: 18px; line-height: 1.4; color: #13232a; }
 .objet { position: absolute; left: 0; top: 0; }
 .personnage { transition: transform 0.1s linear; pointer-events: none; }
 .personnage img { position: absolute; transition: transform 0.1s linear; }
+/* Sans couleur, on voit le ciel et le sol à travers. */
+.objet.cadre { border: 2px solid #13232a; pointer-events: none; }
 .objet.texte { font-weight: 800; line-height: 1.25; white-space: pre; }
 .tangara .objet.bouton { padding: 0; text-align: center; white-space: nowrap; overflow: hidden; color: #000; background: #fff; border: 2px solid #13232a; border-radius: 8px; }
 .tangara .objet.bouton:hover:not(:disabled) { filter: brightness(0.94); }
@@ -186,3 +191,65 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 
 @media (max-width: 1100px) { .bouton-recherche span { display: none; } .tangara .bouton-recherche { flex: none; margin-left: auto; } .activites { width: 80px; } }
 @media (prefers-reduced-motion: reduce) { .personnage, .personnage img { transition: none; } }
+
+/* Aperçu d'une image. Le damier montre les parties transparentes. */
+.icone-fichier { flex: none; }
+.apercu { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.apercu > div { flex: 1; min-height: 0; display: grid; place-items: center; padding: 32px; }
+.apercu img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; border: 1px solid var(--line); background: repeating-conic-gradient(#d5dee2 0 25%, #f6f9fa 0 50%) 0 0 / 24px 24px; }
+.apercu p { flex: none; display: flex; gap: 20px; padding: 12px 18px; background: var(--side); border-top: 1px solid var(--line); }
+
+/* Mode construction */
+.tangara button.bouton-construction { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.tangara button.bouton-construction[aria-pressed='true'] { background: var(--sel); }
+.droite.construit { overflow: hidden; }
+.droite.construit.plein-ecran { flex-direction: row; }
+.construit .plateau { padding: 28px 0 0 40px; }
+.construit.plein-ecran .plateau { width: min(calc(100% - 360px), calc((100vh - 114px) * 4 / 3 + 40px)); margin: auto; }
+.construit.plein-code .plateau { width: min(100%, max(420px, calc((100vh - 404px) * 4 / 3 + 40px))); }
+.construit .scene { background: repeating-linear-gradient(135deg, #c4dee7 0 1px, #fff 1px 14.14px); }
+.construit .objet { transition: none; pointer-events: none; }
+/* Ce qui est assombri ne sera pas montré par le programme exporté. */
+.construit .objet.cadre { box-shadow: 0 0 0 2000px #13232a59; }
+.regle { position: absolute; overflow: hidden; color: #13232a; background: #f4fafb; }
+.regle svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #48606a; }
+.regle span { position: absolute; font-size: 13px; line-height: 15px; }
+.regle-x { left: 40px; right: 0; top: 0; height: 28px; }
+.regle-x span { top: 1px; padding-left: 4px; }
+.regle-y { left: 0; width: 40px; top: 28px; bottom: 0; }
+.regle-y span { left: 3px; padding-top: 2px; }
+.prises { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.tangara .prises button { position: absolute; padding: 0; touch-action: none; user-select: none; }
+.tangara .prises .prise { border-radius: 4px; background: transparent; cursor: grab; }
+.tangara .prises .prise:hover { outline: 2px dashed #13232a; }
+.tangara .prises .prise[aria-pressed='true'] { outline: 2px solid #cd1713; }
+.tangara .prises button:active { cursor: grabbing; }
+.tangara .prises button:focus-visible { outline: 3px solid #17607a; }
+.prise-cadre { position: absolute; pointer-events: none; }
+.tangara .prise-cadre button { pointer-events: auto; }
+.tangara .prise-cadre .onglet-cadre { right: 14px; bottom: 100%; padding: 3px 10px; border-radius: 6px 6px 0 0; font-weight: 700; line-height: 1.4; white-space: pre; color: #fff; background: #13232a; cursor: grab; }
+.tangara .prise-cadre .onglet-cadre[aria-pressed='true'] { background: #a9100d; }
+.tangara .prise-cadre .coin { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: #fff; border: 2px solid #13232a; border-radius: 3px; }
+.repere-ligne, .repere-point, .repere-nom { position: absolute; pointer-events: none; }
+.repere-ligne { border: 0 dashed #cd1713; }
+.repere-point { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #cd1713; }
+.repere-nom { z-index: 3; padding: 2px 8px; border-radius: 5px; font-weight: 700; line-height: 1.4; white-space: nowrap; color: #fff; background: #a9100d; }
+.atelier { flex: 1 1 0; min-height: 290px; display: flex; flex-direction: column; }
+.plein-ecran .atelier { flex: 0 0 360px; min-height: 0; border-left: 1px solid var(--line); }
+.atelier p { line-height: 1.45; color: var(--mu); }
+.atelier-contenu { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.atelier-titre { display: flex; flex-direction: column; gap: 6px; }
+.atelier-titre h2 { font-size: 18px; }
+.tangara .atelier-objets > button { align-items: baseline; padding: 9px 10px; }
+.plein-code .atelier-objets { order: 1; }
+.atelier-objets .genre { flex: 1; }
+.atelier-objets .position { flex: none; min-width: 72px; text-align: right; }
+.fiche-place { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--ed); border: 1px solid var(--line); border-radius: 8px; }
+.fiche-code { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
+.note-fiche { line-height: 1.4; color: var(--mu); }
+.fiche-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.tangara button.clair-fort { min-height: 36px; padding: 0 14px; font-weight: 600; color: #13232a; background: #e6f5f8; border: 1px solid var(--line); }
+.tangara button.clair-fort:hover { background: #cfe6ec; }
+.atelier-cadre { order: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.atelier-pied { flex: none; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); }
+.tangara button.centre-texte { justify-content: center; min-height: 44px; font-size: 16px; }

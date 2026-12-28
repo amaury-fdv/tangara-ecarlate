@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { sansAccents } from '../../langage'
 import { OBJETS } from '../../objets'
-import { BIENVENUE } from '../application'
 import { useApplication, useEtat } from './commun'
 
 function Boite({ titre, fermer, clavier, children }: { titre: string; fermer: () => void; clavier?: (e: KeyboardEvent) => void; children: ReactNode }) {
@@ -29,10 +28,10 @@ export function Recherche() {
 
 function Palette({ fermer }: { fermer: () => void }) {
   const app = useApplication()
-  const { racine, liste, programmes, reglages, actif } = app.etat
+  const { racine, liste, programmes, reglages } = app.etat
   const [texte, setTexte] = useState('')
   const [choix, setChoix] = useState(0)
-  const surProgramme = Boolean(actif && actif !== BIENVENUE)
+  const surProgramme = app.programmeActif !== null
   const fichiers = [...liste, ...Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))]
   const net = (s: string) => sansAccents(s.toLowerCase())
   const resultats = [

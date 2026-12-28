@@ -1,7 +1,9 @@
 import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { sansAccents } from '../../langage'
 import type { Dossier } from '../../principal/pont'
 import { cheminVers, type Etat } from '../application'
 import { Icone, useApplication, useEtat, type NomIcone } from './commun'
+import { IconeFichier } from './IconeFichier'
 
 export function OutilsExplorateur() {
   const app = useApplication()
@@ -37,7 +39,7 @@ function Branche({ dossier, niveau }: { dossier: Dossier; niveau: number }) {
   const saisie = useEtat((e) => (e.saisie?.dans === dossier.chemin ? e.saisie.genre : null))
   return (
     <>
-      <Ligne niveau={niveau} choisie={cible} deplie={deplie} titre={dossier.chemin} erreur={enErreur} icone={deplie ? 'ouvrir' : 'dossier'} agir={() => app.basculerDossier(dossier)}>{dossier.nom}</Ligne>
+      <Ligne niveau={niveau} choisie={cible} deplie={deplie} titre={dossier.chemin} erreur={enErreur} icone={sansAccents(dossier.nom).toLowerCase() === 'images' ? 'dossierImages' : deplie ? 'dossierOuvert' : 'dossier'} agir={() => app.basculerDossier(dossier)}>{dossier.nom}</Ligne>
       {deplie && saisie && <Saisie key={saisie} genre={saisie} niveau={niveau + 1} />}
       {deplie && dossier.dossiers.map((d) => <Branche key={d.chemin} dossier={d} niveau={niveau + 1} />)}
       {deplie && <Fichiers dossier={dossier} niveau={niveau + 1} />}
@@ -53,17 +55,17 @@ function Fichiers({ dossier, niveau }: { dossier: Dossier; niveau: number }) {
   // Un nouveau programme se voit tout de suite, même si son fichier n'est créé qu'au premier mot.
   const nouveaux = Object.values(programmes).filter((p) => p.dossier === dossier.chemin && !p.surDisque && !dossier.fichiers.some((f) => f.chemin === p.chemin))
   return [...dossier.fichiers, ...nouveaux].map((f) => (
-    <Ligne key={f.chemin} niveau={niveau} choisie={f.chemin === actif} titre={f.chemin} erreur={erreur === f.chemin} icone="programmes" agir={() => app.ouvrir(f.chemin)} renommer={() => app.changer({ renommage: f.chemin })}>{f.nom}</Ligne>
+    <Ligne key={f.chemin} niveau={niveau} choisie={f.chemin === actif} titre={f.chemin} erreur={erreur === f.chemin} icone={f.nom} agir={() => app.ouvrir(f.chemin)} renommer={() => programmes[f.chemin] && app.changer({ renommage: f.chemin })}>{f.nom}</Ligne>
   ))
 }
 
 const retrait = (niveau: number): CSSProperties => ({ '--retrait': `${(niveau - 1) * 16}px` }) as CSSProperties
 
-function Ligne(l: { niveau: number; choisie: boolean; deplie?: boolean; titre: string; erreur: boolean; icone: NomIcone; agir: () => void; renommer?: () => void; children: ReactNode }) {
+function Ligne(l: { niveau: number; choisie: boolean; deplie?: boolean; titre: string; erreur: boolean; icone: string; agir: () => void; renommer?: () => void; children: ReactNode }) {
   return (
     <button role="treeitem" aria-level={l.niveau} aria-expanded={l.deplie} aria-selected={l.choisie} title={l.titre} className={l.niveau === 1 ? 'racine' : ''} style={retrait(l.niveau)} onClick={l.agir} onDoubleClick={l.renommer}>
       <svg className="fleche" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.deplie !== undefined && <path d={l.deplie ? 'M2 4l4 4 4-4' : 'M4 2l4 4-4 4'} />}</svg>
-      <span className={`icone ${l.deplie === undefined ? 'ciel' : 'c-commande'}`}><Icone nom={l.icone} /></span>
+      <span className="icone"><IconeFichier nom={l.icone} /></span>
       <span className={`nom ${l.erreur ? 'alerte' : ''}`}>{l.children}</span>
       {l.erreur && <span className="alerte petit">Erreur</span>}
     </button>

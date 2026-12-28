@@ -1,11 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
+import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 
 const ADRESSE = 'tangara://app/'
@@ -179,6 +179,7 @@ function installerDemandes() {
   repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ ...fiche(chemin), contenu: await lireProgramme(chemin) })))
+  repondre('lireImage', (chemin: string) => essayer(async () => ({ ...fiche(chemin), source: await lireImage(chemin) })))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (nom: string, contenu: string) => {
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
@@ -200,6 +201,7 @@ function installerDemandes() {
     })
   })
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
+  repondre('copier', (texte: string) => clipboard.writeText(String(texte)))
   repondre('montrerDossier', async () => {
     if (!dossierChoisi) mkdirSync(dossierHabituel(), { recursive: true })
     await shell.openPath(dossierOuvert())

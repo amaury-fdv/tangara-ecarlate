@@ -69,6 +69,8 @@ export class Monde {
   }
 
   dessiner(): Dessin[] {
-    return [...this.objets.values()].filter((o) => o.visible).map((o) => o.dessiner())
+    const dessins = [...this.objets.values()].filter((o) => o.visible).map((o) => o.dessiner())
+    // Un cadre est un fond : il ne cache jamais les autres objets.
+    return [...dessins.filter((d) => d.genre === 'cadre'), ...dessins.filter((d) => d.genre !== 'cadre')]
   }
 }

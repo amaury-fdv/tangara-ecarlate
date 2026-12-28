@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../../moteur/protocole'
 import { SQUELETTES } from '../../objets/personnage'
-import { Icone, Oiseau, useApplication, useEtat } from './commun'
+import { Icone, nomDuGenre, Oiseau, useApplication, useEtat } from './commun'
+import { Atelier, Prises, Regles, type Glisse } from './Construction'
 
 const FICHIERS = import.meta.glob<string>('../../ressources/personnages/*/*.gif', { eager: true, query: '?url', import: 'default' })
 const IMAGES = Object.fromEntries(Object.entries(FICHIERS).map(([chemin, adresse]) => [chemin.split('/').slice(-2).join('/'), adresse]))
@@ -9,8 +10,12 @@ const IMAGES = Object.fromEntries(Object.entries(FICHIERS).map(([chemin, adresse
 export function PanneauEcran() {
   const app = useApplication()
   const plein = useEtat((e) => e.plein)
+  const construction = useEtat((e) => e.construction)
+  const reelle = useEtat((e) => e.scene)
+  const [glisse, setGlisse] = useState<Glisse | null>(null)
+  const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
   return (
-    <aside className={`droite ${plein ? `plein-${plein}` : ''}`} aria-label="Écran">
+    <aside className={`droite ${plein ? `plein-${plein}` : ''} ${construction ? 'construit' : ''}`} aria-label="Écran">
       {!plein && (
         <div className="titre-ecran">
           <h2>Écran</h2>
@@ -18,15 +23,15 @@ export function PanneauEcran() {
           <button className="carre discret" aria-label="Écran seul en plein écran" title="Écran seul en plein écran" onClick={() => app.passerEnPlein('ecran')}><Icone nom="plein" trait={2} /></button>
         </div>
       )}
-      <Scene />
-      {plein !== 'ecran' && <ObjetsPresents />}
+      <Scene scene={scene} glisse={glisse} setGlisse={setGlisse} />
+      {construction ? <Atelier scene={scene} /> : plein !== 'ecran' && <ObjetsPresents />}
     </aside>
   )
 }
 
 /** L'écran mesure toujours 640 sur 480, puis il est agrandi pour remplir la place. */
-function Scene() {
-  const scene = useEtat((e) => e.scene)
+function Scene({ scene, glisse, setGlisse }: { scene: Dessin[]; glisse: Glisse | null; setGlisse: (g: Glisse | null) => void }) {
+  const construction = useEtat((e) => e.construction)
   const cadre = useRef<HTMLDivElement>(null)
   const [echelle, setEchelle] = useState(1)
   useEffect(() => {
@@ -34,14 +39,16 @@ function Scene() {
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
   }, [])
-  return (
+  const ecran = (
     <div ref={cadre} className="scene" data-testid="scene">
-      {scene.length === 0 && <SceneVide />}
+      {scene.length === 0 && !construction && <SceneVide />}
       <div className="scene-objets" style={{ width: LARGEUR_ECRAN, height: HAUTEUR_ECRAN, transform: `scale(${echelle})` }}>
         {scene.map((d) => <ObjetDessine key={d.id} dessin={d} />)}
       </div>
+      {construction && <Prises scene={scene} zone={cadre} glisse={glisse} setGlisse={setGlisse} />}
     </div>
   )
+  return <div className="plateau">{construction && <Regles />}{ecran}</div>
 }
 
 function SceneVide() {
@@ -57,6 +64,7 @@ function ObjetDessine({ dessin: d }: { dessin: Dessin }) {
   const app = useApplication()
   const place: CSSProperties = { width: d.largeur, height: d.hauteur, transform: `translate(${d.x}px, ${d.y}px)` }
   if (d.genre === 'personnage') return <Personnage d={d} place={place} />
+  if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
   if (d.genre === 'texte') return <div className="objet texte" data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => app.cliquer(d.id)}>{d.texte}</div>
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={() => app.cliquer(d.id)}>
@@ -92,7 +100,6 @@ function encreSur(couleur: string): string {
 function ObjetsPresents() {
   const app = useApplication()
   const scene = useEtat((e) => e.scene)
-  const genres = { personnage: 'Personnage', bouton: 'Bouton', texte: 'Texte' }
   return (
     <div className="objets-presents">
       <h3>Objets à l'écran</h3>
@@ -101,7 +108,7 @@ function ObjetsPresents() {
         {scene.slice(0, 50).map((d) => (
           <button key={d.id} disabled={!d.nom} title="Écrire une commande pour cet objet" onClick={() => app.preparer(`${d.nom}.`)}>
             <span className="mono fort nom">{d.nom ?? 'sans nom'}</span>
-            <span className="discret genre">{genres[d.genre]}</span>
+            <span className="discret genre">{nomDuGenre[d.genre]}</span>
             <span className="mono discret position">{d.x}, {d.y}</span>
           </button>
         ))}

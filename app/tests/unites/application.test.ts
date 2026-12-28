@@ -268,7 +268,7 @@ describe('explorateur', () => {
 })
 
 describe('exécution', () => {
-  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, etat: 'repos', messages: [], ligne: null, scene: null, ...reste })
+  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [], ligne: null, scene: null, ...reste })
   test('les images d\'un ancien programme sont ignorées', async () => {
     const app = await lancer()
     await app.nouveau('x = 1;')
@@ -300,5 +300,58 @@ describe('exécution', () => {
     expect(app.etat.plein).toBe('code')
     app.passerEnPlein(null)
     expect(pont.plein).toEqual([true, false])
+  })
+})
+
+describe('mode construction', () => {
+  const texte = { genre: 'texte' as const, id: 1, nom: 't', x: 10, y: 20, largeur: 50, hauteur: 30, texte: 'a', tailleTexte: 20, couleur: '#000000' }
+  const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, scene: [{ ...texte, x }] })
+  const enConstruction = async (source: string) => {
+    const app = await lancer()
+    await app.nouveau(source)
+    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, viser: () => undefined, nePlusViser: () => undefined }
+    app.executer()
+    const numero = demandes.findLast((d) => d.genre === 'executer')!.numero
+    const recevoir = (a: Annonce) => annoncer(a.genre === 'image' ? { ...a, programme: numero } : a)
+    recevoir(image(0, 10, 3))
+    app.construire()
+    return { app, recevoir, numero }
+  }
+  const place = (x: number) => ({ x, y: 20, largeur: 50, hauteur: 30 })
+
+  test('une image en retard ne fait pas reculer l\'objet', async () => {
+    const { app, recevoir } = await enConstruction('t = new Texte("a");')
+    app.placer(1, place(100))
+    const premier = demandes.findLast((d) => d.genre === 'placer')!.numero
+    app.placer(1, place(110), true)
+    recevoir(image(premier, 100))
+    expect(app.etat.scene[0]!.x).toBe(110)
+    recevoir(image(premier + 5, 111))
+    expect(app.etat.scene[0]!.x).toBe(111)
+  })
+  test('les flèches ne remplissent pas l\'historique', async () => {
+    const { app } = await enConstruction('')
+    for (let x = 11; x < 20; x++) app.placer(1, place(x), true)
+    expect(app.etat.commandes.map((c) => c.texte)).toEqual(['t.définirPosition(19, 20);'])
+  })
+  test('écrire dans le programme en pause décale la ligne et l\'erreur qui suivent', async () => {
+    const source = 't = new Texte("a");\n// rien\ntangara.attendre(100);\nt.avancé(3);'
+    const { app, recevoir, numero } = await enConstruction(source)
+    app.placer(1, place(100))
+    app.mettreDansLeProgramme()
+    expect(app.etat.ligne).toBe(4)
+    recevoir(image(9999, 100, 3))
+    expect(app.etat.ligne).toBe(4)
+    app.quitterConstruction()
+    const debut = source.indexOf('avancé')
+    recevoir({ genre: 'finProgramme', numero, erreur: { titre: '', aide: '', ligne: 4, debut, fin: debut + 6, correctif: { debut, fin: debut + 6, texte: 'avancer' } } })
+    app.corriger()
+    expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
+  })
+  test('quitter le plein écran relance le programme', async () => {
+    const { app } = await enConstruction('')
+    app.passerEnPlein(null)
+    expect(app.etat.construction).toBe(false)
+    expect(demandes.at(-1)).toEqual({ genre: 'construire', actif: false })
   })
 })

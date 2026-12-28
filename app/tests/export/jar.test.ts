@@ -56,11 +56,24 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     )
   }, 120_000)
 
+  const ouvrir = async (nom: string, programme: string, x: number, y: number) => {
+    const image = process.env.TANGARA_CAPTURES ? join(process.env.TANGARA_CAPTURES, `jar-${nom}.png`) : join(dossier, `${nom}.png`)
+    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', exporter(nom, programme), join(ici, 'Cliquer.java'), String(x), String(y), image])
+    return stdout
+  }
+
   test('la vraie fenêtre montre le programme et répond aux clics', async () => {
     const programme = 'Bouton b = new Bouton("Dire bonjour"); b.définirPosition(200, 100); b.ajouterCommande("tangara.écrire(\\"Élève, bonjour\\")"); Personnage p = new Personnage("chat"); p.définirPosition(100, 200);'
-    const jar = exporter('mon été', programme)
-    const { stdout } = await lancer('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dapple.awt.UIElement=true', '-cp', jar, join(ici, 'Cliquer.java'), '220', '115', process.env.TANGARA_IMAGE ?? join(dossier, 'fenetre.png')])
+    const stdout = await ouvrir('mon été', programme, 220, 115)
     expect(stdout).toContain('TITRE mon été')
     expect(stdout).toContain('MESSAGES Élève, bonjour')
+  }, 60_000)
+
+  test('la fenêtre prend la taille du Cadre, et ne montre que lui', async () => {
+    const programme = 'c = new Cadre(); c.définirPosition(100, 150); c.définirLargeur(400); c.définirHauteur(200); b = new Bouton("Dedans"); b.définirPosition(120, 170); b.ajouterCommande("tangara.écrire(\\"dedans\\")"); d = new Bouton("Dehors"); d.définirPosition(0, 0); p = new Personnage("fille"); p.définirPosition(300, 120);'
+    const stdout = await ouvrir('cadre', programme, 40, 30)
+    const [largeur, hauteur] = /TAILLE (\d+) (\d+)/.exec(stdout)!.slice(1).map(Number) as [number, number]
+    expect(largeur / hauteur).toBeCloseTo(2, 1)
+    expect(stdout).toContain('MESSAGES dedans')
   }, 60_000)
 })

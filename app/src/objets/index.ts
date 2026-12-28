@@ -1,5 +1,6 @@
 import { sansAccents, type Classe, type Objet } from '../langage'
 import { Bouton, CLASSE_BOUTON } from './bouton'
+import { Cadre, CLASSE_CADRE } from './cadre'
 import { CLASSE_ECRAN, CLASSE_OUTILS, CLASSE_TANGARA } from './fournis'
 import type { Monde } from './monde'
 import { CLASSE_TEXTE, Texte } from './texte'
@@ -13,6 +14,7 @@ export const OBJETS: { classe: Classe; creer: (monde: Monde, valeurs: any[]) => 
   { classe: CLASSE_PERSONNAGE, creer: (monde, [type = 'garçon']) => new Personnage(monde, type) },
   { classe: CLASSE_TEXTE, creer: (monde, [texte = '']) => new Texte(monde, texte) },
   { classe: CLASSE_BOUTON, creer: (monde, [texte = '']) => new Bouton(monde, texte) },
+  { classe: CLASSE_CADRE, creer: (monde) => new Cadre(monde) },
 ]
 
 export const FOURNIS: { nom: string; classe: Classe }[] = [

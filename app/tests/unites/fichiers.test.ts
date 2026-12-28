@@ -71,7 +71,7 @@ describe('explorateur', () => {
     await fs.symlink(dossier, join(dossier, 'boucle'), 'junction')
     const racine = await explorerDossier(dossier, [])
     expect(racine.dossiers.map((d) => d.nom)).toEqual(['Exercices 2', 'Exercices 10'])
-    expect(racine.fichiers.map((f) => f.nom)).toEqual(['Énigme.tgr', 'jeu.tgr'])
+    expect(racine.fichiers.map((f) => f.nom)).toEqual(['Énigme.tgr', 'jeu.tgr', 'photo.png'])
     expect(racine.dossiers[0]).toMatchObject({ lu: true, fichiers: [{ nom: 'a.TGR', dossier: join(dossier, 'Exercices 2') }], dossiers: [{ nom: 'Fini', fichiers: [{ nom: 'b.tgr' }] }] })
   })
   test('un très grand dossier : seuls les dossiers dépliés sont lus', async () => {

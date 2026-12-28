@@ -8,6 +8,9 @@ export type Demande =
   | { genre: 'arreter' }
   | { genre: 'pause' }
   | { genre: 'reprendre' }
+  /** Mode construction : le programme et les animations attendent, mais les objets peuvent être placés. */
+  | { genre: 'construire'; actif: boolean }
+  | { genre: 'placer'; numero: number; objet: number; x: number; y: number; largeur: number | null; hauteur: number | null }
   | { genre: 'effacerEcran' }
   | { genre: 'clic'; objet: number }
   /** L'interface a fini d'afficher la dernière image : le moteur peut en envoyer une autre. */
@@ -42,6 +45,7 @@ export type Dessin = { id: number; nom: string | null; x: number; y: number; lar
       queue: number
       torse: number
     }
+  | { genre: 'cadre'; couleur: string | null }
   | { genre: 'texte'; texte: string; tailleTexte: number; couleur: string }
   | { genre: 'bouton'; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
@@ -52,6 +56,8 @@ export type Annonce =
       genre: 'image'
       /** Numéro du dernier programme lancé : l'interface ignore les images d'un programme précédent. */
       programme: number
+      /** Numéro du dernier « placer » reçu : une image plus ancienne ferait reculer l'objet que l'élève déplace. */
+      placement: number
       etat: EtatMoteur
       messages: MessageConsole[]
       /** Ligne où le programme attend (à partir de 1), pour la montrer dans l'éditeur. */

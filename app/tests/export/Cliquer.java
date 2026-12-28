@@ -9,7 +9,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.JTextArea;
 
-/** Ouvre la vraie fenêtre du .jar, clique à un endroit de l'écran, et écrit ce qu'elle montre. Arguments : x, y, une image à créer. */
+/** Ouvre la vraie fenêtre du .jar, clique à un endroit de l'écran, et écrit ce qu'elle montre. Arguments : x et y depuis le coin de l'écran, une image à créer. */
 public class Cliquer {
   public static void main(String[] a) throws Exception {
     Class.forName("tangara.Lancer").getMethod("main", String[].class).invoke(null, (Object) new String[0]);
@@ -21,7 +21,9 @@ public class Cliquer {
     Thread.sleep(2000);
     JFrame f = fenetre;
     Component ecran = f.getContentPane().getComponent(0);
-    double k = Math.min(ecran.getWidth() / 640.0, ecran.getHeight() / 480.0);
+    // Même agrandissement que Fenetre : la hauteur ou la largeur disponible, sans dépasser 1,5.
+    java.awt.Rectangle place = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+    double k = Math.min(1.5, Math.min(place.width * 0.85 / 640, (place.height * 0.85 - 60) / 480));
     int x = (int) (Double.parseDouble(a[0]) * k), y = (int) (Double.parseDouble(a[1]) * k);
     EventQueue.invokeAndWait(() -> {
       for (int genre : new int[] {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED}) ecran.dispatchEvent(new MouseEvent(ecran, genre, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));

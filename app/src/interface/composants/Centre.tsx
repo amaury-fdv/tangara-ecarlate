@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Image } from '../../principal/pont'
 import { BIENVENUE } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
 import { Code, useApplication, useEtat } from './commun'
 import { Marche } from './Entete'
+import { IconeFichier } from './IconeFichier'
 
 export function Centre() {
   const app = useApplication()
   const plein = useEtat((e) => e.plein)
   const actif = useEtat((e) => e.actif)
-  const surProgramme = Boolean(actif && actif !== BIENVENUE)
+  const surProgramme = useEtat(() => app.programmeActif !== null)
+  const image = useEtat((e) => (e.actif ? e.images[e.actif] : undefined))
   return (
     <main className="centre" hidden={plein === 'ecran'}>
       {!plein && <Onglets />}
       {actif === BIENVENUE && <Accueil />}
       {!actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
+      {image && <Apercu key={image.chemin} image={image} />}
       {surProgramme && <Reprise />}
       <ZoneDeCode visible={surProgramme} />
       {surProgramme && <BarreErreur />}
@@ -23,27 +27,40 @@ export function Centre() {
   )
 }
 
+/** Une image du dossier : on la regarde, sans pouvoir la modifier. */
+function Apercu({ image }: { image: Image }) {
+  const [taille, setTaille] = useState('')
+  return (
+    <div className="apercu">
+      <div><img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} /></div>
+      <p><strong>{image.nom}</strong><span className="discret">{taille}</span></p>
+    </div>
+  )
+}
+
 function Onglets() {
   const app = useApplication()
   const onglets = useEtat((e) => e.onglets)
   const actif = useEtat((e) => e.actif)
   const programmes = useEtat((e) => e.programmes)
+  const images = useEtat((e) => e.images)
+  const surProgramme = useEtat(() => app.programmeActif !== null)
   const barre = useRef<HTMLDivElement>(null)
   useEffect(() => void barre.current?.querySelector('.actif')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [actif])
   return (
     <div className="onglets">
       <div ref={barre} className="onglets-liste">
         {onglets.map((chemin) => {
-          const nom = programmes[chemin]?.nom ?? BIENVENUE
+          const nom = (programmes[chemin] ?? images[chemin])?.nom ?? BIENVENUE
           return (
             <div key={chemin} className={`onglet ${chemin === actif ? 'actif' : ''}`} onAuxClick={(e) => e.button === 1 && app.fermer(chemin)}>
-              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}>{nom}</button>
+              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}><IconeFichier nom={nom === BIENVENUE ? 'tgr' : nom} />{nom}</button>
               <button className="fermer" aria-label={`Fermer ${nom}`} onClick={() => app.fermer(chemin)}>×</button>
             </div>
           )
         })}
       </div>
-      {actif && actif !== BIENVENUE && <div className="onglets-actions"><Marche /></div>}
+      {surProgramme && <div className="onglets-actions"><Marche /></div>}
     </div>
   )
 }

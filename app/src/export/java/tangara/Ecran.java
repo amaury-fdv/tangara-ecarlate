@@ -7,10 +7,11 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 import javax.swing.JPanel;
 
-/** L'écran de Tangara : toujours 640 sur 480, agrandi pour remplir la fenêtre. */
+/** L'écran de Tangara, de 640 sur 480, ou la partie choisie par un Cadre. Il est agrandi pour remplir la fenêtre. */
 class Ecran extends JPanel {
   static final int LARGEUR = 640;
   static final int HAUTEUR = 480;
@@ -18,6 +19,7 @@ class Ecran extends JPanel {
   private static final Color SOL = new Color(0x9cc7d5);
   private List<Dessin> dessins = List.of();
   private Moteur moteur;
+  private Rectangle2D partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
 
   Ecran() {
     setBackground(new Color(0x11191d));
@@ -51,19 +53,27 @@ class Ecran extends JPanel {
     this.moteur = moteur;
   }
 
+  /** La partie visible de l'écran, dans les coordonnées du programme. */
+  Rectangle2D partie() {
+    return partie;
+  }
+
   void montrer(List<Dessin> dessins) {
     this.dessins = dessins;
+    partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
+    for (Dessin d : dessins) if (d instanceof Dessin.Cadre) partie = new Rectangle2D.Double(d.x, d.y, d.largeur, d.hauteur);
     repaint();
   }
 
   private double echelle() {
-    return Math.min(getWidth() / (double) LARGEUR, getHeight() / (double) HAUTEUR);
+    return Math.min(getWidth() / partie.getWidth(), getHeight() / partie.getHeight());
   }
 
   private Dessin sous(MouseEvent e) {
     double k = echelle();
-    double x = (e.getX() - (getWidth() - LARGEUR * k) / 2) / k;
-    double y = (e.getY() - (getHeight() - HAUTEUR * k) / 2) / k;
+    double x = partie.getX() + (e.getX() - (getWidth() - partie.getWidth() * k) / 2) / k;
+    double y = partie.getY() + (e.getY() - (getHeight() - partie.getHeight() * k) / 2) / k;
+    if (!partie.contains(x, y)) return null;
     for (int i = dessins.size() - 1; i >= 0; i--) if (dessins.get(i).cliquable(x, y)) return dessins.get(i);
     return null;
   }
@@ -77,14 +87,15 @@ class Ecran extends JPanel {
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
     g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     double k = echelle();
-    g.translate((getWidth() - LARGEUR * k) / 2, (getHeight() - HAUTEUR * k) / 2);
+    g.translate((getWidth() - partie.getWidth() * k) / 2, (getHeight() - partie.getHeight() * k) / 2);
     g.scale(k, k);
-    g.clipRect(0, 0, LARGEUR, HAUTEUR);
+    g.translate(-partie.getX(), -partie.getY());
+    g.clip(partie);
     int horizon = (int) (HAUTEUR * 0.62);
     g.setColor(CIEL);
-    g.fillRect(0, 0, LARGEUR, horizon);
+    g.fill(partie);
     g.setColor(SOL);
-    g.fillRect(0, horizon, LARGEUR, HAUTEUR - horizon);
+    g.fill(new Rectangle2D.Double(partie.getX(), horizon, partie.getWidth(), Math.max(0, partie.getMaxY() - horizon)));
     for (Dessin d : dessins) d.dessiner(g);
     g.dispose();
     // Sous Linux, l'image ne part à l'écran qu'à ce moment-là.

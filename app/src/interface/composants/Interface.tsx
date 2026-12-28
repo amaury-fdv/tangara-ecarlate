@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BIENVENUE, type Application } from '../application'
+import type { Application } from '../application'
 import { Centre } from './Centre'
 import { ContexteApplication, useApplication, useEtat } from './commun'
 import { PanneauEcran } from './Ecran'
@@ -16,7 +16,7 @@ function Fenetre() {
   const pret = useEtat((e) => e.pret)
   const theme = useEtat((e) => e.reglages.theme)
   const plein = useEtat((e) => e.plein)
-  const surProgramme = useEtat((e) => Boolean(e.actif && e.actif !== BIENVENUE))
+  const surProgramme = useEtat(() => app.programmeActif !== null)
   useRaccourcis(app)
   if (!pret) return null
   return (

@@ -1,7 +1,8 @@
 import { analyser } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
-import { REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Pont, type Reglages, type Session } from '../principal/pont'
+import { ecrirePlacement, placements, planifier } from './placement'
+import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Session } from '../principal/pont'
 
 export const BIENVENUE = 'Bienvenue'
 const ATTENTE_ENREGISTREMENT_MS = 700
@@ -9,6 +10,14 @@ const ATTENTE_MAXIMUM_MS = 3000
 const ATTENTE_NOUVEL_ESSAI_MS = 5000
 const MESSAGES_MAX = 500
 const COMMANDES_MAX = 200
+
+/** Place d'un objet à l'écran, et sa taille pour un Cadre. */
+export interface Place {
+  x: number
+  y: number
+  largeur: number
+  hauteur: number
+}
 
 export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide' | 'reglages'
 export type Enregistrement = 'enregistre' | 'attente' | 'echec'
@@ -40,6 +49,8 @@ export interface Etat {
   panneau: Panneau | null
   plein: null | 'code' | 'ecran'
   programmes: Record<string, Programme>
+  /** Images ouvertes dans un onglet, seulement pour les regarder. */
+  images: Record<string, Image>
   onglets: string[]
   actif: string | null
   /** Le dossier ouvert dans l'explorateur, et tout ce qu'il contient. */
@@ -59,6 +70,11 @@ export interface Etat {
   erreur: (ErreurAffichee & { chemin: string }) | null
   dit: string
   scene: Dessin[]
+  /** Mode construction : l'élève place les objets à la souris pendant que le programme attend. */
+  construction: boolean
+  /** Objet choisi en mode construction, ou point de l'écran dont on lit les coordonnées. */
+  choisi: number | null
+  point: { x: number; y: number } | null
   messages: MessageConsole[]
   commandes: LigneCommande[]
   /** Texte en cours d'écriture dans la ligne de commande. */
@@ -91,8 +107,8 @@ export interface Moteur {
 }
 
 const DEPART: Etat = {
-  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], messages: [], commandes: [], commande: '', bas: 'commandes',
+  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
@@ -112,6 +128,11 @@ export class Application {
   private programmeLance = 0
   private cheminLance: string | null = null
   private messagesPourCommandes = false
+  /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
+  private aChoisir: string | null = null
+  private dernierPlacement = 0
+  /** Ce que le mode construction a écrit dans le programme pendant qu'il tourne : ses lignes ont bougé. */
+  private retouches: { debut: number; fin: number; longueur: number; ligne: number; lignes: number }[] = []
   /** Vrai quand le moteur ne fait que vider l'écran : « Programme terminé » n'aurait pas de sens. */
   private silencieux = false
   private readonly pont: Pont
@@ -251,7 +272,7 @@ export class Application {
     const programmes = Object.fromEntries(Object.entries(this.etat.programmes).filter(([, p]) => p.enregistrement === 'echec'))
     const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || programmes[o])
     this.viderEcran()
-    this.changer({ programmes, onglets, actif: onglets[0] ?? null, reprise: null, panneau: 'programmes', deplies: [], cible: null, saisie: null })
+    this.changer({ programmes, images: {}, onglets, actif: onglets[0] ?? null, reprise: null, panneau: 'programmes', deplies: [], cible: null, saisie: null })
     await this.actualiserListe()
     this.prevoirSession()
   }
@@ -374,10 +395,11 @@ export class Application {
   private montrer(chemin: string, changement: Partial<Etat> = {}) {
     const change = chemin !== this.etat.actif
     if (change) this.viderEcran()
-    const recents = chemin === BIENVENUE ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
+    const recents = !this.etat.programmes[chemin] ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
     this.changer({ ...changement, actif: chemin, recents, recherche: null, cible: null, saisie: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
     const programme = this.programmeActif
-    if (programme) this.reveler(programme.dossier)
+    const fichier = programme ?? this.etat.images[chemin]
+    if (fichier) this.reveler(fichier.dossier)
     this.prevoirSession()
     if (programme) this.editeur?.viser()
   }
@@ -387,13 +409,21 @@ export class Application {
   }
 
   async ouvrir(chemin: string) {
-    if (chemin === BIENVENUE || this.etat.programmes[chemin]) return this.montrer(chemin)
+    if (chemin === BIENVENUE || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
+    if (estImage(chemin)) return this.ouvrirImage(chemin)
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
     else {
       this.changer({ avis: lu.message, recents: this.etat.recents.filter((r) => r !== chemin) })
       await this.actualiserListe()
     }
+  }
+
+  private async ouvrirImage(chemin: string) {
+    const lue = await this.pont.lireImage(chemin)
+    if (!lue.ok) return this.changer({ avis: lue.message })
+    this.changer({ images: { ...this.etat.images, [chemin]: lue.valeur } })
+    this.montrer(chemin, { reprise: null })
   }
 
   private ajouterProgramme(fichier: Fichier, surDisque: boolean, enregistrement: Enregistrement = 'enregistre') {
@@ -432,7 +462,8 @@ export class Application {
     if (place < 0) return
     const onglets = this.etat.onglets.filter((o) => o !== chemin)
     const { [chemin]: _, ...programmes } = this.etat.programmes
-    this.changer({ onglets, programmes, reprise: null, erreur: this.etat.erreur?.chemin === chemin ? null : this.etat.erreur })
+    const { [chemin]: __, ...images } = this.etat.images
+    this.changer({ onglets, programmes, images, reprise: null, erreur: this.etat.erreur?.chemin === chemin ? null : this.etat.erreur })
     if (this.etat.actif === chemin) {
       const suivant = onglets[Math.min(place, onglets.length - 1)]
       if (suivant) this.montrer(suivant)
@@ -488,6 +519,8 @@ export class Application {
     return null
   }
 
+  copier = (texte: string) => this.pont.copier(texte)
+
   montrerDossier() {
     void this.pont.montrerDossier()
   }
@@ -505,14 +538,15 @@ export class Application {
     this.cheminLance = programme.chemin
     this.messagesPourCommandes = false
     this.silencieux = false
-    this.changer({ marche: 'encours', erreur: null, ligne: null, messages: [], reprise: null, dit: 'Exécution en cours' })
+    this.retouches = []
+    this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, messages: [], reprise: null, dit: 'Exécution en cours' })
     this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance })
     void this.enregistrer(programme.chemin)
   }
 
   arreter() {
     this.moteur.arreter()
-    this.changer({ marche: 'repos', ligne: null, dit: 'Programme arrêté' })
+    this.changer({ construction: false, point: null, marche: 'repos', ligne: null, dit: 'Programme arrêté' })
   }
 
   basculerPause() {
@@ -546,8 +580,87 @@ export class Application {
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ marche: 'repos', ligne: null, erreur: null, scene: [], messages: [], dit: 'Prêt' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], messages: [], dit: 'Prêt' })
   }
+
+  // ----- Mode construction -----
+
+  /** N'existe qu'en plein écran : il y a alors la place pour les règles et la liste des objets. */
+  construire() {
+    if (!this.programmeActif) return
+    if (!this.etat.plein) this.passerEnPlein('ecran')
+    this.moteur.demander({ genre: 'construire', actif: true })
+    const { scene, choisi } = this.etat
+    const depart = scene.find((d) => d.id === choisi) ?? scene.find((d) => d.genre === 'personnage') ?? scene.find((d) => d.genre !== 'cadre') ?? scene[0]
+    this.changer({ construction: true, choisi: depart?.id ?? null, point: null, dit: 'Mode construction' })
+  }
+
+  /** Le programme repart avec les objets là où l'élève les a mis. */
+  quitterConstruction() {
+    if (!this.etat.construction) return
+    this.moteur.demander({ genre: 'construire', actif: false })
+    this.changer({ construction: false, point: null, dit: 'Prêt' })
+  }
+
+  choisir(id: number) {
+    if (this.etat.choisi !== id || this.etat.point) this.changer({ choisi: id, point: null })
+  }
+
+  viserPoint(x: number, y: number) {
+    this.changer({ point: { x: Math.round(x), y: Math.round(y) } })
+  }
+
+  /** Place un objet, et note les commandes équivalentes comme si l'élève les avait écrites. */
+  placer(id: number, place: Place, auClavier = false) {
+    const avant = this.etat.scene.find((d) => d.id === id)
+    if (!avant) return
+    const cadre = avant.genre === 'cadre'
+    const apres: Dessin = { ...avant, x: place.x, y: place.y, ...(cadre ? { largeur: place.largeur, hauteur: place.hauteur } : {}) }
+    this.dernierPlacement = ++this.compteur
+    this.moteur.demander({ genre: 'placer', numero: this.dernierPlacement, objet: id, x: place.x, y: place.y, largeur: cadre ? place.largeur : null, hauteur: cadre ? place.hauteur : null })
+    this.changer({ scene: this.etat.scene.map((d) => (d.id === id ? apres : d)), choisi: id, point: null })
+    const { nom } = apres
+    if (!nom) return
+    const anciennes = placements(avant).map((p) => ecrirePlacement(nom, p))
+    const nouvelles = placements(apres).filter((p) => !anciennes.includes(ecrirePlacement(nom, p)))
+    // Dix appuis sur une flèche ne font qu'une ligne dans l'historique.
+    const derniere = this.etat.commandes.at(-1)
+    const suite = auClavier && nouvelles.length === 1 && derniere?.texte.startsWith(`${nom}.${nouvelles[0]!.commande}(`)
+    if (suite) this.changer({ commandes: this.etat.commandes.slice(0, -1) })
+    this.ajouterLignes(nouvelles.map((p) => ({ numero: ++this.compteur, genre: 'commande', texte: ecrirePlacement(nom, p), erreur: null, reussie: true })))
+  }
+
+  ajouterCadre() {
+    const pris = (nom: string) => this.etat.scene.some((d) => d.nom === nom) || this.programmeActif?.contenu.includes(nom)
+    let nom = 'cadre'
+    for (let n = 2; pris(nom); n++) nom = `cadre${n}`
+    this.aChoisir = nom
+    this.essayer(`${nom} = new Cadre(); ${nom}.définirPosition(50, 50); ${nom}.définirLargeur(540); ${nom}.définirHauteur(390);`)
+  }
+
+  /** Écrit la place de l'objet choisi dans le programme, sans déranger le programme qui attend. */
+  mettreDansLeProgramme() {
+    const programme = this.programmeActif
+    const dessin = this.etat.scene.find((d) => d.id === this.etat.choisi)
+    if (!programme || !dessin) return
+    const { modifications } = planifier(programme.contenu, dessin)
+    if (modifications.length === 0) return
+    if (this.cheminLance === programme.chemin) this.retoucher(programme.contenu, modifications)
+    this.editeur?.modifier(programme.chemin, modifications)
+    this.changer({ dit: 'Position écrite dans le programme' })
+  }
+
+  private retoucher(contenu: string, modifications: Modification[]) {
+    // De la fin vers le début : une modification ne change pas la place des précédentes.
+    for (const { debut, fin, texte } of [...modifications].reverse()) {
+      const lignes = texte.split('\n').length - contenu.slice(debut, fin).split('\n').length
+      this.retouches.push({ debut, fin, longueur: texte.length, ligne: contenu.slice(0, debut).split('\n').length, lignes })
+    }
+    if (this.etat.ligne) this.changer({ ligne: this.retouches.slice(-modifications.length).reduce((l, r) => (l > r.ligne ? l + r.lignes : l), this.etat.ligne) })
+  }
+
+  private ligneActuelle = (ligne: number) => this.retouches.reduce((l, r) => (l > r.ligne ? l + r.lignes : l), ligne)
+  private positionActuelle = (position: number) => this.retouches.reduce((p, r) => (p >= r.fin ? p + r.longueur - (r.fin - r.debut) : p), position)
 
   cliquer(objet: number) {
     this.moteur.demander({ genre: 'clic', objet })
@@ -556,12 +669,18 @@ export class Application {
   private recevoir(annonce: Annonce) {
     if (annonce.genre === 'image') {
       if (annonce.programme !== this.programmeLance && this.programmeLance) return
-      this.changer({ ligne: annonce.ligne, marche: annonce.etat, ...(annonce.scene ? { scene: annonce.scene } : {}) })
+      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
+      const nouveau = this.aChoisir && annonce.scene?.find((d) => d.nom === this.aChoisir)
+      if (nouveau) {
+        this.aChoisir = null
+        this.choisir(nouveau.id)
+      }
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.ajouterMessages(messages)
     } else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
-      const { erreur } = annonce
+      const erreur = annonce.erreur && { ...annonce.erreur, ligne: this.ligneActuelle(annonce.erreur.ligne), debut: this.positionActuelle(annonce.erreur.debut), fin: this.positionActuelle(annonce.erreur.fin) }
+      if (erreur?.correctif && this.retouches.length) erreur.correctif = { ...erreur.correctif, debut: this.positionActuelle(erreur.correctif.debut), fin: this.positionActuelle(erreur.correctif.fin) }
       this.changer({ marche: 'repos', ligne: null, dit: erreur ? `Erreur à la ligne ${erreur.ligne}` : 'Programme terminé', erreur: erreur && { ...erreur, chemin: this.cheminLance } })
       this.cheminLance = null
     } else if (annonce.genre === 'finCommande') {
@@ -584,7 +703,8 @@ export class Application {
   }
 
   private moteurPerdu() {
-    this.changer({ marche: 'repos', ligne: null, scene: [], dit: 'Programme arrêté' })
+    this.dernierPlacement = 0
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dit: 'Programme arrêté' })
     this.cheminLance = null
   }
 
@@ -625,9 +745,10 @@ export class Application {
   }
 
   passerEnPlein(mode: 'code' | 'ecran' | null) {
-    const programme = this.etat.actif !== BIENVENUE && this.programmeActif
+    const programme = this.programmeActif
     const plein = mode === 'ecran' && !programme ? 'code' : mode
     const avant = this.etat.plein
+    if (!plein) this.quitterConstruction()
     this.changer({ plein, recherche: null })
     if (Boolean(avant) !== Boolean(plein)) this.pont.pleinEcran(Boolean(plein))
   }
@@ -635,7 +756,10 @@ export class Application {
   /** La fenêtre a changé toute seule, par exemple avec le bouton vert de macOS. */
   private pleinEcranChange(actif: boolean) {
     if (actif && !this.etat.plein) this.changer({ plein: 'code' })
-    if (!actif && this.etat.plein) this.changer({ plein: null })
+    if (!actif && this.etat.plein) {
+      this.quitterConstruction()
+      this.changer({ plein: null })
+    }
   }
 }
 

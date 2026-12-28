@@ -11,12 +11,15 @@ export interface Pont {
   /** Trouve un nom de fichier libre, sans rien écrire. */
   proposer(dans: string, nom: string, pris: string[]): Promise<Fiche>
   lire(chemin: string): Promise<Reponse<Fichier>>
+  /** Donne une image prête à être affichée dans la page. */
+  lireImage(chemin: string): Promise<Reponse<Image>>
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
   enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
   /** Fabrique une petite application Java qui lance ce programme. Null si l'élève a annulé. */
   exporter(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
+  copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>
   pleinEcran(actif: boolean): void
@@ -49,6 +52,15 @@ export interface Exploration {
 export interface Fichier extends Fiche {
   contenu: string
 }
+
+export interface Image extends Fiche {
+  /** Adresse « data: », la seule que la page a le droit d'afficher. */
+  source: string
+}
+
+/** Images montrées dans l'explorateur, avec leur type pour l'affichage. */
+export const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp', '.svg': 'image/svg+xml' }
+export const estImage = (nom: string) => Object.hasOwn(IMAGES, /\.[^.]*$/.exec(nom)?.[0].toLowerCase() ?? '')
 
 export type Reponse<T> = { ok: true; valeur: T } | { ok: false; message: string }
 
