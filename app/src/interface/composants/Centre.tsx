@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { estSon, type Media } from '../../principal/pont'
-import { BIENVENUE, FICHE } from '../application'
+import { BIENVENUE, FICHE, REGLAGES } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
-import { useApplication, useEtat } from './commun'
+import { Icone, useApplication, useEtat } from './commun'
 import { Bas } from './Console'
 import { PageFiche } from './Documentation'
 import { Marche } from './Entete'
 import { IconeFichier } from './IconeFichier'
+import { PageReglages } from './Reglages'
 
 export function Centre() {
   const app = useApplication()
@@ -20,6 +21,7 @@ export function Centre() {
     <main className="centre">
       {!simple && <Onglets />}
       {!simple && actif === BIENVENUE && <Accueil />}
+      {!simple && actif === REGLAGES && <PageReglages />}
       {!simple && !actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
       {!simple && image && <Apercu key={image.chemin} image={image} />}
       {!simple && fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
@@ -34,9 +36,10 @@ export function Centre() {
 function Apercu({ image }: { image: Media }) {
   const app = useApplication()
   const [taille, setTaille] = useState('')
+  const volume = useEtat((e) => e.reglages.volume)
   return (
     <div className="apercu">
-      <div>{estSon(image.nom) ? <audio controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
+      <div>{estSon(image.nom) ? <audio ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
       <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp|wav)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
     </div>
   )
@@ -57,7 +60,7 @@ function Onglets() {
           const nom = app.nomDe(chemin)
           return (
             <div key={chemin} className={`onglet ${chemin === actif ? 'actif' : ''}`} onAuxClick={(e) => e.button === 1 && app.fermer(chemin)}>
-              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}><IconeFichier nom={nom === BIENVENUE ? 'tgr' : chemin.startsWith(FICHE) ? 'fiche' : nom} />{nom}</button>
+              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}>{chemin === REGLAGES ? <Icone nom="reglages" /> : <IconeFichier nom={nom === BIENVENUE ? 'tgr' : chemin.startsWith(FICHE) ? 'fiche' : nom} />}{nom}</button>
               <button className="fermer" aria-label={`Fermer ${nom}`} onClick={() => app.fermer(chemin)}>×</button>
             </div>
           )

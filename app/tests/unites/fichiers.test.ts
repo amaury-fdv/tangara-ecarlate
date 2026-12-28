@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { creerDossier, creerFichier, decoder, ecrireSession, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
+import { REGLAGES, REGLAGES_DEPART, verifierReglages } from '../../src/principal/reglages'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -102,6 +103,13 @@ test('une session abîmée ne bloque pas le démarrage', async () => {
     expect(await lireSession(chemin), contenu).toEqual(sessionVide())
   }
   expect(await lireSession(join(dossier, 'absent.json'))).toEqual(sessionVide())
+})
+
+test('réglages : une valeur abîmée reprend sa valeur d\'origine, les autres restent', () => {
+  expect(verifierReglages({ taille: 24, retrait: 5, theme: 'clair', volume: -1, depart: 'jamais', repli: 'oui', numeros: false })).toEqual({ ...REGLAGES_DEPART, taille: 24, theme: 'clair', numeros: false })
+  // Les sessions d'avant n'avaient qu'un réglage pour toute l'aide.
+  expect(verifierReglages({ aide: false })).toEqual({ ...REGLAGES_DEPART, aide: false, explications: false, fautes: false })
+  expect(REGLAGES.map((r) => r.cle).sort()).toEqual(Object.keys(REGLAGES_DEPART).sort())
 })
 
 test('un même fichier a toujours le même chemin', async () => {

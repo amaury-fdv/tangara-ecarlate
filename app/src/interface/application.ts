@@ -2,6 +2,7 @@ import { ficheParNom, type PageAide } from '../aide/fiches'
 import { IMAGES_DEMO } from '../aide/images'
 import { SONS_DEMO } from '../aide/sons'
 import { analyser, sansAccents } from '../langage'
+import { remettreEnRetrait } from '../langage/retrait'
 import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, FichierSon, MessageConsole, Annonce, Demande, Geste, SonAEnregistrer } from '../moteur/protocole'
 import { Demo } from './demo'
@@ -9,12 +10,15 @@ import { dessinEnImage, resumerImage } from './feuille'
 import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
 import { ajoutCadre, aUnCadre, ecrirePlacement, placements, planifier } from './placement'
 import { lireSonFourni, Sono } from './sono'
-import { estImage, estSon, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
+import { estImage, estSon, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reponse, type Session } from '../principal/pont'
+import { REGLAGES_DEPART, type Reglages } from '../principal/reglages'
 import type { Wav } from '../principal/wav'
 
 export const BIENVENUE = 'Bienvenue'
 /** Une fiche s'ouvre dans un onglet dont l'adresse est ce mot suivi de son nom. */
 export const FICHE = 'fiche:'
+/** Adresse de l'onglet des réglages. */
+export const REGLAGES = 'reglages:'
 const ATTENTE_ENREGISTREMENT_MS = 700
 const ATTENTE_MAXIMUM_MS = 3000
 const ATTENTE_NOUVEL_ESSAI_MS = 5000
@@ -27,7 +31,7 @@ export interface Place {
   hauteur: number
 }
 
-export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide' | 'reglages'
+export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide'
 /** Les colonnes dont la largeur se règle. */
 export type Colonne = 'cote' | 'ecran'
 export type Enregistrement = 'enregistre' | 'attente' | 'echec'
@@ -127,7 +131,8 @@ export interface Modification {
 
 /** Ce que l'application attend de l'éditeur de code. */
 export interface Editeur {
-  modifier(chemin: string, modifications: Modification[]): void
+  /** `surPlace` : le curseur reste où il est. */
+  modifier(chemin: string, modifications: Modification[], surPlace?: boolean): void
   remplacer(chemin: string, contenu: string): void
   /** Garde les lettres tapées jusqu'à « viser » : l'élève n'attend pas que l'éditeur soit prêt. */
   retenir(): void
@@ -274,6 +279,7 @@ export class Application {
 
   /** Le nom écrit sur un onglet. */
   nomDe(chemin: string): string {
+    if (chemin === REGLAGES) return 'Réglages'
     return (this.etat.programmes[chemin] ?? this.etat.images[chemin] ?? ficheDe(chemin))?.nom ?? BIENVENUE
   }
 
@@ -284,20 +290,22 @@ export class Application {
     // La fenêtre peut aussi changer toute seule, par exemple avec le bouton vert de macOS.
     this.pont.surPleinEcran((plein) => this.changer({ plein }))
     this.pont.surFichier((chemin) => void this.ouvrir(chemin))
-    this.pont.surFermeture(() => this.toutEnregistrer())
+    this.pont.surFermeture(() => this.quitterFenetre())
 
     // Un texte jamais écrit sur le disque est toujours rendu, même si l'élève préfère la page de démarrage.
     const rouverts = fichiers.filter((f) => session.reglages.rouvrir || apresPanne || f.modifie)
     const programmes = Object.fromEntries(rouverts.map((f) => [f.chemin, this.programmeOuvert(f, f.surDisque, f.modifie ? 'attente' : 'enregistre')]))
     const onglets = rouverts.map((f) => f.chemin)
     const actif = onglets.includes(session.actif ?? '') ? session.actif! : (onglets[0] ?? BIENVENUE)
-    const { mode } = session.disposition
+    const { depart } = session.reglages
+    const mode = depart === 'dernier' ? session.disposition.mode : depart
+    for (const sono of this.bruits.keys()) sono.reglerForce(session.reglages.volume / 100)
     this.changer({
       pret: true, mac, mode, reglages: session.reglages, largeurCote: session.disposition.cote, largeurEcran: session.disposition.ecran, ecranRange: session.disposition.range, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
       reprise: onglets.length && !demande && mode === 'avance' ? actif : null, deplies: session.deplies,
       avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : dossierPerdu ? 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' : null,
     })
-    if (mode === 'simplifie') this.passerEnPlein(true)
+    if (mode === 'simplifie' && session.reglages.plein) this.passerEnPlein(true)
     for (const f of rouverts) if (f.modifie) this.prevoirEnregistrement(f.chemin)
     await this.actualiserListe()
     if (this.programmeActif) this.reveler(this.programmeActif.dossier)
@@ -394,7 +402,7 @@ export class Application {
     if (!(await this.pont.choisirDossier())) return
     await this.toutEnregistrer()
     const programmes = Object.fromEntries(Object.entries(this.etat.programmes).filter(([, p]) => p.enregistrement === 'echec'))
-    const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || programmes[o] || ficheDe(o))
+    const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || o === REGLAGES || programmes[o] || ficheDe(o))
     this.viderEcran()
     this.changer({ programmes, images: {}, onglets, actif: onglets[0] ?? null, reprise: null, panneau: 'programmes', deplies: [], cible: null, saisie: null })
     await this.actualiserListe()
@@ -433,11 +441,23 @@ export class Application {
   }
 
   private prevoirEnregistrement(chemin: string) {
-    const enregistrer = () => void this.enregistrer(chemin)
+    // Sans enregistrement automatique, le texte est quand même gardé dans la session : une panne ne fait rien perdre.
+    const enregistrer = () => void (this.etat.reglages.enregistrer ? this.enregistrer(chemin) : this.garderBrouillon(chemin))
     const avant = this.minuteries.get(chemin)
     if (avant) clearTimeout(avant.calme)
     // `limite` enregistre aussi quand l'élève écrit sans jamais s'arrêter.
     this.minuteries.set(chemin, { calme: setTimeout(enregistrer, ATTENTE_ENREGISTREMENT_MS), limite: avant?.limite ?? setTimeout(enregistrer, ATTENTE_MAXIMUM_MS) })
+  }
+
+  private garderBrouillon(chemin: string) {
+    this.oublierMinuterie(chemin)
+    return this.garderSession()
+  }
+
+  /** Quand l'élève quitte la fenêtre. */
+  async quitterFenetre() {
+    if (this.etat.reglages.enregistrer) await this.toutEnregistrer()
+    else await this.garderSession()
   }
 
   private oublierMinuterie(chemin: string) {
@@ -549,7 +569,7 @@ export class Application {
   }
 
   async ouvrir(chemin: string) {
-    if (chemin === BIENVENUE || ficheDe(chemin) || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
+    if (chemin === BIENVENUE || chemin === REGLAGES || ficheDe(chemin) || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
     if (estImage(chemin) || estSon(chemin)) return this.ouvrirMedia(chemin)
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
@@ -561,6 +581,10 @@ export class Application {
 
   ouvrirFiche(nom: string) {
     if (ficheParNom(nom)) this.montrer(FICHE + nom)
+  }
+
+  montrerReglages() {
+    this.montrer(REGLAGES)
   }
 
   montrerAide() {
@@ -726,6 +750,20 @@ export class Application {
     return this.exporter()
   }
 
+  /** Range les lignes du programme : seuls les espaces au début des lignes changent. */
+  mettreEnForme() {
+    const programme = this.programmeActif
+    if (!programme) return
+    try {
+      const retraits = remettreEnRetrait(programme.contenu, this.etat.reglages.retrait)
+      if (retraits.length > 0) this.modifier(programme, retraits, true)
+      this.changer({ dit: retraits.length > 0 ? 'Programme remis en forme' : 'Le programme est déjà en forme' })
+    } catch (erreur) {
+      const { titre, ligne } = versErreurAffichee(erreur, programme.contenu)
+      this.changer({ avis: `Corrige d'abord la ligne ${ligne} : ${titre}.` })
+    }
+  }
+
   /** Renvoie un message si le nom ne convient pas. */
   async renommer(chemin: string, nom: string): Promise<string | null> {
     await this.enregistrer(chemin)
@@ -762,7 +800,7 @@ export class Application {
       const [joue, micro] = [bruits.some((b) => b.joue), bruits.some((b) => b.micro)]
       if (joue !== this.etat.joue || micro !== this.etat.micro) this.changer({ joue, micro })
     }
-    const sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), microPerdu: () => dedans.demander({ genre: 'fermerMicro', probleme: 'Le micro ne répond plus. Ce qui a été enregistré avant est gardé.' }), probleme })
+    const sono: Sono = new Sono((source) => this.lireSon(source), { joue: (joue) => signaler({ joue }), micro: (micro) => signaler({ micro }), microPerdu: () => dedans.demander({ genre: 'fermerMicro', probleme: 'Le micro ne répond plus. Ce qui a été enregistré avant est gardé.' }), probleme })
     const dedans = this.creerMoteur((annonce) => {
       if (annonce.genre === 'micro') return void suivreMicro(annonce)
       if (annonce.genre === 'image' && annonce.sons) sono.montrer(annonce.sons)
@@ -794,6 +832,7 @@ export class Application {
         dedans.fermer()
       },
     }
+    sono.reglerForce(this.etat.reglages.volume / 100)
     this.bruits.set(sono, { moteur, joue: false, micro: false })
     return { moteur, sono }
   }
@@ -1029,10 +1068,10 @@ export class Application {
   }
 
   /** Change le programme sans déranger celui qui tourne ou qui attend. */
-  private modifier(programme: Programme, modifications: Modification[]) {
+  private modifier(programme: Programme, modifications: Modification[], surPlace = false) {
     if (this.cheminLance === programme.chemin) this.retoucher(programme.contenu, modifications)
     this.enRetouche = true
-    this.editeur?.modifier(programme.chemin, modifications)
+    this.editeur?.modifier(programme.chemin, modifications, surPlace)
     this.enRetouche = false
   }
 
@@ -1230,6 +1269,8 @@ export class Application {
 
   regler(changement: Partial<Reglages>) {
     this.changer({ reglages: { ...this.etat.reglages, ...changement } })
+    if (changement.volume !== undefined) for (const sono of this.bruits.keys()) sono.reglerForce(changement.volume / 100)
+    if (changement.enregistrer) void this.toutEnregistrer()
     this.prevoirSession()
   }
 
@@ -1251,7 +1292,7 @@ export class Application {
     }
     this.editeur?.nePlusViser()
     this.changer({ mode, recherche: null, reprise: null })
-    this.passerEnPlein(true)
+    if (this.etat.reglages.plein) this.passerEnPlein(true)
     this.prevoirSession()
   }
 

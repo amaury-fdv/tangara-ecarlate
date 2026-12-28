@@ -43,6 +43,7 @@ export function Entete() {
       ['Arrêter', '', () => app.arreter(), marche === 'repos'],
       [marche === 'pause' ? 'Reprendre' : 'Mettre en pause', '', () => app.basculerPause(), marche === 'repos'],
       ['Effacer l\'écran', '', () => app.effacerEcran(), sansProgramme],
+      ['Remettre en forme', 'Maj Alt F', () => app.mettreEnForme(), sansProgramme],
     ],
     Affichage: [
       ['Mode simplifié', '', () => app.changerMode('simplifie')],
@@ -50,7 +51,7 @@ export function Entete() {
       [range ? 'Rouvrir l\'écran' : 'Ranger l\'écran à droite', '', () => app.rangerEcran(!range), sansProgramme],
       ['Rechercher', touche('P'), () => app.changer({ recherche: 'tout' })],
       ['Changer de thème', '', changerTheme],
-      ['Réglages', '', () => app.changer({ panneau: 'reglages' })],
+      ['Réglages', touche(','), () => app.montrerReglages()],
     ],
     Aide: [
       ['Documentation', 'F1', () => app.montrerAide()],

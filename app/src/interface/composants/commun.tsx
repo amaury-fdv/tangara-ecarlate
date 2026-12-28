@@ -20,6 +20,7 @@ const ICONES = {
   dossier: 'M3 6h6l2 3h10v11H3z', nouveau: 'M12 21H6V3h8l4 4v5M14 3v4h4M18 15v6M15 18h6', nouveauDossier: 'M12 19H3V5h6l2 3h10v4M18 15v6M15 18h6', replier: 'M8 4h12v12M4 8h12v12H4zM7 14h6', ouvrir: 'M3 19V5h6l2 3h9v3M3 19l3-8h16l-3 8z', plein: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   construction: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   muet: 'M4 10v4h4l5 4V6L8 10zM17 9.5l5 5M22 9.5l-5 5', ecran: 'M3 4h18v13H3zM8 21h8M12 17v4', ranger: 'M3 4h18v16H3zM16 4v16M8 9l3 3-3 3', quitterPlein: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+  retour: 'M4 9h11a5 5 0 0 1 0 10h-4M8 5L4 9l4 4',
   recherche: 'M18 11a7 7 0 1 1-14 0a7 7 0 0 1 14 0zM16 16l5 5', fermer: 'M6 6l12 12M18 6L6 18',
 }
 export type NomIcone = keyof typeof ICONES

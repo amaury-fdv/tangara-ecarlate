@@ -9,7 +9,7 @@ test('tout est enregistré sans rien faire, et rouvert au démarrage', async ({ 
   await expect(t.page.getByText('Ton travail est là.')).toBeVisible()
   await expect.poll(t.code).toBe('int été = 1;')
   await t.bouton('Réglages').click()
-  await t.page.getByLabel('Rouvrir mon dernier programme au démarrage').uncheck()
+  await t.page.getByLabel('Rouvrir mon dernier programme au démarrage', { exact: true }).uncheck()
   await t.fermer()
   await t.lancer()
   await expect(t.page.getByRole('heading', { name: 'Premiers pas' })).toBeVisible()

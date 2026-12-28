@@ -46,7 +46,7 @@ monaco.languages.setLanguageConfiguration(LANGAGE, {
   ],
   surroundingPairs: [{ open: '(', close: ')' }, { open: '"', close: '"' }],
   wordPattern: /[\p{L}_][\p{L}\d_]*|\d+(?:\.\d+)?/u,
-  indentationRules: { increaseIndentPattern: /\{[^}"]*$/, decreaseIndentPattern: /^\s*\}/ },
+  // Le retrait des lignes est calculé par remettreEnRetrait : voir EditeurMonaco.
 })
 
 monaco.languages.setMonarchTokensProvider(LANGAGE, {

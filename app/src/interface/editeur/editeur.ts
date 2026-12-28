@@ -1,5 +1,6 @@
 import { suggerer } from '../../aide/suggestions'
 import { analyser, ErreurTangara, sansAccents } from '../../langage'
+import { remettreEnRetrait } from '../../langage/retrait'
 import type { Application, Editeur, Modification, Programme } from '../application'
 import { LANGAGE, monaco } from './monaco'
 
@@ -28,15 +29,18 @@ export class EditeurMonaco implements Editeur {
     this.vue = monaco.editor.create(element, {
       model: null, language: LANGAGE, automaticLayout: true, fontFamily: '"Atkinson Hyperlegible Mono", Consolas, monospace', fontLigatures: false,
       minimap: { enabled: false }, scrollBeyondLastLine: false, padding: { top: 12, bottom: 40 }, lineNumbersMinChars: 3, renderLineHighlight: 'line',
-      tabSize: 4, insertSpaces: true, wordBasedSuggestions: 'off', fixedOverflowWidgets: true, stickyScroll: { enabled: false }, unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
+      detectIndentation: false, wordBasedSuggestions: 'off', fixedOverflowWidgets: true, stickyScroll: { enabled: false }, unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
       suggest: { showWords: false, showStatusBar: false, preview: false, localityBonus: false }, acceptSuggestionOnCommitCharacter: false, bracketPairColorization: { enabled: false },
       overviewRulerLanes: 0, hideCursorInOverviewRuler: true, scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, alwaysConsumeMouseWheel: false }, ariaLabel: 'Code du programme', links: false,
     })
     this.marques = this.vue.createDecorationsCollection()
     this.vue.onDidChangeModelContent((e) => {
       this.frappe()
+      this.rangerFrappe(e)
       this.verifierSuggestions(e)
     })
+    this.vue.onDidPaste(({ range }) => this.ranger(range.startLineNumber, range.endLineNumber))
+    this.vue.addAction({ id: 'tangara.forme', label: 'Remettre en forme', keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF], contextMenuGroupId: '1_modification', run: () => app.mettreEnForme() })
     this.vue.onKeyDown((e) => e.keyCode === monaco.KeyCode.Escape && clearTimeout(this.rappel))
     this.desabonner = app.abonner(() => this.suivre())
     app.editeur = this
@@ -56,14 +60,14 @@ export class EditeurMonaco implements Editeur {
 
   // ----- Demandes de l'application -----
 
-  modifier(chemin: string, modifications: Modification[]) {
+  modifier(chemin: string, modifications: Modification[], surPlace = false) {
     const page = this.pageDe(chemin)
     if (!page) return
     const { modele } = page
     modele.pushStackElement()
     modele.pushEditOperations([], modifications.map(({ debut, fin, texte }) => ({ range: monaco.Range.fromPositions(modele.getPositionAt(debut), modele.getPositionAt(fin)), text: texte })), () => null)
     modele.pushStackElement()
-    const derniere = modifications.at(-1)
+    const derniere = surPlace ? undefined : modifications.at(-1)
     if (derniere && this.vue.getModel() === modele) {
       const position = modele.getPositionAt(derniere.debut + derniere.texte.trimEnd().length)
       this.vue.setPosition(position)
@@ -147,12 +151,21 @@ export class EditeurMonaco implements Editeur {
       page.modele.dispose()
       this.pages.delete(id)
     }
-    const { taille } = etat.reglages
-    this.regler({ fontSize: taille, lineHeight: Math.round(taille * 1.65), lineNumbers: etat.reglages.numeros ? 'on' : 'off', quickSuggestions: etat.reglages.aide, suggestOnTriggerCharacters: etat.reglages.aide, hover: { enabled: etat.reglages.aide ? 'on' : 'off' } })
+    const r = etat.reglages
+    const oui = (reglage: boolean) => (reglage ? 'on' : 'off')
+    this.regler({
+      fontSize: r.taille, lineHeight: Math.round(r.taille * 1.65), lineNumbers: oui(r.numeros), wordWrap: oui(r.repli), minimap: { enabled: r.apercu, renderCharacters: false }, guides: { indentation: r.guides },
+      quickSuggestions: r.aide, suggestOnTriggerCharacters: r.aide, hover: { enabled: oui(r.explications) },
+      autoIndent: r.retraitAuto ? 'brackets' : 'none', autoClosingBrackets: r.fermer ? 'languageDefined' : 'never', autoClosingQuotes: r.fermer ? 'languageDefined' : 'never', autoSurround: r.fermer ? 'languageDefined' : 'never',
+    })
+    for (const { modele } of this.pages.values()) if (modele.getOptions().tabSize !== r.retrait) modele.updateOptions({ tabSize: r.retrait, indentSize: r.retrait, insertSpaces: true })
+    if (r.fautes !== this.soulignait) this.prevoirSoulignage()
+    this.soulignait = r.fautes
     this.choisirTheme(etat.reglages.theme)
     this.marquer()
   }
 
+  private soulignait = true
   private derniersReglages = ''
   private regler(options: monaco.editor.IEditorOptions) {
     const cle = JSON.stringify(options)
@@ -180,6 +193,8 @@ export class EditeurMonaco implements Editeur {
       modele.setEOL(monaco.editor.EndOfLineSequence.LF)
       page = { modele, vue: null }
       this.pages.set(programme.id, page)
+      const { retrait } = this.app.etat.reglages
+      modele.updateOptions({ tabSize: retrait, indentSize: retrait, insertSpaces: true })
     }
     this.vue.setModel(page.modele)
     if (page.vue) this.vue.restoreViewState(page.vue)
@@ -235,6 +250,52 @@ export class EditeurMonaco implements Editeur {
     }, ATTENTE_SUGGESTIONS_MS)
   }
 
+  /** Met les lignes collées au bon retrait. Un morceau collé au milieu d'une ligne ne la déplace pas. */
+  private ranger(premiere: number, derniere: number) {
+    const modele = this.vue.getModel()
+    if (!modele || !this.app.etat.reglages.retraitAuto || premiere === derniere) return
+    try {
+      const [debut, fin] = [modele.getOffsetAt({ lineNumber: premiere, column: 1 }), modele.getOffsetAt({ lineNumber: derniere, column: modele.getLineMaxColumn(derniere) })]
+      const retraits = remettreEnRetrait(modele.getValue(), this.app.etat.reglages.retrait).filter((r) => r.debut >= debut && r.debut <= fin)
+      this.vue.executeEdits('retrait', retraits.map((r) => ({ range: monaco.Range.fromPositions(modele.getPositionAt(r.debut), modele.getPositionAt(r.fin)), text: r.texte })))
+    } catch {
+      // Un guillemet n'est pas fermé : le code reste comme il a été collé.
+    }
+  }
+
+  /** Pendant la frappe : la touche Entrée, et les signes qui changent la place de leur ligne. */
+  private rangerFrappe(e: monaco.editor.IModelContentChangedEvent) {
+    const [change] = e.changes
+    const modele = this.vue.getModel()
+    if (!modele || e.changes.length !== 1 || !change || e.isUndoing || e.isRedoing || e.isFlush || !this.app.etat.reglages.retraitAuto) return
+    const premiere = change.range.startLineNumber
+    const nouvelles = /^\s*$/.test(change.text) ? change.text.split('\n').length - 1 : 0
+    if (nouvelles === 0 && !(/^(\}|:|\{\}?|e)$/.test(change.text) && /^\s*(\}|\{\}?|else|case\b.*:|default\s*:)$/.test(modele.getLineContent(premiere)))) return
+    // Monaco n'a pas fini de placer le curseur.
+    queueMicrotask(() => {
+      if (modele !== this.vue.getModel()) return
+      const corrections: monaco.editor.IIdentifiedSingleEditOperation[] = []
+      for (let ligne = nouvelles ? premiere + 1 : premiere; ligne <= Math.min(premiere + nouvelles, modele.getLineCount()); ligne++) {
+        const ecrit = modele.getLineContent(ligne)
+        const vide = ecrit.trim() === ''
+        try {
+          // Seulement ce qui est écrit avant : la suite n'est peut-être pas finie. Une ligne vide attend une commande.
+          const avant = modele.getValueInRange(new monaco.Range(1, 1, ligne, modele.getLineMaxColumn(ligne)))
+          const debut = avant.length - ecrit.length
+          const retrait = remettreEnRetrait(vide ? `${avant}x` : avant, this.app.etat.reglages.retrait).find((r) => r.debut === debut)
+          if (retrait) corrections.push({ range: new monaco.Range(ligne, 1, ligne, retrait.fin - debut + 1), text: retrait.texte, forceMoveMarkers: true })
+        } catch {
+          // Un texte ou un commentaire n'est pas fermé : la ligne reste où elle est.
+        }
+      }
+      if (corrections.length === 0) return
+      this.vue.executeEdits('retrait', corrections)
+      // Monaco ne ferme une accolade que sur une ligne déjà lue : sans cela, une frappe très rapide n'aurait pas la sienne.
+      const { tokenization } = modele as unknown as { tokenization?: { forceTokenization?(ligne: number): void } }
+      tokenization?.forceTokenization?.(corrections.at(-1)!.range.startLineNumber)
+    })
+  }
+
   /** Souligne une faute d'écriture quand l'élève s'arrête, sans rien exécuter. */
   private prevoirSoulignage() {
     clearTimeout(this.soulignage)
@@ -242,7 +303,7 @@ export class EditeurMonaco implements Editeur {
       const modele = this.vue.getModel()
       if (!modele || this.app.etat.erreur) return
       let marques: monaco.editor.IMarkerData[] = []
-      if (this.app.etat.reglages.aide) {
+      if (this.app.etat.reglages.fautes) {
         try {
           analyser(modele.getValue())
         } catch (erreur) {

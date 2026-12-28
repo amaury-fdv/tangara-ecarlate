@@ -2,18 +2,19 @@ import { useState } from 'react'
 import { signature } from '../../aide/suggestions'
 import { sansAccents, type Classe } from '../../langage'
 import { FOURNIS, OBJETS } from '../../objets'
-import type { Panneau } from '../application'
+import { REGLAGES, type Panneau } from '../application'
 import { ficheParNom } from '../../aide/fiches'
 import { ListeFiches } from './Documentation'
 import { IconeFichier } from './IconeFichier'
-import { Case, Code, Icone, useApplication, useEtat } from './commun'
+import { Code, Icone, useApplication, useEtat } from './commun'
 import { Explorateur, OutilsExplorateur } from './Explorateur'
 
-const PANNEAUX: Record<Panneau, string> = { programmes: 'Explorateur', objets: 'Objets', historique: 'Historique', aide: 'Aide', reglages: 'Réglages' }
+const PANNEAUX: Record<Panneau, string> = { programmes: 'Explorateur', objets: 'Objets', historique: 'Historique', aide: 'Aide' }
 
 export function BarreActivites() {
   const app = useApplication()
   const panneau = useEtat((e) => e.panneau)
+  const actif = useEtat((e) => e.actif)
   return (
     <nav aria-label="Panneaux" className="activites">
       {(Object.keys(PANNEAUX) as Panneau[]).map((p) => (
@@ -22,11 +23,12 @@ export function BarreActivites() {
           <span>{PANNEAUX[p]}</span>
         </button>
       ))}
+      <button className="tout-en-bas" aria-pressed={actif === REGLAGES} onClick={() => app.montrerReglages()}><Icone nom="reglages" taille={24} /><span>Réglages</span></button>
     </nav>
   )
 }
 
-const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: ListeFiches, reglages: Reglages }
+const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: ListeFiches }
 
 export function PanneauLateral() {
   const panneau = useEtat((e) => e.panneau)
@@ -91,29 +93,6 @@ function Historique() {
   return (
     <div className="liste">
       {reussies.map((c) => <button key={c.id} className="mono petit" title="Copier dans le programme" onClick={() => app.inserer(c.texte)}><Code>{c.texte}</Code></button>)}
-    </div>
-  )
-}
-
-function Reglages() {
-  const app = useApplication()
-  const reglages = useEtat((e) => e.reglages)
-  return (
-    <div className="reglages">
-      <div>
-        <span className="fort">Taille du code</span>
-        <div className="tailles">
-          {([['Petit', 14], ['Moyen', 16], ['Grand', 21]] as const).map(([nom, taille]) => (
-            <button key={nom} className="borde" aria-pressed={reglages.taille === taille} onClick={() => app.regler({ taille })}>{nom}</button>
-          ))}
-        </div>
-      </div>
-      <Case coche={reglages.numeros} changer={(numeros) => app.regler({ numeros })}>Afficher les numéros de ligne</Case>
-      <Case coche={reglages.aide} changer={(aide) => app.regler({ aide })}>Aide à l'écriture</Case>
-      <Case coche={reglages.theme === 'clair'} changer={(clair) => app.regler({ theme: clair ? 'clair' : 'sombre' })}>Thème clair</Case>
-      <Case coche={reglages.rouvrir} changer={(rouvrir) => app.regler({ rouvrir })}>Rouvrir mon dernier programme au démarrage</Case>
-      <p className="note">Tes programmes s'enregistrent tout seuls pendant que tu écris.</p>
-      <p className="note">Tangara s'ouvre dans ton dernier mode, Simplifié ou Avancé. Après 60 jours sans l'utiliser, il revient au mode simplifié.</p>
     </div>
   )
 }

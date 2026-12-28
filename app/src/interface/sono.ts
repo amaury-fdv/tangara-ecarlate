@@ -34,6 +34,8 @@ const MICRO = 'micro:'
 /** Les haut-parleurs et le micro, pour un moteur. Il suit la liste de sons que le moteur envoie. */
 export class Sono {
   private contexte: AudioContext | null = null
+  /** Le volume choisi dans les réglages, de 0 à 1. */
+  private force = 1
   private repos: ReturnType<typeof setTimeout> | undefined
   private signe: ReturnType<typeof setTimeout> | undefined
   private readonly lectures = new Map<number, Lecture>()
@@ -65,10 +67,15 @@ export class Sono {
       if (!lecture) void this.jouer(voulue)
       else if (lecture.volume !== voulue.volume) {
         lecture.volume = voulue.volume
-        if (lecture.sortie) lecture.sortie.force.gain.value = voulue.volume
+        if (lecture.sortie) lecture.sortie.force.gain.value = voulue.volume * this.force
       }
     }
     this.signaler()
+  }
+
+  reglerForce(force: number) {
+    this.force = force
+    for (const { sortie, volume, arretee } of this.lectures.values()) if (sortie && !arretee) sortie.force.gain.value = volume * force
   }
 
   private async jouer({ numero, source, depuis, fin, volume }: LectureSon) {
@@ -80,7 +87,7 @@ export class Sono {
       const contexte = (this.contexte ??= new AudioContext())
       const son = await this.charger(source, contexte)
       if (lecture.arretee) return
-      const force = new GainNode(contexte, { gain: lecture.volume })
+      const force = new GainNode(contexte, { gain: lecture.volume * this.force })
       const noeud = new AudioBufferSourceNode(contexte, { buffer: son })
       noeud.connect(force).connect(contexte.destination)
       noeud.onended = () => this.finir(lecture)

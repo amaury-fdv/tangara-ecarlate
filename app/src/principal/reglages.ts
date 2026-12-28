@@ -1,0 +1,91 @@
+/** Tous les réglages. Une ligne ici suffit pour qu'un réglage soit montré, gardé et vérifié ; il reste à l'appliquer. */
+
+export interface Reglages {
+  retraitAuto: boolean
+  retrait: number
+  fermer: boolean
+  aide: boolean
+  explications: boolean
+  fautes: boolean
+  theme: 'sombre' | 'clair'
+  taille: number
+  numeros: boolean
+  guides: boolean
+  repli: boolean
+  apercu: boolean
+  tailleConsole: number
+  heures: boolean
+  volume: number
+  depart: 'dernier' | 'simplifie' | 'avance'
+  plein: boolean
+  rouvrir: boolean
+  enregistrer: boolean
+}
+
+type Valeur = { [C in keyof Reglages]: Reglages[C] }[keyof Reglages]
+type Sorte = { choix?: undefined; min?: undefined } | { choix: readonly (readonly [valeur: string | number, nom: string])[]; min?: undefined } | { choix?: undefined; min: number; max: number; pas: number; unite: string }
+
+export type Reglage = { cle: keyof Reglages; nom: string; aide: string; /** Autres mots pour le trouver. */ mots?: string } & Sorte
+
+export const REGLAGES_DEPART: Reglages = {
+  retraitAuto: true, retrait: 4, fermer: true, aide: true, explications: true, fautes: true,
+  theme: 'sombre', taille: 16, numeros: true, guides: true, repli: false, apercu: false,
+  tailleConsole: 14, heures: true, volume: 100, depart: 'dernier', plein: true, rouvrir: true, enregistrer: true,
+}
+
+export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
+  {
+    nom: 'Écriture du code', reglages: [
+      { cle: 'retraitAuto', nom: 'Indentation automatique', aide: 'Les lignes entre accolades se décalent toutes seules, quand tu écris et quand tu colles du code.', mots: 'indenter retrait espaces' },
+      { cle: 'retrait', nom: 'Largeur de l\'indentation', aide: 'Le nombre d\'espaces ajoutés à chaque décalage, et par la touche Tab.', choix: [[2, '2 espaces'], [3, '3 espaces'], [4, '4 espaces'], [8, '8 espaces']], mots: 'retrait tabulation' },
+      { cle: 'fermer', nom: 'Fermer les parenthèses et les guillemets', aide: 'Quand tu ouvres une parenthèse, une accolade ou un guillemet, Tangara écrit aussi celui qui le ferme.', mots: 'crochets accolades automatique' },
+      { cle: 'aide', nom: 'Suggestions pendant l\'écriture', aide: 'Une liste propose les objets et les commandes dès les premières lettres.', mots: 'aide complétion autocomplétion proposer' },
+      { cle: 'explications', nom: 'Explications sous la souris', aide: 'Laisse la souris sur une commande : Tangara dit à quoi elle sert et montre un exemple.', mots: 'aide bulle survol' },
+      { cle: 'fautes', nom: 'Souligner les fautes', aide: 'Une faute d\'écriture est soulignée en rouge avant même d\'exécuter le programme.', mots: 'aide erreurs' },
+    ],
+  },
+  {
+    nom: 'Affichage', reglages: [
+      { cle: 'theme', nom: 'Thème', aide: 'Les couleurs de Tangara. Le thème clair se lit mieux au tableau.', choix: [['sombre', 'Sombre'], ['clair', 'Clair']], mots: 'couleurs noir blanc' },
+      { cle: 'taille', nom: 'Taille du code', aide: 'La taille des lettres dans l\'éditeur.', min: 10, max: 40, pas: 1, unite: 'pixels', mots: 'texte police grand petit' },
+      { cle: 'numeros', nom: 'Afficher les numéros de ligne', aide: 'Les erreurs de la console donnent le numéro de la ligne.' },
+      { cle: 'guides', nom: 'Traits d\'indentation', aide: 'De fins traits verticaux montrent où commence et où finit chaque bloc.', mots: 'retrait lignes' },
+      { cle: 'repli', nom: 'Retour à la ligne', aide: 'Une ligne trop longue continue dessous, au lieu de sortir de l\'éditeur.', mots: 'couper longue' },
+      { cle: 'apercu', nom: 'Vue d\'ensemble', aide: 'Montre tout le programme en miniature à droite, pour s\'y déplacer vite.', mots: 'minimap miniature carte' },
+    ],
+  },
+  {
+    nom: 'Console et sons', reglages: [
+      { cle: 'tailleConsole', nom: 'Taille du texte de la console', aide: 'Compte aussi pour l\'onglet Commandes.', min: 12, max: 30, pas: 1, unite: 'pixels', mots: 'police grand petit' },
+      { cle: 'heures', nom: 'Afficher l\'heure des messages', aide: 'Chaque ligne de la console commence par l\'heure où elle est arrivée.' },
+      { cle: 'volume', nom: 'Volume des sons', aide: 'Pour tous les programmes et toutes les démos. À 0, Tangara est muet.', min: 0, max: 100, pas: 5, unite: '%', mots: 'bruit musique muet haut-parleur' },
+    ],
+  },
+  {
+    nom: 'Démarrage et fichiers', reglages: [
+      { cle: 'depart', nom: 'Mode au démarrage', aide: 'Après 60 jours sans être utilisé, Tangara revient au mode simplifié.', choix: [['dernier', 'Le dernier utilisé'], ['simplifie', 'Simplifié'], ['avance', 'Avancé']], mots: 'ouvrir' },
+      { cle: 'plein', nom: 'Mode simplifié en plein écran', aide: 'Le mode simplifié prend tout l\'écran dès qu\'il s\'ouvre. Échap en sort.' },
+      { cle: 'rouvrir', nom: 'Rouvrir mon dernier programme au démarrage', aide: 'Sinon, Tangara s\'ouvre sur la page de démarrage.' },
+      { cle: 'enregistrer', nom: 'Enregistrement automatique', aide: 'Tes programmes s\'enregistrent tout seuls pendant que tu écris. Sinon, ils s\'enregistrent quand tu les exécutes, quand tu les fermes, ou avec Ctrl S.', mots: 'sauvegarder' },
+    ],
+  },
+]
+
+export const REGLAGES: Reglage[] = CATEGORIES.flatMap((c) => c.reglages)
+
+function convient(r: Reglage, valeur: unknown): valeur is Valeur {
+  if (r.choix) return r.choix.some(([v]) => v === valeur)
+  if (r.min !== undefined) return typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= r.min && valeur <= r.max
+  return typeof valeur === 'boolean'
+}
+
+/** Une valeur abîmée, ou d'une autre version, reprend sa valeur d'origine. */
+export function verifierReglages(brut: unknown): Reglages {
+  const b = (typeof brut === 'object' && brut !== null ? brut : {}) as Record<string, unknown>
+  // Avant, un seul réglage décidait des suggestions, des explications et des fautes.
+  const ancien = { explications: b.aide, fautes: b.aide, ...b }
+  return Object.fromEntries(REGLAGES.map((r) => {
+    const valeur = (ancien as Record<string, unknown>)[r.cle]
+    return [r.cle, convient(r, valeur) ? valeur : REGLAGES_DEPART[r.cle]]
+  })) as unknown as Reglages
+}

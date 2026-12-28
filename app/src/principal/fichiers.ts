@@ -2,7 +2,8 @@ import { constants, promises as fs, realpath } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
-import { estImage, estSon, IMAGES, DISPOSITION_DEPART, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { estImage, estSon, IMAGES, DISPOSITION_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { REGLAGES_DEPART, verifierReglages } from './reglages'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
@@ -282,17 +283,12 @@ export function verifierSession(brut: unknown): Session {
   const vide = sessionVide()
   if (typeof brut !== 'object' || brut === null) return vide
   const s = brut as Partial<Record<keyof Session, unknown>>
-  const r = (typeof s.reglages === 'object' && s.reglages !== null ? s.reglages : {}) as Record<string, unknown>
   const d = (typeof s.disposition === 'object' && s.disposition !== null ? s.disposition : {}) as Record<string, unknown>
   const largeur = (valeur: unknown) => (typeof valeur === 'number' && valeur >= 100 && valeur <= 2000 ? Math.round(valeur) : null)
   const vraiOuFaux = (valeur: unknown, defaut: boolean) => (typeof valeur === 'boolean' ? valeur : defaut)
   const liste = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : [])
   return {
-    reglages: {
-      theme: r.theme === 'clair' ? 'clair' : 'sombre',
-      taille: typeof r.taille === 'number' && r.taille >= 10 && r.taille <= 40 ? r.taille : vide.reglages.taille,
-      numeros: vraiOuFaux(r.numeros, true), aide: vraiOuFaux(r.aide, true), rouvrir: vraiOuFaux(r.rouvrir, true),
-    },
+    reglages: verifierReglages(s.reglages),
     disposition: { mode: d.mode === 'avance' ? 'avance' : 'simplifie', cote: largeur(d.cote), ecran: largeur(d.ecran), range: vraiOuFaux(d.range, false) },
     ouverts: liste(s.ouverts).flatMap((o) => {
       const { chemin, brouillon, surDisque } = (o ?? {}) as Record<string, unknown>
@@ -314,7 +310,10 @@ export async function lireSession(chemin: string, maintenant = Date.now()): Prom
   try {
     const brut = JSON.parse(await fs.readFile(chemin, 'utf8')) as { utilise?: unknown }
     const session = verifierSession(brut)
-    if (typeof brut.utilise === 'number' && maintenant - brut.utilise > MODE_GARDE_MS) session.disposition.mode = DISPOSITION_DEPART.mode
+    if (typeof brut.utilise === 'number' && maintenant - brut.utilise > MODE_GARDE_MS) {
+      session.disposition.mode = DISPOSITION_DEPART.mode
+      session.reglages.depart = REGLAGES_DEPART.depart
+    }
     return session
   } catch {
     return sessionVide()

@@ -1,3 +1,4 @@
+import type { Reglages } from './reglages'
 import type { FichierImage, FichierSon } from '../moteur/protocole'
 import type { Wav } from './wav'
 
@@ -78,14 +79,6 @@ export const estSon = (nom: string) => /\.wav$/i.test(nom)
 
 export type Reponse<T> = { ok: true; valeur: T } | { ok: false; message: string }
 
-export interface Reglages {
-  theme: 'sombre' | 'clair'
-  taille: number
-  numeros: boolean
-  aide: boolean
-  rouvrir: boolean
-}
-
 /** « simplifie » : l'écran en grand, la console et les commandes. « avance » : tout. */
 export type Mode = 'simplifie' | 'avance'
 
@@ -125,4 +118,3 @@ export interface Demarrage {
 }
 
 export const DISPOSITION_DEPART: Disposition = { mode: 'simplifie', cote: null, ecran: null, range: false }
-export const REGLAGES_DEPART: Reglages = { theme: 'sombre', taille: 16, numeros: true, aide: true, rouvrir: true }

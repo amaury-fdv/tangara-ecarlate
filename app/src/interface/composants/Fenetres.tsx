@@ -36,7 +36,7 @@ function Palette({ fermer }: { fermer: () => void }) {
   const fichiers = [...liste, ...Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))]
   const net = (s: string) => sansAccents(s.toLowerCase())
   const resultats = [
-    ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }, { nom: 'Exporter en .jar', genre: 'Action', faire: () => app.exporter() }] : []),
+    ...(surProgramme ? [{ nom: 'Exécuter le programme', genre: 'Action', faire: () => app.executer() }, { nom: 'Effacer l\'écran', genre: 'Action', faire: () => app.effacerEcran() }, { nom: 'Remettre en forme', genre: 'Action', faire: () => app.mettreEnForme() }, { nom: 'Exporter en .jar', genre: 'Action', faire: () => app.exporter() }] : []),
     { nom: 'Nouveau fichier', genre: 'Action', faire: () => app.nouveau() },
     { nom: 'Nouveau dossier', genre: 'Action', faire: () => app.nommer('dossier') },
     { nom: 'Ouvrir un dossier', genre: 'Action', faire: () => app.ouvrirDossier() },
@@ -44,6 +44,7 @@ function Palette({ fermer }: { fermer: () => void }) {
     { nom: app.etat.mode === 'avance' ? 'Mode simplifié' : 'Mode avancé', genre: 'Action', faire: () => app.changerMode(app.etat.mode === 'avance' ? 'simplifie' : 'avance') },
     { nom: app.etat.plein ? 'Quitter le plein écran' : 'Plein écran', genre: 'Action', faire: () => app.passerEnPlein(!app.etat.plein) },
     { nom: 'Page de démarrage', genre: 'Action', faire: () => app.montrerBienvenue() },
+    { nom: 'Réglages', genre: 'Action', faire: () => app.montrerReglages() },
     ...fichiers.map((f) => ({ nom: f.nom, genre: f.dossier === racine?.chemin ? 'Fichier' : `Fichier dans ${f.dossier.split(/[\\/]/).at(-1)}`, faire: () => app.ouvrir(f.chemin) })),
     ...OBJETS.map(({ classe }) => ({ nom: classe.nom, genre: 'Objet à ajouter', faire: () => app.inserer(`${classe.nom.toLowerCase()} = ${classe.constructeurs[0]!.exemple}`) })),
     ...FICHES.map((f) => ({ nom: f.nom, genre: 'Documentation', faire: () => app.ouvrirFiche(f.nom) })),
