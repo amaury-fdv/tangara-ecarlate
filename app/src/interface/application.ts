@@ -5,7 +5,7 @@ import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
-import { ajouter, creerEntree, vieillir, type Entree } from './journal'
+import { ajouter, creerEntree, rajeunir, vieillir, type Entree } from './journal'
 import { ecrirePlacement, placements, planifier } from './placement'
 import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 
@@ -172,6 +172,16 @@ async function enAdresse(source: string): Promise<string> {
   })
 }
 
+/** « 2 + 3 » montre une valeur dans Commandes, mais ne serait qu'une erreur dans un programme. */
+function peutServir(commande: string): boolean {
+  try {
+    analyser(commande, { pointVirguleFinalFacultatif: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Tout ce que Tangara sait faire, sans une ligne d'affichage.
  * Les composants lisent `etat` et appellent les méthodes ; les tests aussi.
@@ -198,6 +208,8 @@ export class Application {
   private cheminConsole: string | null = null
   /** Vrai tant que ce programme n'a pas changé depuis qu'il a été lancé. */
   private intact = false
+  /** Le programme tel qu'il a été exécuté. */
+  private contenuLance = ''
   private enRetouche = false
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
@@ -387,8 +399,10 @@ export class Application {
     if (!programme || programme.contenu === contenu) return
     this.changerProgramme(chemin, { contenu, enregistrement: 'attente' })
     if (this.etat.erreur?.chemin === chemin) this.changer({ erreur: null, dit: 'Prêt' })
-    if (chemin === this.cheminConsole && !this.enRetouche) this.intact = false
-    const console = vieillir(this.etat.console, chemin)
+    // Après une retouche du mode construction, les places notées dans les erreurs ne sont plus celles du départ.
+    const revenu = chemin === this.cheminConsole && contenu === this.contenuLance && this.retouches.length === 0
+    if (chemin === this.cheminConsole && !this.enRetouche) this.intact = revenu
+    const console = (revenu ? rajeunir : vieillir)(this.etat.console, chemin)
     if (console !== this.etat.console) this.changer({ console })
     if (this.etat.reprise) this.changer({ reprise: null })
     this.prevoirEnregistrement(chemin)
@@ -738,6 +752,7 @@ export class Application {
     this.programmeLance = ++this.compteur
     this.cheminLance = this.cheminConsole = programme.chemin
     this.intact = true
+    this.contenuLance = programme.contenu
     this.silencieux = false
     this.retouches = []
     this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, reprise: null, dit: 'Exécution en cours' })
@@ -899,7 +914,7 @@ export class Application {
       if (erreur && !this.etat.commande) this.montrerBas('console')
     } else if (annonce.genre === 'finCommande') {
       const { numero, erreur } = annonce
-      this.changer({ commandes: this.etat.commandes.map((c) => (c.id === numero ? { ...c, reussie: !erreur } : c)) })
+      this.changer({ commandes: this.etat.commandes.map((c) => (c.id === numero ? { ...c, reussie: !erreur && peutServir(c.texte) } : c)) })
       const ratee = erreur && this.etat.commandes.find((c) => c.id === numero)
       // On rend la commande ratée pour que l'élève la corrige au lieu de tout retaper.
       if (ratee && !this.etat.commande) this.changer({ commande: ratee.texte })

@@ -125,12 +125,13 @@ export function analyserJetons(source: string): Jeton[] {
  *
  * Tangara accepte des guillemets à l'intérieur des guillemets, sans signe spécial, pour écrire
  * une commande dans un texte :  bouton.ajouterCommande("tangara.écrire("bonjour")")
- * On devine donc, pour chaque guillemet, s'il ouvre un nouveau niveau ou s'il en ferme un.
+ * On cherche donc, pour chaque guillemet de la ligne, s'il ouvre un nouveau niveau ou s'il en ferme un
+ * (choisirGuillemets). Si la ligne est fausse, on se contente de ce qui entoure chaque guillemet (ouvre).
  * Si la devinette ne se referme pas avant la fin de la ligne, on applique la règle ordinaire :
  * le premier guillemet rencontré ferme le texte.
  */
 export function lireTexte(source: string, debut: number): { contenu: string; fin: number } {
-  const imbrique = lireTexteImbrique(source, debut)
+  const imbrique = lireTexteImbrique(source, debut, choisirGuillemets(source, debut))
   if (imbrique) return imbrique
   let contenu = ''
   let i = debut + 1
@@ -172,7 +173,75 @@ function lireEchappement(source: string, i: number): { valeur: string; fin: numb
 const APPEL_AVANT = /[\p{L}\p{N}_]\s*\(\s*$/u
 const OPERATEUR_AVANT = /(=|\+|,)\s*$/
 
-function lireTexteImbrique(source: string, debut: number): { contenu: string; fin: number } | null {
+// Après un de ces signes, un programme attend une valeur : un guillemet y ouvre donc un texte.
+const ATTEND_VALEUR = /(?:[(,=+\-*/%<>&|!?:[{]|(?:^|[^\p{L}\p{N}_])(?:return|case))\s*$/u
+/** Ce qui peut suivre un texte dans un programme : pas une lettre, ni une parenthèse ouvrante. */
+const APRES_TEXTE = /^[ \t]*(?:[+),;.\]}:?=!<>&|"\r\n]|\/[/*]|$)/
+// " + x + " est presque toujours du programme pris pour un texte : le guillemet d'avant a été mal lu.
+const PROGRAMME_AVANT = /^\s*\+\s*[\p{L}\p{N}(]/u
+const PROGRAMME_APRES = /[\p{L}\p{N})]\s*\+\s*$/u
+const MAX_ESSAIS = 500
+
+interface Niveau {
+  /** Début du morceau en cours : depuis le guillemet précédent de ce niveau. */
+  depuis: number
+  /** Vrai quand ce niveau est du programme : le programme lui-même, ou un texte qui contient déjà un autre texte. */
+  programme: boolean
+  /** Parenthèses ouvertes et pas encore fermées, hors des textes. */
+  ouvertes: number
+}
+
+const parentheses = (morceau: string) => morceau.split('(').length - morceau.split(')').length
+
+/**
+ * Essaie toutes les façons de lire les guillemets jusqu'au bout de la ligne, et garde la plus vraisemblable.
+ * Rend les guillemets qui ouvrent un texte, ou null si aucune lecture ne donne une ligne correcte.
+ */
+function choisirGuillemets(source: string, debut: number): Set<number> | null {
+  const finLigne = source.indexOf('\n', debut)
+  const fin = finLigne === -1 ? source.length : finLigne
+  // L'ancienne écriture dit elle-même où sont les guillemets intérieurs.
+  if (source.slice(debut, fin).includes('#"')) return null
+  let essais = 0
+  let meilleur: { defauts: number; ouvrants: Set<number> } | null = null
+
+  const chercher = (depart: number, pile: Niveau[], ouvrants: Set<number>, defauts: number): void => {
+    if (++essais > MAX_ESSAIS || (meilleur && defauts >= meilleur.defauts)) return
+    const niveau = pile.at(-1)!
+    let i = depart
+    while (i < fin && source[i] !== '"') {
+      if (pile.length === 1 && source.startsWith('//', i)) i = fin
+      else if (niveau.programme && source.startsWith("'\"'", i)) i += 3
+      else i += source[i] === '\\' ? 2 : 1
+    }
+    if (i >= fin) {
+      if (pile.length === 1) meilleur = { defauts, ouvrants }
+      return
+    }
+    const morceau = source.slice(niveau.depuis, i)
+    const ouvertes = niveau.ouvertes + parentheses(morceau)
+    const ouvrir = () => chercher(i + 1, [...pile.slice(0, -1), { ...niveau, ouvertes }, { depuis: i + 1, programme: false, ouvertes: 0 }], new Set(ouvrants).add(i), defauts)
+    const fermer = () => {
+      if (pile.length === 1 || !APRES_TEXTE.test(source.slice(i + 1, fin))) return
+      const douteux = niveau.programme ? Number(ouvertes !== 0) : Number(PROGRAMME_AVANT.test(morceau)) + Number(PROGRAMME_APRES.test(morceau))
+      chercher(i + 1, [...pile.slice(0, -2), { ...pile.at(-2)!, depuis: i + 1, programme: true }], ouvrants, defauts + douteux)
+    }
+    if (niveau.programme) return ATTEND_VALEUR.test(morceau) ? ouvrir() : fermer()
+    if (!APPEL_AVANT.test(morceau) && !OPERATEUR_AVANT.test(morceau)) return fermer()
+    // À vraisemblance égale, la première lecture essayée est gardée.
+    if (ouvre(morceau, source, i)) {
+      ouvrir()
+      fermer()
+    } else {
+      fermer()
+      ouvrir()
+    }
+  }
+  chercher(debut + 1, [{ depuis: debut, programme: true, ouvertes: 0 }, { depuis: debut + 1, programme: false, ouvertes: 0 }], new Set(), 0)
+  return essais > MAX_ESSAIS ? null : (meilleur as { ouvrants: Set<number> } | null)?.ouvrants ?? null
+}
+
+function lireTexteImbrique(source: string, debut: number, ouvrants: Set<number> | null): { contenu: string; fin: number } | null {
   let contenu = ''
   let niveau = 1
   let depuisGuillemet = ''
@@ -198,7 +267,7 @@ function lireTexteImbrique(source: string, debut: number): { contenu: string; fi
       continue
     }
     if (c === '"') {
-      if (ouvre(depuisGuillemet, source, i)) {
+      if (ouvrants ? ouvrants.has(i) : ouvre(depuisGuillemet, source, i)) {
         niveau++
         contenu += c
       } else {

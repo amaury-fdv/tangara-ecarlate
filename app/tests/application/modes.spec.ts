@@ -138,17 +138,42 @@ test('petit écran : tout tient dans les deux modes', async ({ tangara: t }) => 
   await photo(t, 'simplifie-petit')
 })
 
+test('panneau étroit : une loupe ouvre le filtre, et un filtre actif se voit toujours', async ({ tangara: t }) => {
+  await t.nouveau('tangara.écrire("a");')
+  await t.bouton('Exécuter').click()
+  const etroit = (l: string) => t.page.locator('.bas').evaluate((e, l) => { e.style.width = l }, l)
+  const champ = t.page.getByLabel('Filtrer la console')
+  await etroit('340px')
+  await expect(champ).toBeHidden()
+  await t.bouton('Filtrer').click()
+  await expect(champ).toBeFocused()
+  await t.page.keyboard.type('zzz')
+  await t.onglet('Console').click()
+  await expect(champ).toBeVisible()
+  await champ.fill('')
+  await t.onglet('Console').click()
+  await expect(champ).toBeHidden()
+  await etroit('')
+  await t.page.getByRole('button', { name: /^Erreurs seulement/ }).click()
+  await etroit('340px')
+  await expect(t.page.getByRole('button', { name: /^Erreurs seulement/ })).toBeVisible()
+})
+
 test('les boutons du panneau du bas tiennent à toutes les largeurs', async ({ tangara: t }) => {
   await t.nouveau('for (int i = 0; i < 3; i++) tangara.écrire(i);')
   await t.bouton('Exécuter').click()
-  const deborde: number[] = []
-  // On impose la largeur : la barre doit s'adapter seule.
-  for (let largeur = 330; largeur <= 900; largeur += 10) {
-    if (await t.page.locator('.bas').evaluate((e, l) => {
-      e.style.width = `${l}px`
-      const barre = e.querySelector('.bas-choix')!
-      return barre.scrollWidth > barre.clientWidth
-    }, largeur)) deborde.push(largeur)
+  const deborde: string[] = []
+  for (const cherche of ['', 'zzz']) {
+    await t.page.locator('.bas').evaluate((e) => { e.style.width = '900px' })
+    await t.page.getByLabel('Filtrer la console').fill(cherche)
+    // On impose la largeur : la barre doit s'adapter seule.
+    for (let largeur = 330; largeur <= 900; largeur += 10) {
+      if (await t.page.locator('.bas').evaluate((e, l) => {
+        e.style.width = `${l}px`
+        const barre = e.querySelector('.bas-choix')!
+        return barre.scrollWidth > barre.clientWidth
+      }, largeur)) deborde.push(`${cherche} ${largeur}`)
+    }
   }
   expect(deborde).toEqual([])
 })

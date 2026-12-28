@@ -96,6 +96,22 @@ describe('objets', () => {
     b.demander({ genre: 'clic', objet: bouton(b).id }).passer(20)
     expect(b.messages).toEqual(['ok'])
   })
+  // x vaut 3. Des guillemets autour de signes : fréquent dans un score.
+  test.each([
+    ['"(" + x + ")"', '(3)'], ['"[" + x + "]"', '[3]'], ['"a, " + x + ", b"', 'a, 3, b'], ['"score : " + x + " / 10"', 'score : 3 / 10'], ['"+" + x + "+"', '+3+'],
+    ['"x = " + x', 'x = 3'], ['"Bravo ! " + x + " points."', 'Bravo ! 3 points.'], ['x + ")"', '3)'], ['") " + x', ') 3'], ['"" + x', '3'], ['"-" + x + "-" + x', '-3-3'],
+    ['"f(" + x + ")"', 'f(3)'], ['"x = " + x + ", y = " + x + ";"', 'x = 3, y = 3;'], ['"{" + x + "}"', '{3}'], ['x+"+"+x+"="+(x+x)', '3+3=6'], ['"+10"', '+10'], ['" + " + x', ' + 3'],
+  ])('un texte dans une commande : %s', (expression, attendu) => {
+    const b = new Banc().lancer(`int x = 3; Bouton b = new Bouton("Va"); b.ajouterCommande("tangara.écrire(${expression})"); // "fin"`)
+    b.demander({ genre: 'clic', objet: bouton(b).id }).passer(20)
+    expect(b.messages).toEqual([attendu])
+    expect(ecrit(`int x = 3; tangara.écrire(${expression});`)).toEqual([attendu])
+  })
+  test('une commande faite de morceaux garde le nombre du moment', () => {
+    const b = new Banc().lancer('int n = 7; Bouton b = new Bouton("Va"); b.ajouterCommande("tangara.écrire(" + n + ")"); b.ajouterCommande("tangara.écrire(" + n + " + 1)"); n = 8;')
+    b.demander({ genre: 'clic', objet: bouton(b).id }).passer(20)
+    expect(b.messages).toEqual(['7', '8'])
+  })
   test('le bouton lance une fonction du programme', () => {
     const b = new Banc().lancer('int n = 0; void plus() { n++; tangara.écrire(n); } Bouton b = new Bouton("+"); b.ajouterCommande("plus()");')
     for (let i = 0; i < 3; i++) b.demander({ genre: 'clic', objet: bouton(b).id }).passer(20)

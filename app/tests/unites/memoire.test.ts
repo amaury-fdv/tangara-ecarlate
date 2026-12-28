@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Tableau } from '../../src/langage'
-import { peser } from '../../src/langage/memoire'
+import { peser, VALEURS_MAX } from '../../src/langage/memoire'
 import { Liste } from '../../src/objets/liste'
 import type { Monde } from '../../src/objets/monde'
 import { Banc, ecrit, erreur } from './aide'
@@ -30,13 +30,18 @@ test('après cette erreur, un autre programme marche', () => {
   expect(b.messages.at(-1)).toBe('1')
 })
 
-test('ce qui est rangé deux fois compte une seule fois', () => {
+test('ce qui est rangé deux fois ne compte pas deux fois', () => {
   const type = { nom: 'Object', simple: false, dimensions: 0, debut: 0, fin: 0 }
   const petit = new Tableau(type, [1, 2, 3])
   const long = 'a'.repeat(8000)
   expect(peser([petit])).toBe(5)
   expect(peser([petit, petit, new Tableau(type, [petit])])).toBe(8)
-  expect(peser([long, long, 'court'])).toBe(1000)
+  expect(peser([long, 'court'])).toBe(1000)
+  expect(peser([long, long, 'court'])).toBeCloseTo(1000 + 1000 / 30)
+  // Beaucoup de textes moyens : 4 millions de ceux-ci faisaient tomber la page en panne.
+  const moyen = 'œ'.repeat(960)
+  expect(peser(Array.from({ length: 100_000 }, () => moyen)) * 40).toBeGreaterThan(VALEURS_MAX)
+  expect(peser(Array.from({ length: 1000 }, (_, n) => moyen + n))).toBeGreaterThan(120_000)
   const [a, b] = [new Liste({} as Monde), new Liste({} as Monde)]
   a.ajouter(b)
   b.ajouter(a)

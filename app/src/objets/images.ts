@@ -29,6 +29,7 @@ export function chercherImage(monde: Monde, nom: string): FichierImage {
   for (const essai of essais) {
     // Un ancien programme peut garder le chemin d'un autre ordinateur : le nom du fichier suffit.
     const trouvee = connues.find((c) => c.nom === essai) ?? connues.find((c) => nomSeul(c.nom) === nomSeul(essai))
+    if (trouvee?.image.abimee) throw new ErreurTangara(`l'image "${trouvee.image.nom}" est abîmée`, 'Le fichier est bien là, mais Tangara n\'arrive pas à le lire. Remplace-le par une autre copie de l\'image.')
     if (trouvee) return trouvee.image
   }
   const titre = `il n'y a pas d'image "${nom}" dans ton dossier`

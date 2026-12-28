@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
 import type { FichierImage } from '../moteur/protocole'
 import { ecrireSurement, TAILLE_MAX_IMAGE } from './fichiers'
@@ -60,11 +61,23 @@ function lireOrientation(o: Buffer): number | null {
   return null
 }
 
-async function lireDebut(chemin: string): Promise<Buffer> {
+/** Un .png finit toujours par une partie IEND. S'il a été coupé, rien ne s'affiche : mieux vaut le dire. */
+async function pngEntier(fichier: FileHandle, taille: number): Promise<boolean> {
+  const entete = Buffer.alloc(8)
+  for (let place = 8; place + 12 <= taille; place += 12 + entete.readUInt32BE(0)) {
+    await fichier.read(entete, 0, 8, place)
+    if (entete.toString('latin1', 4, 8) === 'IEND') return true
+  }
+  return false
+}
+
+/** Le début du fichier, ou null si l'image est coupée. */
+async function lireDebut(chemin: string): Promise<Buffer | null> {
   const fichier = await fs.open(chemin, 'r')
   try {
     const { buffer, bytesRead } = await fichier.read(Buffer.alloc(DEBUT_LU), 0, DEBUT_LU, 0)
-    return buffer.subarray(0, bytesRead)
+    const lu = buffer.subarray(0, bytesRead)
+    return lu.length >= 8 && lu.readUInt32BE(0) === 0x89504e47 && !(await pngEntier(fichier, (await fichier.stat()).size)) ? null : lu
   } finally {
     await fichier.close()
   }
@@ -85,10 +98,11 @@ export async function imagesDuDossier(dossier: string): Promise<ImageDuDossier[]
   return lues.filter((i) => i !== null)
 }
 
-async function lire(dossier: string, nom: string): Promise<ImageDuDossier | null> {
+async function lire(dossier: string, nom: string): Promise<ImageDuDossier> {
   const source = join(dossier, nom)
-  const mesure = mesurerImage(await lireDebut(source))
-  return mesure && mesure.largeur > 0 && mesure.hauteur > 0 ? { nom, source, ...mesure } : null
+  const debut = await lireDebut(source)
+  const mesure = debut && mesurerImage(debut)
+  return mesure && mesure.largeur > 0 && mesure.hauteur > 0 ? { nom, source, ...mesure } : { nom, source, largeur: 0, hauteur: 0, orientation: 1, abimee: true }
 }
 
 /** Écrit une image envoyée par la page : un dessin de l'élève, ou une image d'une démo. */
@@ -101,7 +115,7 @@ export async function enregistrerImage(dossier: string, nom: string, adresse: st
   const chemin = join(dossier, nom)
   if (remplacer || !(await fs.stat(chemin).catch(() => null))) await ecrireSurement(chemin, octets)
   const image = await lire(dossier, nom)
-  if (!image) throw new Error('Cette image ne peut pas être lue.')
+  if (image.abimee) throw new Error('Cette image ne peut pas être lue.')
   return image
 }
 
@@ -117,6 +131,11 @@ export async function imagesPourJar(dossier: string, programme: string): Promise
   const liste: FichierImage[] = []
   let poids = 0
   for (const image of [...images.filter(nommee), ...images.filter((i) => !nommee(i))]) {
+    if (image.abimee) {
+      const { nom, largeur, hauteur, abimee } = image
+      liste.push({ nom, source: '', largeur, hauteur, abimee })
+      continue
+    }
     const contenu = await fs.readFile(image.source)
     if (!nommee(image) && poids + contenu.length > POIDS_MAX_JAR) continue
     poids += contenu.length

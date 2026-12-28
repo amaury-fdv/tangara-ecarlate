@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { IMAGES_DEMO } from '../../src/aide/images'
 import { nomDeVariable } from '../../src/interface/application'
+import { chercherImage } from '../../src/objets/images'
+import type { Monde } from '../../src/objets/monde'
 import { enregistrerImage, imagesDuDossier, imagesPourJar, mesurerImage } from '../../src/principal/images'
 import { Banc, erreur } from './aide'
 
@@ -111,12 +113,25 @@ describe('fichiers d\'images', () => {
     expect(mesurerImage(bmp)).toMatchObject({ largeur: 7, hauteur: 9 })
     for (const faux of [Buffer.alloc(0), Buffer.from('bonjour'), photo.subarray(0, 30), Buffer.from('ffd8ffe00000', 'hex')]) expect(mesurerImage(faux)).toBeNull()
   })
+  test('une image fausse ou coupée est nommée comme telle, aussi dans le .jar', async () => {
+    const entiere = readFileSync(fournie('soleil.png'))
+    await fs.writeFile(join(dossier, 'faux.png'), 'texte')
+    await fs.writeFile(join(dossier, 'vide.png'), '')
+    await fs.writeFile(join(dossier, 'coupee.png'), entiere.subarray(0, entiere.length / 2))
+    await fs.writeFile(join(dossier, 'bonne.png'), Buffer.concat([entiere, Buffer.from('suite')]))
+    const images = await imagesDuDossier(dossier)
+    expect(images.filter((i) => i.abimee).map((i) => i.nom).sort()).toEqual(['coupee.png', 'faux.png', 'vide.png'])
+    const [liste, ...fichiers] = await imagesPourJar(dossier, 'i = new Image("faux");')
+    expect(fichiers).toHaveLength(1)
+    expect(JSON.parse(liste!.contenu.toString()).filter((i: { abimee?: true }) => i.abimee)).toHaveLength(3)
+    const monde = { images } as unknown as Monde
+    expect(() => chercherImage(monde, 'coupee')).toThrow('l\'image "coupee.png" est abîmée')
+  })
   test('le dossier du programme, et un dossier juste à côté', async () => {
     await fs.mkdir(join(dossier, 'Images/Vieux'), { recursive: true })
     await fs.copyFile(fournie('etoile.gif'), join(dossier, 'étoile.GIF'))
     await fs.copyFile(fournie('soleil.png'), join(dossier, 'Images/soleil.png'))
     await fs.copyFile(fournie('soleil.png'), join(dossier, 'Images/Vieux/caché.png'))
-    await fs.writeFile(join(dossier, 'faux.png'), 'texte')
     expect((await imagesDuDossier(dossier)).map((i) => i.nom.normalize())).toEqual(['étoile.GIF', 'Images/soleil.png'])
     expect(await imagesDuDossier(join(dossier, 'absent'))).toEqual([])
     const [liste, ...images] = await imagesPourJar(dossier, 'i = new Image("SOLEIL");')

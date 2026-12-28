@@ -47,6 +47,8 @@ export interface FichierImage {
   source: string
   largeur: number
   hauteur: number
+  /** Le fichier existe, mais ce n'est pas une image, ou il en manque une partie. */
+  abimee?: true
 }
 
 /** Une feuille à transformer en fichier. */

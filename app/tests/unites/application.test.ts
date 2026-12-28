@@ -421,6 +421,31 @@ describe('mode construction', () => {
     expect(app.etat.console.at(-1)!.passee).toBe(true)
     expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
   })
+  test('« Annuler » rend la correction proposée', async () => {
+    const app = await lancer()
+    await app.nouveau('t.avancé(3);')
+    app.executer()
+    const chemin = app.programmeActif!.chemin
+    const programme = demandes.findLast((d) => d.genre === 'executer')!.numero
+    const erreur = { titre: '', aide: '', ligne: 1, debut: 2, fin: 8, correctif: { debut: 2, fin: 8, texte: 'avancer' }, objet: null, extrait: { texte: '', debut: 0, fin: 0 } }
+    annoncer({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [{ genre: 'erreur', texte: '', ligne: 1, dans: 'programme', erreur }], ligne: null, titre: null, dialogue: null, clavier: false, scene: null } as unknown as Annonce)
+    const peut = () => app.peutCorriger(app.etat.console.at(-1)!)
+    expect(peut()).toBe(true)
+    app.modifie(chemin, 't.avancer(3);')
+    expect(peut()).toBe(false)
+    app.modifie(chemin, 't.avancé(3);')
+    expect(peut()).toBe(true)
+  })
+  test('« Vers le programme » n\'est proposé que pour ce qu\'un programme accepte', async () => {
+    const app = await lancer()
+    await app.nouveau('')
+    for (const [commande, utile] of [['2 + 3 * 4', false], ['t = new Texte("a")', true]] as const) {
+      app.essayer(commande)
+      const { numero } = demandes.findLast((d) => d.genre === 'commande')!
+      annoncer({ genre: 'finCommande', numero, erreur: null })
+      expect(app.etat.commandes.find((c) => c.id === numero)!.reussie, commande).toBe(utile)
+    }
+  })
   test('passer en mode avancé relance le programme, et rend sa taille au panneau du bas', async () => {
     const { app } = await enConstruction('')
     expect(app.etat).toMatchObject({ construction: true, tailleBas: 'replie' })

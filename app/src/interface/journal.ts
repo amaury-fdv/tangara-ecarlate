@@ -54,4 +54,10 @@ export function vieillir(journal: Entree[], chemin: string): Entree[] {
   return journal.some(concernee) ? journal.map((e) => (concernee(e) ? { ...e, passee: true } : e)) : journal
 }
 
+/** Le fichier est redevenu celui qui a été exécuté, par exemple avec « Annuler » : ses erreurs sont de nouveau vraies. */
+export function rajeunir(journal: Entree[], chemin: string): Entree[] {
+  const concernee = (e: Entree) => e.genre === 'erreur' && e.passee && e.chemin === chemin
+  return journal.some(concernee) ? journal.map((e) => (concernee(e) ? { ...e, passee: false } : e)) : journal
+}
+
 export const compter = (journal: Entree[], genre: Entree['genre']) => journal.reduce((n, e) => (e.genre === genre && !e.passee ? n + e.fois : n), 0)

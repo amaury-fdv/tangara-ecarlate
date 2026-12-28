@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ficheParNom } from '../../aide/fiches'
 import { sansAccents } from '../../langage'
 import type { Application, Etat } from '../application'
@@ -99,13 +100,17 @@ function Filtres() {
   const cherche = useEtat((e) => e.cherche)
   const erreurs = useEtat((e) => compter(e.console, 'erreur'))
   const avertissements = useEtat((e) => compter(e.console, 'avertissement'))
+  const [ouvert, setOuvert] = useState(false)
+  const champ = useRef<HTMLInputElement>(null)
   const choisir = (f: Etat['filtre']) => app.changer({ filtre: f === filtre ? 'tout' : f })
   return (
     <>
       <button className="niveau tout" aria-pressed={filtre === 'tout'} onClick={() => choisir('tout')}>Tout</button>
       <button className="niveau erreur" aria-pressed={filtre === 'erreur'} aria-label={`Erreurs seulement : ${erreurs}`} title="Erreurs seulement" onClick={() => choisir('erreur')}><Marque genre="erreur" />{erreurs}</button>
       <button className="niveau avertissement" aria-pressed={filtre === 'avertissement'} aria-label={`Avertissements seulement : ${avertissements}`} title="Avertissements seulement" onClick={() => choisir('avertissement')}><Marque genre="avertissement" />{avertissements}</button>
-      <input className="champ mono" aria-label="Filtrer la console" placeholder="Filtrer" autoComplete="off" spellCheck={false} value={cherche} onChange={(e) => app.changer({ cherche: e.target.value })} />
+      {/* Panneau étroit : une loupe ouvre le champ. Un filtre actif reste toujours visible. */}
+      <button className="outil loupe" aria-label="Filtrer" title="Filtrer" onClick={() => { flushSync(() => setOuvert(true)); champ.current?.focus() }}><Trait d="M11.5 7a4.5 4.5 0 1 1-9 0a4.5 4.5 0 0 1 9 0zM10.3 10.3l3.7 3.7" /></button>
+      <input ref={champ} className={`champ mono ${ouvert || cherche ? 'utile' : ''}`} onBlur={() => setOuvert(false)} aria-label="Filtrer la console" placeholder="Filtrer" autoComplete="off" spellCheck={false} value={cherche} onChange={(e) => app.changer({ cherche: e.target.value })} />
     </>
   )
 }

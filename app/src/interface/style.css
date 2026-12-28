@@ -176,10 +176,16 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .tangara .ligne-commande input { flex: 1; min-width: 0; height: 38px; padding: 0; font-size: 15px; color: var(--tx); background: transparent; border: 0; outline: 0; user-select: text; }
 .ligne-commande input::placeholder { color: var(--mu); opacity: 1; }
 .tangara .ligne-commande button { height: 30px; padding: 0 14px; }
-@container (max-width: 640px) { .bas-choix .champ { display: none; } }
-@container (max-width: 520px) { .bas-choix [role='tab'] > svg, .tangara .bas-choix .tout { display: none; } .tangara .bas-choix button[role='tab'] { padding: 0 10px; } }
+.tangara .bas-choix .loupe { display: none; }
+@container (max-width: 640px) {
+  .bas-choix .champ:not(.utile) { display: none; }
+  .tangara .bas-choix:not(:has(.utile)) .loupe { display: flex; }
+  .bas-choix:has(.utile) [role='tab'] > svg, .tangara .bas-choix:has(.utile) .tout { display: none; }
+}
+@container (max-width: 560px) { .bas-choix [role='tab'] > svg, .tangara .bas-choix .tout { display: none; } .tangara .bas-choix button[role='tab'] { padding: 0 10px; } .tangara .bas-choix:has(.utile) .niveau[aria-pressed='false'] { display: none; } }
 @container (max-width: 480px) { .heure, .lieu > span { display: none; } .detail { padding-left: 40px; } }
-@container (max-width: 440px) { .tangara .bas-choix .niveau { display: none; } }
+@container (max-width: 400px) { .bas-choix { gap: 0; } .tangara .bas-choix button[role='tab'] { padding: 0 6px; } .tangara .bas-choix .outil { width: 28px; } }
+@container (max-width: 460px) { .tangara .bas-choix .niveau[aria-pressed='false'] { display: none; } }
 
 /* Page de démarrage */
 .accueil { flex: 1; min-height: 0; overflow-y: auto; }

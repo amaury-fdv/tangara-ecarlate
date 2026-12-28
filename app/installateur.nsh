@@ -27,6 +27,12 @@
       ${endIf}
     ${endIf}
     DeleteRegValue HKCU "Software\Classes\.tgr" "AvantTangara2"
+    ; electron-builder ne retire ce nom qu'après nous, et laisse sa clé vide : on le fait ici.
+    DeleteRegValue HKCU "Software\Classes\.tgr\OpenWithProgids" "Programme Tangara"
+    EnumRegValue $1 HKCU "Software\Classes\.tgr\OpenWithProgids" 0
+    ${if} $1 == ""
+      DeleteRegKey /ifempty HKCU "Software\Classes\.tgr\OpenWithProgids"
+    ${endIf}
     ; Personne n'avait associé les .tgr : on ne laisse pas une clé vide.
     ReadRegStr $0 HKCU "Software\Classes\.tgr" ""
     EnumRegValue $1 HKCU "Software\Classes\.tgr" 0

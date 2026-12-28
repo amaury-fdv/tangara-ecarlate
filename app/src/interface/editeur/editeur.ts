@@ -85,13 +85,18 @@ export class EditeurMonaco implements Editeur {
   }
 
   private visee: ReturnType<typeof setTimeout> | undefined
-  /** Ce que l'élève tape avant que l'éditeur soit prêt. Null : rien à retenir. */
-  private avance: string | null = null
+  /**
+   * Reçoit ce que l'élève tape avant que l'éditeur soit prêt. Un vrai champ de texte, caché : lui seul reçoit aussi
+   * les accents en deux touches et les lettres écrites sans clavier (dictée, émojis).
+   */
+  private readonly attente = creerAttente()
 
   retenir() {
-    if (this.avance !== null) return
-    this.avance = ''
-    addEventListener('keydown', this.garderLettre, true)
+    if (this.attente.isConnected) return
+    this.attente.value = ''
+    document.body.append(this.attente)
+    this.attente.focus()
+    addEventListener('keydown', this.garderLeClavier, true)
   }
 
   viser() {
@@ -102,31 +107,28 @@ export class EditeurMonaco implements Editeur {
 
   nePlusViser() {
     clearTimeout(this.visee)
-    this.avance = null
-    removeEventListener('keydown', this.garderLettre, true)
+    removeEventListener('keydown', this.garderLeClavier, true)
+    this.attente.remove()
   }
 
   /** La page peut mettre un moment à montrer l'éditeur : tant qu'il est caché, il ne peut pas prendre le clavier. */
   private prendreLeClavier(essais: number) {
-    this.vue.focus()
-    if (essais > 0 && !this.vue.getContainerDomNode().contains(document.activeElement)) {
+    // Un accent commencé attend sa lettre.
+    const compose = this.attente.dataset.compose === 'oui'
+    if (!compose) this.vue.focus()
+    if (essais > 0 && (compose || !this.vue.getContainerDomNode().contains(document.activeElement))) {
       this.visee = setTimeout(() => this.prendreLeClavier(essais - 1), 10)
       return
     }
-    const texte = this.avance
+    const texte = this.attente.value
     this.nePlusViser()
     if (texte && this.vue.getModel()) this.vue.trigger('keyboard', 'type', { text: texte })
   }
 
-  private readonly garderLettre = (e: KeyboardEvent) => {
-    // Sous Windows, AltGr compte aussi comme Ctrl : il sert à écrire { et #.
-    if (this.avance === null || ((e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph'))) return
-    if ([...e.key].length === 1) this.avance += e.key
-    else if (e.key === 'Enter') this.avance += '\n'
-    else if (e.key === 'Backspace') this.avance = [...this.avance].slice(0, -1).join('')
-    else return
-    e.preventDefault()
-    e.stopImmediatePropagation()
+  /** Si autre chose a pris le clavier entre-temps, la lettre va quand même dans le champ d'attente. */
+  private readonly garderLeClavier = (e: KeyboardEvent) => {
+    if (document.activeElement !== this.attente) this.attente.focus()
+    if (!e.ctrlKey && !e.metaKey && e.key !== 'Escape') e.stopImmediatePropagation()
   }
 
   private pageDe(chemin: string): Page | undefined {
@@ -256,4 +258,14 @@ function marqueur(modele: monaco.editor.ITextModel, debut: number, fin: number, 
   const a = modele.getPositionAt(debut)
   const b = modele.getPositionAt(Math.max(fin, debut + 1))
   return { startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column, message: `${titre}.\n${aide}`, severity: monaco.MarkerSeverity.Error }
+}
+
+function creerAttente(): HTMLTextAreaElement {
+  const champ = document.createElement('textarea')
+  champ.setAttribute('aria-label', 'Code du programme')
+  champ.spellcheck = false
+  champ.style.cssText = 'position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none;'
+  champ.addEventListener('compositionstart', () => (champ.dataset.compose = 'oui'))
+  champ.addEventListener('compositionend', () => delete champ.dataset.compose)
+  return champ
 }

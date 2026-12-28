@@ -6,7 +6,9 @@ import { estObjet, Tableau } from './valeurs'
  */
 export const VALEURS_MAX = 5_000_000
 const LETTRES_PAR_VALEUR = 8
-const TEXTE_LONG = 1000
+const TEXTE_LONG = 64
+/** Un texte déjà vu est peut-être le même, ou une copie : on compte une petite partie de sa place. */
+const PART_COPIE = 1 / 30
 
 /** Place prise par un tableau, avec ce qu'il coûte lui-même. */
 export const poidsTableau = (taille: number) => taille + 2
@@ -20,9 +22,9 @@ export function peser(depart: Iterable<unknown>): number {
   for (let valeurs = reste.pop(); valeurs; valeurs = reste.pop()) {
     for (const v of valeurs) {
       if (typeof v === 'string') {
-        // Les petits textes comptent comme une valeur. Un long texte rangé plusieurs fois ne prend sa place qu'une fois.
-        if (v.length <= TEXTE_LONG || vus.has(v)) continue
-        poids += poidsTexte(v)
+        // Les petits textes comptent comme une valeur.
+        if (v.length <= TEXTE_LONG) continue
+        poids += poidsTexte(v) * (vus.has(v) ? PART_COPIE : 1)
       } else if (v instanceof Tableau) {
         if (vus.has(v)) continue
         poids += poidsTableau(v.elements.length)

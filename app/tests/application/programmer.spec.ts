@@ -32,6 +32,16 @@ test('les lettres tapées avant que l\'éditeur soit prêt ne sont pas perdues',
   await expect.poll(t.programmes).toEqual(['sans-titre.tgr'])
 })
 
+test('une lettre écrite sans touche, juste après Ctrl+N, n\'est pas perdue', async ({ tangara: t }) => {
+  await t.nouveau('// un')
+  for (let n = 0; n < 15; n++) {
+    await t.page.keyboard.press('ControlOrMeta+n')
+    await t.page.keyboard.insertText('é')
+    await t.page.keyboard.type(`t${n} = 1;`)
+    await expect.poll(t.code).toBe(`ét${n} = 1;`)
+  }
+})
+
 test('la liste de suggestions s\'ouvre même si Monaco l\'oublie', async ({ tangara: t }) => {
   await t.nouveau('minou = new Personnage("chat");\n')
   // Monaco se croit au milieu d'une lettre composée : il n'ouvre plus la liste pendant la frappe.
