@@ -157,10 +157,10 @@ describe.skipIf(!javaPresent)('avec Java', () => {
   }, 60_000)
 
   test('photo, pixel et bouton de fichier', async () => {
-    const options = join(dossier, 'choix'), choisie = join(options, 'lune.png')
+    const options = join(dossier, 'choix'), choisie = join(options, 'lune $$ $&.png')
     mkdirSync(options, { recursive: true })
     copyFileSync(join(IMAGES, 'soleil.png'), choisie)
-    const programme = `r = new Cercle(140, 200, 70); r.définirCouleur("rouge"); z = new ZoneSaisie(); z.définirPosition(60, 40); z.définirTexte("Léa"); p = new Photo(40, 20, 200, 270); r.définirCouleur("vert"); c = new Image(p.récupérerImage()); c.définirPosition(360, 20);
+    const programme = `r = new Cercle(140, 200, 70); r.définirCouleur("rouge"); z = new ZoneSaisie(); z.définirPosition(60, 40); z.définirTexte("Léa"); d = new BoutonCouleur("jaune"); d.définirPosition(60, 80); p = new Photo(40, 20, 200, 270); d.supprimer(); r.définirCouleur("vert"); c = new Image(p.récupérerImage()); c.définirPosition(360, 20);
       x = new Pixel(p, 100, 180); tangara.écrire(x.récupérerCouleur() + p.contientCouleur("vert")); t = new Image(); t.définirPosition(300, 330); b = new BoutonFichier("Choisir"); b.définirPosition(40, 380); b.ajouterCommande("t.chargerImage(\\"%\\"); tangara.écrire(t.récupérerLargeur())");
       f = new Dessin(); f.définirPosition(450, 330); f.définirLargeur(60); f.définirHauteur(60); k = new CommandesClavier(); k.ajouterCommande("e", "b.enregistrer(); b.supprimerCommandes(); b.ajouterCommande(\\"f.enregistrerDessin(\\"%\\")\\")");`
     const stdout = await ouvrirAvec([`-Dtangara.fichier=${choisie}`], 'photo', programme, 60, 395, 'touche:e', 'clic:60,395')

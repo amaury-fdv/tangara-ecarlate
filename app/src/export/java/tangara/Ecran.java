@@ -213,6 +213,39 @@ class Ecran extends JPanel {
     touches.clear();
   }
 
+  private static JTextField champ(Dessin.Saisie s) {
+    return new JTextField(s.contenu);
+  }
+
+  private static JComboBox<String> liste(Dessin.Couleurs c) {
+    JComboBox<String> liste = new JComboBox<>(c.couleurs.keySet().toArray(new String[0]));
+    // La liste du Mac garde toujours la même hauteur : celle-ci remplit la place demandée.
+    liste.setUI(new BasicComboBoxUI());
+    liste.setBackground(Color.WHITE);
+    liste.setBorder(BorderFactory.createLineBorder(new Color(0x13232a), 2));
+    liste.setMaximumRowCount(c.couleurs.size());
+    liste.setRenderer(new Pastilles(c.couleurs));
+    liste.setSelectedItem(c.choisie);
+    return liste;
+  }
+
+  private static void ecrireEn(JComponent champ, Dessin d, double k) {
+    champ.setFont(champ.getFont().deriveFont((float) (Math.max(8, Math.min(40, d.hauteur * 0.55)) * k)));
+  }
+
+  /** Pour l'objet Photo : un champ neuf, pareil à celui de l'écran, dessiné sans être posé. */
+  static void peindreChamp(Graphics2D g, Dessin d) {
+    JComponent champ = d instanceof Dessin.Couleurs ? liste((Dessin.Couleurs) d) : champ((Dessin.Saisie) d);
+    ecrireEn(champ, d, 1);
+    champ.setSize((int) Math.round(d.largeur), (int) Math.round(d.hauteur));
+    champ.doLayout();
+    Graphics2D ici = (Graphics2D) g.create();
+    ici.translate(Math.round(d.x), Math.round(d.y));
+    ici.clipRect(0, 0, champ.getWidth(), champ.getHeight());
+    champ.paint(ici);
+    ici.dispose();
+  }
+
   /** Pose un vrai champ de texte sur chaque ZoneSaisie. */
   private void poserCases() {
     Map<Integer, JTextField> avant = new HashMap<>(cases);
@@ -222,7 +255,7 @@ class Ecran extends JPanel {
       Dessin.Saisie s = (Dessin.Saisie) d;
       JTextField champ = avant.remove(d.id);
       if (champ == null) {
-        champ = new JTextField(s.contenu);
+        champ = champ(s);
         champ.putClientProperty("version", s.version);
         JTextField nouveau = champ;
         champ.addActionListener(e -> moteur.saisir(d.id, nouveau.getText(), true));
@@ -262,14 +295,7 @@ class Ecran extends JPanel {
       Dessin.Couleurs c = (Dessin.Couleurs) d;
       JComboBox<String> liste = avant.remove(d.id);
       if (liste == null) {
-        JComboBox<String> nouvelle = new JComboBox<>(c.couleurs.keySet().toArray(new String[0]));
-        // La liste du Mac garde toujours la même hauteur : celle-ci remplit la place demandée.
-        nouvelle.setUI(new BasicComboBoxUI());
-        nouvelle.setBackground(Color.WHITE);
-        nouvelle.setBorder(BorderFactory.createLineBorder(new Color(0x13232a), 2));
-        nouvelle.setMaximumRowCount(c.couleurs.size());
-        nouvelle.setRenderer(new Pastilles(c.couleurs));
-        nouvelle.setSelectedItem(c.choisie);
+        JComboBox<String> nouvelle = liste(c);
         nouvelle.addActionListener(e -> {
           if (!ecritParLeProgramme) moteur.saisir(d.id, (String) nouvelle.getSelectedItem(), true);
         });
@@ -317,7 +343,7 @@ class Ecran extends JPanel {
       JComponent champ = cases.containsKey(d.id) ? cases.get(d.id) : listes.get(d.id);
       if (champ == null) continue;
       champ.setBounds((int) Math.round(gauche + d.x * k), (int) Math.round(haut + d.y * k), (int) Math.round(d.largeur * k), (int) Math.round(d.hauteur * k));
-      champ.setFont(champ.getFont().deriveFont((float) (Math.max(8, Math.min(40, d.hauteur * 0.55)) * k)));
+      ecrireEn(champ, d, k);
     }
   }
 

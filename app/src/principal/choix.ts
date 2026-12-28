@@ -11,5 +11,5 @@ export async function decrireChoix(chemin: string, dossier: string | null): Prom
   const nom = (depuis && !depuis.startsWith('..') && !isAbsolute(depuis) ? depuis : chemin).replaceAll('\\', '/')
   const [image, son, voisins] = await Promise.all([imageSeule(lieu, fin), sonSeul(lieu, fin), fs.readdir(lieu).catch((): string[] => [])])
   const debut = `${fin.normalize().toLowerCase()}.`
-  return { nom, image: image && { ...image, nom }, son: son && { ...son, nom }, existants: voisins.filter((v) => v.normalize().toLowerCase().startsWith(debut)) }
+  return { nom, image: image && { ...image, nom }, son: son && { ...son, nom }, existants: voisins.filter((v) => v.normalize().toLowerCase().startsWith(debut)).sort() }
 }

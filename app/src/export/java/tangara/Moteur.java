@@ -457,6 +457,7 @@ class Moteur {
     ScriptableObject.putProperty(choix, "son", duree == 0 ? null : decrire(c, nom, source, "duree", duree));
     String debut = simplifier(fichier.getName()) + ".";
     String[] voisins = fichier.getParentFile().list((d, voisin) -> simplifier(voisin).startsWith(debut));
+    if (voisins != null) java.util.Arrays.sort(voisins);
     // Rhino refuse un tableau de String : il veut exactement un Object[].
     ScriptableObject.putProperty(choix, "existants", c.newArray(portee, voisins == null ? new Object[0] : java.util.Arrays.copyOf(voisins, voisins.length, Object[].class)));
     return choix;

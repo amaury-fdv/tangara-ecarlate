@@ -104,11 +104,17 @@ abstract class Noeud<C extends Valeur, E> implements Objet {
     const { nom, dejaDemande, existants } = nommerFichier(this.monde, demande, ARBRES)
     const contenu = this.enTexte()
     // Un programme qui apprend enregistre souvent : il peut remplacer sans question un arbre qu'il a lui-même lu ou écrit.
-    const sien = this.monde.arbres.has(nom.toLowerCase())
+    const { arbres, gardes } = this.monde
+    const cle = nom.toLowerCase()
+    const sien = arbres.has(cle) && !gardes.has(cle)
     let fini = false
+    const garder = () => {
+      gardes.add(cle)
+      fini = true
+    }
     const ecrire = (remplacer: boolean) => this.monde.fichierArbre({ nom, ecrire: { contenu, remplacer } }, ({ existe, probleme }) => {
-      if (existe) return demanderRemplacement(this.monde, nom, ARBRES, () => ecrire(true), () => (fini = true))
-      if (!probleme) this.monde.arbres.add(nom.toLowerCase())
+      if (existe) return demanderRemplacement(this.monde, nom, ARBRES, () => ecrire(true), garder)
+      if (!probleme) arbres.add(cle)
       fini = true
     })
     ecrire(sien || (dejaDemande && existants.length === 0))

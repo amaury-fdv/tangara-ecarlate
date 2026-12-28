@@ -162,11 +162,11 @@ export const CLASSE_VARIATEUR: Classe = {
   ],
 }
 
-/** Remplace chaque % écrit entre guillemets. Ailleurs, c'est le reste d'une division. */
+/** Remplace chaque % écrit entre guillemets. Ailleurs, c'est le reste d'une division. La fonction garde les « $ » de la valeur, que replaceAll changerait. */
 export function remplacerPourcent(commande: string, valeur: string): string {
   if (!commande.includes('%')) return commande
   try {
-    return analyserJetons(commande).reduceRight((texte, j) => (j.genre === 'texte' ? texte.slice(0, j.debut) + texte.slice(j.debut, j.fin).replaceAll('%', valeur) + texte.slice(j.fin) : texte), commande)
+    return analyserJetons(commande).reduceRight((texte, j) => (j.genre === 'texte' ? texte.slice(0, j.debut) + texte.slice(j.debut, j.fin).replaceAll('%', () => valeur) + texte.slice(j.fin) : texte), commande)
   } catch {
     // La commande est mal écrite : l'élève verra son erreur quand elle sera lancée.
     return commande

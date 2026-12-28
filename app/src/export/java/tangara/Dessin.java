@@ -75,22 +75,6 @@ abstract class Dessin {
     montrer(g);
   }
 
-  /** Une case blanche à bord fin, comme les vrais champs. */
-  void peindreCase(Graphics2D g, String contenu, double marge) {
-    g.setColor(Color.WHITE);
-    g.fill(new Rectangle2D.Double(x, y, largeur, hauteur));
-    g.setColor(Color.GRAY);
-    g.setStroke(new BasicStroke(1));
-    g.draw(new Rectangle2D.Double(x + 0.5, y + 0.5, largeur - 1, hauteur - 1));
-    Shape avant = g.getClip();
-    g.clip(new Rectangle2D.Double(x, y, largeur, hauteur));
-    g.setColor(Color.BLACK);
-    g.setFont(POLICE.deriveFont(Font.PLAIN, (float) Math.max(8, Math.min(40, hauteur * 0.55))));
-    FontMetrics m = g.getFontMetrics();
-    g.drawString(contenu, (float) (x + marge), (float) (y + (hauteur - m.getHeight()) / 2 + m.getAscent()));
-    g.setClip(avant);
-  }
-
   boolean montreMain() {
     return false;
   }
@@ -438,7 +422,7 @@ abstract class Dessin {
 
     @Override
     void photographier(Graphics2D g) {
-      peindreCase(g, contenu, 10);
+      Ecran.peindreChamp(g, this);
     }
 
     @Override
@@ -459,9 +443,7 @@ abstract class Dessin {
 
     @Override
     void photographier(Graphics2D g) {
-      peindreCase(g, choisie, 36);
-      g.setColor(couleurs.getOrDefault(choisie, Color.BLACK));
-      g.fill(new Rectangle2D.Double(x + 12, y + hauteur / 2 - 8, 16, 16));
+      Ecran.peindreChamp(g, this);
     }
 
     @Override

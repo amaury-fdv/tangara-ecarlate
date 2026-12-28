@@ -36,6 +36,17 @@ describe('arbres', () => {
     const non = essayer(1)
     expect([non.dialogues.length, non.messages, non.arbres.get('animal.nod')]).toEqual([2, ['suite', 'fin'], 'ancien'])
   })
+  test('après « Garder », un arbre relu n\'est jamais remplacé sans question', () => {
+    const b = new Banc()
+    b.arbres.set('animal.nod', '{"tangara":"arbre","sorte":"NoeudTexte","noeuds":[{"contenu":"ancien","fils":[]}]}')
+    b.reponse = 1
+    b.lancer(`${ARBRE} a.enregistrerFichier("animal"); c = new NoeudTexte(); c.chargerFichier("animal.nod"); a.enregistrerFichier("animal"); c.chargerFichier("animal"); a.enregistrerFichier("animal"); tangara.écrire(c.récupérerContenu());`, 1000)
+    expect([b.dialogues.length, b.messages, b.arbres.size]).toEqual([3, ['ancien'], 1])
+    expect(b.arbres.get('animal.nod')).toContain('ancien')
+    // Une nouvelle exécution repart de zéro : ce qu'elle a lu, elle peut l'enregistrer.
+    b.lancer('c = new NoeudTexte(); c.chargerFichier("animal"); c.définirContenu("neuf"); c.enregistrerFichier("animal");', 1000)
+    expect([b.dialogues.length, b.arbres.get('animal.nod')!.includes('neuf')]).toEqual([3, true])
+  })
   test('un fichier absent, abîmé ou d\'un autre genre est expliqué, et l\'arbre reste comme il était', () => {
     const charger = (contenu: string | null, nom = 'x') => {
       const b = new Banc()

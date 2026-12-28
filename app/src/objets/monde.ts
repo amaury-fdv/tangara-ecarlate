@@ -105,6 +105,7 @@ class Partage {
   readonly sonsEnPlus = new Map<string, FichierSon>()
   readonly endroits = new Map<string, string[]>()
   readonly arbres = new Set<string>()
+  readonly gardes = new Set<string>()
   readonly ecoutes = new Ecoutes()
   readonly masques = new Map<string, Masque | null>()
   dialogues: { monde: Monde; fenetre: FenetreMonde }[] = []
@@ -142,6 +143,8 @@ export class Monde {
   readonly endroits: Map<string, string[]>
   /** Les fichiers .nod que ce programme a lus ou écrits. */
   readonly arbres: Set<string>
+  /** Ceux que l'élève a voulu garder : même relus ensuite, ils ne sont plus jamais remplacés sans question. */
+  readonly gardes: Set<string>
   readonly ecoutes: Ecoutes
   readonly ecrire: Services['ecrire']
   readonly avertir: Services['avertir']
@@ -163,6 +166,7 @@ export class Monde {
     this.sonsEnPlus = this.partage.sonsEnPlus
     this.endroits = this.partage.endroits
     this.arbres = this.partage.arbres
+    this.gardes = this.partage.gardes
     this.ecoutes = this.partage.ecoutes
     this.ecrire = services.ecrire
     this.avertir = services.avertir
@@ -368,6 +372,7 @@ export class Monde {
     this.sonsEnPlus.clear()
     this.endroits.clear()
     this.arbres.clear()
+    this.gardes.clear()
     this.partage.photos = 0
     this.fige = false
   }

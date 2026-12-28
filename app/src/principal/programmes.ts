@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { extname, join } from 'node:path'
+import { analyserJetons } from '../langage/lexeur'
 import type { ReponseProgramme } from '../moteur/protocole'
 import { decoder, listerFichiers } from './fichiers'
 
@@ -26,6 +27,16 @@ export function nomsDemandes(programme: string, appel: RegExp): { noms: string[]
   return { noms: entiers, fabrique: entiers.length < demandes.length }
 }
 
+/** Un fichier cité dans un commentaire ne sert pas au programme. */
+export function sansCommentaires(programme: string): string {
+  try {
+    return analyserJetons(programme).map((j) => programme.slice(j.debut, j.fin)).join(' ')
+  } catch {
+    // Un programme mal écrit s'exporte quand même : on garde tout, pour n'oublier aucun fichier.
+    return programme
+  }
+}
+
 export async function lireAutreProgramme(dossier: string, nom: string): Promise<ReponseProgramme> {
   if (typeof nom !== 'string') throw new Error('Ce nom ne convient pas.')
   const noms = await listerFichiers(dossier, ['.tgr'])
@@ -39,11 +50,12 @@ const APPEL = /(?:Fen[êe]tre|chargerProgramme)\s*\(([^)]*)\)/gi
 /**
  * Les programmes à mettre dans le .jar : ceux que ce programme lance dans une Fenêtre, et ceux que ceux-là lancent.
  * Le dossier peut contenir d'autres travaux de l'élève : on ne les met tous que si un nom est fabriqué, comme "niveau" + n.
- * `textes` : tous ces programmes, pour savoir quelles images et quels sons ils nomment.
+ * `textes` : tous ces programmes, sans leurs commentaires, pour savoir quelles images et quels sons ils nomment.
  */
 export async function programmesPourJar(dossier: string, programme: string): Promise<{ textes: string; entrees: { nom: string; contenu: Buffer }[] }> {
   const pris = new Map<string, string>()
-  const aLire = [programme]
+  const aLire = [sansCommentaires(programme)]
+  const textes = [...aLire]
   let noms: string[] | null = null
   for (let texte = aLire.pop(); texte !== undefined; texte = aLire.pop()) {
     const { noms: demandes, fabrique } = nomsDemandes(texte, APPEL)
@@ -55,12 +67,14 @@ export async function programmesPourJar(dossier: string, programme: string): Pro
       const { contenu } = await lireAutreProgramme(dossier, nom)
       if (contenu === null) continue
       pris.set(nom, contenu)
-      aLire.push(contenu)
+      const utile = sansCommentaires(contenu)
+      aLire.push(utile)
+      textes.push(utile)
     }
   }
   const liste = [...pris].map(([nom], n) => ({ nom, source: `programmes/${n}.tgr` }))
   return {
-    textes: [programme, ...pris.values()].join('\n'),
+    textes: textes.join('\n'),
     entrees: [{ nom: 'programmes.json', contenu: Buffer.from(JSON.stringify(liste)) }, ...[...pris.values()].map((texte, n) => ({ nom: `programmes/${n}.tgr`, contenu: Buffer.from(texte) }))],
   }
 }

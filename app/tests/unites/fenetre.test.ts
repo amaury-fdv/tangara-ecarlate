@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { lireAutreProgramme, programmesPourJar } from '../../src/principal/programmes'
+import { lireAutreProgramme, programmesPourJar, sansCommentaires } from '../../src/principal/programmes'
 import { Banc, ecrit, erreur } from './aide'
 
 const banc = (programmes: Record<string, string> = {}) => {
@@ -109,4 +109,12 @@ test('programmes du dossier, pour une Fenêtre et pour le .jar', async () => {
   } finally {
     await fs.rm(dossier, { recursive: true, force: true })
   }
+})
+
+test('l\'export ne tient pas compte de ce qui est écrit en commentaire', () => {
+  const garde = sansCommentaires('s = new Son("http://a.wav"); // new Son("bruit.wav")\n/* pluie.wav */ b.ajouterCommande("s.chargerSon("vent//x.wav")");')
+  for (const nom of ['http://a.wav', 'vent//x.wav']) expect(garde).toContain(nom)
+  for (const nom of ['bruit', 'pluie']) expect(garde).not.toContain(nom)
+  // Un programme mal écrit garde tout.
+  expect(sansCommentaires('/* pluie.wav')).toBe('/* pluie.wav')
 })

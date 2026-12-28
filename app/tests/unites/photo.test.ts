@@ -57,6 +57,14 @@ describe('bouton de fichier', () => {
     cliquer(b.lancer(code('t.chargerImage("%"); tangara.écrire("%" + t.récupérerLargeur())'), 500))
     expect([b.erreurs, b.messages, b.choix]).toEqual([[], ['C:/Mes "images"/lune.png100'], [false]])
   })
+  test('un nom avec des « $ » ou un « % » arrive entier', () => {
+    for (const nom of ["prix $$ d'été.png", "$& $1 $` 100 %.png"]) {
+      const b = new Banc()
+      b.fichier = { nom, image: { ...soleil, nom }, son: null, existants: [] }
+      cliquer(b.lancer(code('t.chargerImage("%"); tangara.écrire("%" + t.récupérerLargeur())'), 500))
+      expect([b.erreurs, b.messages]).toEqual([[], [`${nom}100`]])
+    }
+  })
   test('annuler ne lance rien, et on peut recommencer', () => {
     const b = new Banc().lancer(code('tangara.écrire("%")', 'b.enregistrer();'), 500)
     cliquer(cliquer(b))
