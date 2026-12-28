@@ -4,11 +4,21 @@
 
 L'élève écrit `minou.avancer(100);`, et le chat avance. Les commandes sont en français et la syntaxe est celle de Java : ce qu'on apprend ici sert ensuite pour de vrais langages.
 
-![Le mode avancé : à gauche les fichiers, au centre le programme et la console, à droite l'écran où un chat et une fille se promènent](captures/avance.png)
-
 ## Télécharger
 
-Les installateurs pour Windows, Mac et Linux arrivent très bientôt, ici même.
+| Ton ordinateur | Clique pour télécharger |
+| --- | --- |
+| **Windows** 10 ou 11 | [**Télécharger pour Windows**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-win-x64.exe) |
+| **Mac** avec une puce Apple (M1 ou plus récent) | [**Télécharger pour Mac Apple**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-mac-arm64.dmg) |
+| **Mac** avec une puce Intel | [**Télécharger pour Mac Intel**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-mac-x64.dmg) |
+| **Linux** Debian ou Ubuntu | [**Télécharger le .deb**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-linux-amd64.deb) |
+| **Autres Linux** | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-linux-x86_64.AppImage) |
+
+**Quel Mac ?** Ouvre le menu Pomme, puis « À propos de ce Mac ». Si tu lis « Puce Apple », prends Mac Apple. Si tu lis « Processeur Intel », prends Mac Intel. Il faut macOS 13 ou plus récent.
+
+Un avertissement peut apparaître à la première ouverture : [voici quoi faire](#installer). C'est la version 2.0.0-beta.1, une bêta. [Voir les nouveautés](https://github.com/amaury-fdv/tangara-ecarlate/releases/tag/v2.0.0-beta.1).
+
+![Le mode avancé : à gauche les fichiers, au centre le programme et la console, à droite l'écran où un chat et une fille se promènent](captures/avance.png)
 
 ## Pour qui ?
 
@@ -58,12 +68,20 @@ Prends d'abord le fichier de ton système dans [Télécharger](#télécharger).
 | Linux Debian ou Ubuntu | `…-linux-amd64.deb` | `sudo apt install ./le-fichier.deb` |
 | Autres Linux | `…-linux-x86_64.AppImage` | Rends-le exécutable, puis ouvre-le. |
 
-**Un avertissement apparaît à la première ouverture**, car les installateurs ne sont pas signés : un certificat est payant.
+### L'avertissement à la première ouverture
 
-- Windows : clique sur « Informations complémentaires », puis « Exécuter quand même ».
-- Mac : essaie d'ouvrir Tangara Écarlate, puis va dans Réglages Système, Confidentialité et sécurité, et clique sur « Ouvrir quand même ».
+Les installateurs ne sont pas signés, car un certificat est payant. Windows et macOS ne connaissent donc pas leur auteur, et ils préviennent. Ce n'est pas le signe d'un virus, mais ne continue que si le fichier vient de ce dépôt.
 
-Ne le fais que pour un fichier téléchargé depuis ce dépôt.
+- **Windows** peut afficher « Windows a protégé votre ordinateur ». Clique sur « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** refuse d'ouvrir Tangara Écarlate la première fois. Ferme le message, va dans Réglages Système, Confidentialité et sécurité, et clique sur « Ouvrir quand même ». Ce n'est à faire qu'une fois.
+
+### Vérifier le fichier
+
+Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depuis `github.com/amaury-fdv/tangara-ecarlate`. Tu peux aussi comparer son empreinte avec celle du fichier [SHA256SUMS.txt](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/SHA256SUMS.txt) : si les deux sont identiques, le fichier est intact.
+
+- Windows, dans PowerShell, depuis le dossier du fichier : `Get-FileHash Tangara-Ecarlate-2.0.0-beta.1-win-x64.exe`
+- Mac, dans le Terminal, depuis le dossier du fichier : `shasum -a 256 Tangara-Ecarlate-*.dmg`
+- Linux, dans un terminal, depuis le dossier du fichier : `sha256sum Tangara-Ecarlate-*`
 
 ## Limites connues
 
