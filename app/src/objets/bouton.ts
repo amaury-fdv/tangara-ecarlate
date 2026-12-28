@@ -3,6 +3,7 @@ import type { Dessin } from '../moteur/protocole'
 import { COMMANDES_COMMUNES, type ObjetPlace } from './commun'
 import { lireCouleur } from './couleurs'
 import type { Monde } from './monde'
+import { affichable } from './texte'
 
 const MARGE_LARGEUR = 40
 const MARGE_HAUTEUR = 18
@@ -81,7 +82,7 @@ export class Bouton implements ObjetPlace {
   dessiner(): Dessin {
     return {
       genre: 'bouton', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur,
-      texte: this.texte, tailleTexte: this.tailleTexte, couleur: this.couleur, actif: this.actif,
+      texte: affichable(this.texte), tailleTexte: this.tailleTexte, couleur: this.couleur, actif: this.actif,
     }
   }
 }

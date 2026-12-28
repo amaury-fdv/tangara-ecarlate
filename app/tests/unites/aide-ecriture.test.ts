@@ -10,8 +10,14 @@ describe('suggestions', () => {
   test('commandes de l\'objet, même si le reste du programme est incomplet', () => {
     expect(noms('Personnage chat = new Personnage("chat");\nint x = ;\nchat.|')).toContain('leverBrasGauche')
     expect(noms('été = new Texte("a");\nete.déf|')).toContain('définirTexte')
-    expect(noms('écran.|')).toEqual(['effacer', 'récupérerLargeur', 'récupérerHauteur'])
+    expect(noms('écran.|')).toEqual(['effacer', 'récupérerLargeur', 'récupérerHauteur', 'ajusterTaille'])
     expect(noms('inconnu.|')).toEqual([])
+  })
+  test('rien dans un commentaire de plusieurs lignes, ni les noms qu\'il contient', () => {
+    expect(noms('chat = new Personnage("chat");\n/* essai\nchat.|')).toEqual([])
+    expect(noms('/* essai\nrobot = new Personnage("chat");\n*/\n|')).not.toContain('robot')
+    expect(noms('/* essai */ chat = new Personnage("chat"); // "\nchat.|')).toContain('avancer')
+    expect(noms('a = "/*";\nchat = new Personnage("chat");\nchat.|')).toContain('avancer')
   })
   test('objets après new, noms du programme ailleurs, rien dans un texte', () => {
     expect(noms('p = new |')).toEqual(OBJETS.map((o) => o.classe.nom))

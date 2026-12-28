@@ -133,3 +133,14 @@ test('un programme qui n\'obéit plus du tout est remplacé', async ({ tangara: 
   await t.bouton('Exécuter').click()
   await expect(t.page.getByRole('img', { name: 'rex, chien' })).toBeAttached()
 })
+
+test('écrire des textes immenses ne fige pas l\'interface', async ({ tangara: t }) => {
+  await t.nouveau('String s = "a"; while (s.length() < 500000) s = s + s;\nwhile (true) tangara.écrire(s);')
+  await t.bouton('Exécuter').click()
+  await t.page.waitForTimeout(1500)
+  const debut = Date.now()
+  await t.page.evaluate(() => new Promise((suite) => requestAnimationFrame(() => requestAnimationFrame(suite))))
+  expect(Date.now() - debut).toBeLessThan(1000)
+  await t.bouton('Arrêter').click()
+  await expect(t.bouton('Exécuter')).toBeVisible({ timeout: 2000 })
+})

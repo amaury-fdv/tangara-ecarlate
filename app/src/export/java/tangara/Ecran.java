@@ -42,7 +42,7 @@ class Ecran extends JPanel {
       @Override
       public void mouseMoved(MouseEvent e) {
         Dessin d = sous(e);
-        setCursor(Cursor.getPredefinedCursor(d != null && d.estBouton() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+        setCursor(Cursor.getPredefinedCursor(d != null && d.montreMain() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
       }
     };
     addMouseListener(souris);
@@ -102,7 +102,7 @@ class Ecran extends JPanel {
     g.fill(partie);
     g.setColor(SOL);
     g.fill(new Rectangle2D.Double(partie.getX(), horizon, partie.getWidth(), Math.max(0, partie.getMaxY() - horizon)));
-    for (Dessin d : dessins) d.dessiner(g);
+    for (Dessin d : dessins) d.montrer(g);
     g.dispose();
     // Sous Linux, l'image ne part à l'écran qu'à ce moment-là.
     java.awt.Toolkit.getDefaultToolkit().sync();

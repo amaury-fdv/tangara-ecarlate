@@ -1,5 +1,5 @@
 import { lireEntier } from '../langage/bibliotheque'
-import { Attente, ErreurTangara, enTexte, estObjet, type Classe, type Interprete, type Objet } from '../langage'
+import { Attente, ErreurTangara, enTexte, estObjet, sansAccents, type Classe, type Interprete, type Objet } from '../langage'
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN } from '../moteur/protocole'
 import type { Monde } from './monde'
 
@@ -52,6 +52,13 @@ export const CLASSE_TANGARA: Classe = {
       executer: (o: ObjetFourni) => o.monde.reinitialiser(),
     },
     {
+      nom: 'définirTitre',
+      description: 'Donne un titre au programme. Le programme exporté l\'affiche en haut de sa fenêtre.',
+      parametres: [{ nom: 'titre', type: 'texte' }],
+      exemple: 'définirTitre("Mon jeu")',
+      executer: (o: ObjetFourni, [titre]) => o.monde.nommer(titre),
+    },
+    {
       nom: 'maintenant',
       description: 'Donne la date et l\'heure, dans un texte.',
       parametres: [],
@@ -72,6 +79,8 @@ export const CLASSE_ECRAN: Classe = {
     { nom: 'effacer', description: 'Enlève tous les objets de l\'écran.', parametres: [], exemple: 'effacer()', executer: (o: ObjetFourni) => o.monde.vider() },
     { nom: 'récupérerLargeur', description: 'Donne la largeur de l\'écran.', parametres: [], exemple: 'récupérerLargeur()', executer: () => LARGEUR_ECRAN },
     { nom: 'récupérerHauteur', description: 'Donne la hauteur de l\'écran.', parametres: [], exemple: 'récupérerHauteur()', executer: () => HAUTEUR_ECRAN },
+    // Pour les anciens programmes : le plus grand cadre décide maintenant tout seul de la taille.
+    { nom: 'ajusterTaille', description: 'Donne au programme exporté la taille du plus grand cadre. C\'est déjà le cas sans cette commande.', parametres: [], exemple: 'ajusterTaille()', executer: () => undefined },
   ],
 }
 
@@ -86,6 +95,13 @@ export const CLASSE_OUTILS: Classe = {
       parametres: [{ nom: 'texte1', type: 'texte' }, { nom: 'texte2', type: 'texte' }],
       exemple: 'comparerTextes("a", "b")',
       executer: (_, [a, b]) => a === b,
+    },
+    {
+      nom: 'comparerType',
+      description: 'Dit si un objet a été créé avec ce modèle.',
+      parametres: [{ nom: 'objet', type: 'tout' }, { nom: 'modèle', type: 'texte' }],
+      exemple: 'comparerType(chat, Personnage)',
+      executer: (_, [objet, modele]) => estObjet(objet) && sansAccents(objet.classe.nom) === sansAccents(modele),
     },
     {
       nom: 'convertirTexteEnNombre',

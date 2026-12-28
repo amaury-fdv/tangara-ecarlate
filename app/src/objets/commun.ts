@@ -19,6 +19,28 @@ const deplacement = (nom: string, description: string, sensX: number, sensY: num
   executer: (o, [distance]) => o.deplacer(sensX * distance, sensY * distance),
 })
 
+/** Change la place de l'objet à l'écran. Ce qui dépasse n'est plus dessiné. */
+export interface ObjetRognable extends ObjetPlace {
+  dimensionner(largeur: number | null, hauteur: number | null): void
+}
+
+export const COMMANDES_TAILLE: Commande<ObjetRognable>[] = [
+  {
+    nom: 'définirLargeur',
+    description: 'Change la largeur de la place réservée à l\'objet. Ce qui dépasse est caché.',
+    parametres: [{ nom: 'largeur', type: 'entier' }],
+    exemple: 'définirLargeur(200)',
+    executer: (o, [largeur]) => o.dimensionner(largeur, null),
+  },
+  {
+    nom: 'définirHauteur',
+    description: 'Change la hauteur de la place réservée à l\'objet. Ce qui dépasse est caché.',
+    parametres: [{ nom: 'hauteur', type: 'entier' }],
+    exemple: 'définirHauteur(200)',
+    executer: (o, [hauteur]) => o.dimensionner(null, hauteur),
+  },
+]
+
 /** Commandes que tous les objets visibles comprennent. */
 export const COMMANDES_COMMUNES: Commande<ObjetPlace>[] = [
   deplacement('avancer', 'Va vers la droite.', 1, 0),

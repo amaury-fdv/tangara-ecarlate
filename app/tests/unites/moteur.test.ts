@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { Moteur } from '../../src/moteur/moteur'
 import type { Dessin } from '../../src/moteur/protocole'
 import { Banc, ecrit } from './aide'
 
@@ -112,4 +113,23 @@ describe('objets', () => {
   test('outils et écran', () => {
     expect(ecrit('p = new Bouton("a"); tangara.écrire(outils.récupérerNomObjet(p)); tangara.écrire(écran.récupérerLargeur()); tangara.écrire(outils.convertirTexteEnNombre("4") + 1);')).toEqual(['p', '640', '5'])
   })
+})
+
+test('des textes immenses sont coupés avant d\'arriver à l\'interface', () => {
+  const banc = new Banc()
+  banc.accuser = false
+  banc.usure = 0.01
+  banc.lancer('String s = "a"; while (s.length() < 500000) s = s + s; while (true) tangara.écrire(s);', 200)
+  banc.demander({ genre: 'imageAffichee' }).passer(50)
+  expect(banc.messages.some((m) => m.includes('texte coupé : il a 524288 caractères'))).toBe(true)
+  expect(banc.messages.join('').length).toBeLessThan(120_000)
+})
+
+test('tangara.définirTitre, et le type d\'un objet', () => {
+  const titres: (string | null)[] = []
+  const moteur = new Moteur(() => 0, (a) => a.genre === 'image' && titres.push(a.titre))
+  moteur.recevoir({ genre: 'executer', source: 'tangara.définirTitre("Mon jeu");', numero: 1 })
+  moteur.avancer()
+  expect(titres).toEqual(['Mon jeu'])
+  expect(ecrit('p = new Texte("a"); tangara.écrire(outils.comparerType(p, Texte)); tangara.écrire(outils.comparerType(p, Bouton));')).toEqual(['true', 'false'])
 })

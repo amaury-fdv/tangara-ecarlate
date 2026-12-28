@@ -70,7 +70,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-Animation, Promeneur, Bloc, Dessin, Image, Son, Minuteur, Question, CommandesClavier, Hasard, Espace3D, Cube3D, Internet et les autres objets ; les commandes `définirTitre`, `quitter` et `chargerProgramme` ; les langues autres que le français.
+`définirImage` d'un bouton, `récupérerCoordonnées` d'un personnage ; les objets Animation, Promeneur, Bloc, Dessin, Image, Son, Minuteur, Question, CommandesClavier, Hasard, Espace3D, Cube3D, Internet et les autres objets ; les commandes `quitter` et `chargerFichier` ; les langues autres que le français.
 
 ## Distribuer
 

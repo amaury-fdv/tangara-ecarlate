@@ -23,7 +23,7 @@ export function calculer(operateur: string, a: Valeur | undefined, b: Valeur | u
     return operateur === '&' ? a && b : operateur === '|' ? a || b : a !== b
   }
   if (estNombre(a) && estNombre(b)) {
-    if (a instanceof Reel || b instanceof Reel) return calculerReels(operateur, versNombre(a), versNombre(b))
+    if (a instanceof Reel || b instanceof Reel) return calculerReels(operateur, versNombre(a), versNombre(b), !estDouble(a) && !estDouble(b))
     if (typeof a === 'bigint' || typeof b === 'bigint') return calculerLongs(operateur, versLong(a), versLong(b))
     return calculerEntiers(operateur, versNombre(a), versNombre(b))
   }
@@ -37,9 +37,12 @@ export function calculer(operateur: string, a: Valeur | undefined, b: Valeur | u
 export function egaux(a: Valeur, b: Valeur): boolean {
   if (a === b) return true
   if (a === null || b === null) return false
-  if (estNombre(a) && estNombre(b)) return versNombre(a) === versNombre(b)
+  // Un long a plus de chiffres qu'un nombre ordinaire : entre entiers, on compare sans arrondir.
+  if (estNombre(a) && estNombre(b)) return a instanceof Reel || b instanceof Reel ? versNombre(a) === versNombre(b) : versLong(a) === versLong(b)
   return false
 }
+
+const estDouble = (v: Valeur) => v instanceof Reel && !v.court
 
 function versLong(v: number | bigint | Reel | Caractere): bigint {
   return typeof v === 'bigint' ? v : BigInt(versNombre(v))
@@ -76,13 +79,13 @@ function calculerEntiers(operateur: string, a: number, b: number): Valeur {
   throw new Error(`opérateur inconnu : ${operateur}`)
 }
 
-function calculerReels(operateur: string, a: number, b: number): Valeur {
+function calculerReels(operateur: string, a: number, b: number, court: boolean): Valeur {
   switch (operateur) {
-    case '+': return new Reel(a + b)
-    case '-': return new Reel(a - b)
-    case '*': return new Reel(a * b)
-    case '/': return new Reel(a / b)
-    case '%': return new Reel(a % b)
+    case '+': return new Reel(a + b, court)
+    case '-': return new Reel(a - b, court)
+    case '*': return new Reel(a * b, court)
+    case '/': return new Reel(a / b, court)
+    case '%': return new Reel(a % b, court)
     case '<': return a < b
     case '>': return a > b
     case '<=': return a <= b
@@ -125,7 +128,7 @@ export function calculerUnaire(operateur: '+' | '-' | '!' | '~', v: Valeur | und
   if (v === undefined || !estNombre(v)) throw new ErreurTangara(`${operateur} s'utilise devant un nombre`, `Ici il y a ${nomDuGenre(v)}.`)
   if (operateur === '+') return v instanceof Caractere ? versNombre(v) : v
   if (operateur === '-') {
-    if (v instanceof Reel) return new Reel(-v.v)
+    if (v instanceof Reel) return new Reel(-v.v, v.court)
     if (typeof v === 'bigint') return BigInt.asIntN(64, -v)
     return -versNombre(v) | 0
   }

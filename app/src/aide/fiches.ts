@@ -68,7 +68,7 @@ export const FICHES: PageAide[] = [
     resume: 'Affiche du texte',
     intro: 'Un texte peut être un titre, un score ou la bulle d\'un personnage. Il se déplace comme les autres objets.',
     code: 'titre = new Texte("Bonjour !");\ntitre.définirPosition(60, 180);\ntitre.définirTailleTexte(80);\ntangara.attendre(800);\n\ntitre.définirCouleur("rouge");\ntitre.définirTexte("Bravo !");',
-    commandes: [['titre.définirTexte("Gagné !");', 'Change ce qui est écrit.'], ['titre.définirTailleTexte(50);', 'Change la taille des lettres.'], ['titre.définirCouleur("bleu");', 'Change la couleur.'], ['titre.descendre(40);', 'Se déplace vers le bas.']],
+    commandes: [['titre.définirTexte("Gagné !");', 'Change ce qui est écrit.'], ['titre.définirTailleTexte(50);', 'Change la taille des lettres.'], ['titre.définirCouleur("bleu");', 'Change la couleur.'], ['titre.descendre(40);', 'Se déplace vers le bas.'], ['titre.définirCurseur("main");', 'Montre une main au-dessus du texte, comme pour un bouton.']],
     savoir: ['Tu peux aussi afficher un nombre : titre.définirTexte(12);'],
     voir: ['Personnage', 'Bouton'],
   },

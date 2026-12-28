@@ -62,7 +62,7 @@ public class Fenetre extends JFrame {
     add(bas, BorderLayout.SOUTH);
     setMinimumSize(new Dimension(200, 150));
     cadrage.setRepeats(false);
-    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer));
+    ecran.demarrer(new Moteur(this::montrer, this::ajouter, this::expliquer, this::setTitle));
   }
 
   private void montrer(List<Dessin> dessins) {

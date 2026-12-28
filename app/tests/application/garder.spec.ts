@@ -85,3 +85,16 @@ test('dossier interdit : l\'élève est prévenu, et rien n\'est perdu', async (
   expect(await t.code()).toBe('// précieux')
   await expect.poll(() => t.lire('sans-titre.tgr').catch(() => '')).toContain('// précieux')
 })
+
+test('le même fichier, écrit autrement, reste dans un seul onglet', async ({ tangara: t }) => {
+  const chemin = await t.ecrire('Jeu.tgr', 'tangara.écrire("jeu");')
+  const ouvrir = (c: string) => t.app.evaluate(({ BrowserWindow }, c) => BrowserWindow.getAllWindows()[0]!.webContents.send('fichier', c), c)
+  const autres = [chemin.replace('Jeu.tgr', './Jeu.tgr')]
+  if (process.platform === 'win32') autres.push(chemin.replaceAll('\\', '/'))
+  if (process.platform !== 'linux') autres.push(chemin.replace('Jeu.tgr', 'jeu.tgr'))
+  await ouvrir(chemin)
+  await expect(t.bouton('Fermer Jeu.tgr')).toBeVisible()
+  for (const autre of autres) await ouvrir(autre)
+  await t.page.waitForTimeout(500)
+  await expect(t.page.getByRole('button', { name: /^Fermer jeu/i })).toHaveCount(1)
+})

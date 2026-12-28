@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession } from './fichiers'
+import { creerDossier, creerFichier, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireImage, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, verifierSession, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 
 const ADRESSE = 'tangara://app/'
@@ -57,7 +57,7 @@ function demarrer() {
 
 function creerFenetre() {
   const nouvelle = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 900, minHeight: 600, show: false, title: 'Tangara', backgroundColor: '#11191D',
+    width: 1360, height: 860, minWidth: 800, minHeight: 420, show: false, title: 'Tangara', backgroundColor: '#11191D',
     ...(process.platform === 'linux' ? { icon: join(INTERFACE, 'tangara.png') } : {}),
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
@@ -142,7 +142,8 @@ function installerDemandes() {
   repondre('demarrer', async (): Promise<Demarrage> => {
     const session = await lireSession(cheminSession())
     const fichiers = await Promise.all(
-      session.ouverts.map(async ({ chemin, brouillon, surDisque }) => {
+      session.ouverts.map(async ({ chemin: ecrit, brouillon, surDisque }) => {
+        const chemin = await vraiChemin(ecrit)
         if (brouillon !== null) return [{ ...fiche(chemin), contenu: brouillon, surDisque, modifie: true }]
         return lireProgramme(chemin).then((contenu) => [{ ...fiche(chemin), contenu, surDisque: true, modifie: false }], () => [])
       }),
@@ -151,7 +152,11 @@ function installerDemandes() {
     const voulu = session.dossier === dossierHabituel() ? null : session.dossier
     const dossierPerdu = voulu !== null && !(await estDossier(voulu))
     dossierChoisi = dossierPerdu ? null : voulu
-    const reponse = { session, fichiers: fichiers.flat(), demande, mac: process.platform === 'darwin', dossierPerdu, apresPanne }
+    const lus = fichiers.flat()
+    // Un même fichier ouvert deux fois : on garde celui qui a du texte non enregistré.
+    const uniques = lus.filter((f, n) => !lus.some((g, m) => g.chemin === f.chemin && (g.modifie === f.modifie ? m < n : g.modifie)))
+    if (session.actif) session.actif = await vraiChemin(session.actif)
+    const reponse = { session, fichiers: uniques, demande, mac: process.platform === 'darwin', dossierPerdu, apresPanne }
     demande = null
     apresPanne = false
     return reponse
@@ -172,20 +177,20 @@ function installerDemandes() {
   repondre('choisirDossier', async () => {
     const choix = await dialog.showOpenDialog(fenetre!, { title: 'Ouvrir un dossier', buttonLabel: 'Ouvrir', defaultPath: dossierOuvert(), properties: ['openDirectory', 'createDirectory'] })
     if (!choix.filePaths[0]) return false
-    dossierChoisi = choix.filePaths[0]
+    dossierChoisi = await vraiChemin(choix.filePaths[0])
     return true
   })
   repondre('creerDossier', (dans: string, nom: string) => essayer(() => creerDossier(dansLeDossier(dans), nom)))
   repondre('creerFichier', (dans: string, nom: string) => essayer(() => creerFichier(dansLeDossier(dans), nom)))
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
-  repondre('lire', (chemin: string) => essayer(async () => ({ ...fiche(chemin), contenu: await lireProgramme(chemin) })))
-  repondre('lireImage', (chemin: string) => essayer(async () => ({ ...fiche(chemin), source: await lireImage(chemin) })))
+  repondre('lire', (chemin: string) => essayer(async () => ({ contenu: await lireProgramme(chemin), ...fiche(await vraiChemin(chemin)) })))
+  repondre('lireImage', (chemin: string) => essayer(async () => ({ source: await lireImage(chemin), ...fiche(await vraiChemin(chemin)) })))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (nom: string, contenu: string) => {
     const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
     if (!choix.filePath) return null
     const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
-    return essayer(() => enregistrerProgramme(chemin, contenu, false))
+    return essayer(async () => enregistrerProgramme(await vraiChemin(chemin), contenu, false))
   })
   repondre('exporter', async (nom: string, contenu: string) => {
     const titre = nom.replace(/\.tgr$/i, '')

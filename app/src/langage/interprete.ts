@@ -296,7 +296,7 @@ export class Interprete {
       case 'booleen':
         return e.valeur
       case 'reel':
-        return new Reel(e.valeur)
+        return new Reel(e.valeur, e.court)
       case 'caractere':
         return new Caractere(e.valeur)
       case 'null':
@@ -318,7 +318,7 @@ export class Interprete {
         return this.a(e, () => calculerUnaire(e.operateur, v))
       }
       case 'choix':
-        return yield* this.evaluer((yield* this.condition(e.condition, portee, '?')) ? e.alors : e.sinon, portee)
+        return this.accorder(yield* this.evaluer((yield* this.condition(e.condition, portee, '?')) ? e.alors : e.sinon, portee), e, portee)
       case 'conversion': {
         this.verifierType(e.type)
         const v = yield* this.evaluer(e.valeur, portee)
@@ -357,6 +357,37 @@ export class Interprete {
         return yield* this.nouveau(e, portee)
       case 'appel':
         return yield* this.appel(e, portee)
+    }
+  }
+
+  /** En Java, si une des deux valeurs de ? : est à virgule, l'autre le devient : true ? 1 : 2.0 donne 1.0. */
+  private accorder(v: Valeur | undefined, e: ExpressionDe<'choix'>, portee: Portee): Valeur | undefined {
+    if (v === undefined || !estNombre(v) || (v instanceof Reel && !v.court)) return v
+    const genres = [this.genreReel(e.alors, portee), this.genreReel(e.sinon, portee)]
+    if (genres.includes('double')) return new Reel(versNombre(v))
+    return genres.includes('float') ? new Reel(versNombre(v), true) : v
+  }
+
+  /** Dit si une expression est à virgule, sans l'exécuter, quand son écriture suffit pour le savoir. */
+  private genreReel(e: Expression, portee: Portee): 'double' | 'float' | null {
+    switch (e.genre) {
+      case 'reel':
+        return e.court ? 'float' : 'double'
+      case 'nom': {
+        const type = portee.chercher(e.nom)?.type
+        return type?.dimensions === 0 && (type.nom === 'double' || type.nom === 'float') ? type.nom : null
+      }
+      case 'conversion':
+        return e.type.dimensions === 0 && (e.type.nom === 'double' || e.type.nom === 'float') ? e.type.nom : null
+      case 'unaire':
+        return this.genreReel(e.operande, portee)
+      case 'binaire': {
+        if (!['+', '-', '*', '/', '%'].includes(e.operateur)) return null
+        const genres = [this.genreReel(e.gauche, portee), this.genreReel(e.droite, portee)]
+        return genres.includes('double') ? 'double' : genres.includes('float') ? 'float' : null
+      }
+      default:
+        return null
     }
   }
 
@@ -509,7 +540,7 @@ export class Interprete {
 
     const cible = yield* this.valeur(e.cible, portee)
     if (cible === null) throw this.objetVide(e.cible)
-    const valeurs = yield* this.listeArguments(e.arguments, portee)
+    const valeurs = yield* this.listeArguments(e.nom === 'comparerType' ? this.modelesEnTextes(e.arguments, portee) : e.arguments, portee)
     if (typeof cible === 'string') return this.a(e, () => appelerSurTexte(cible, e.nom, valeurs))
     if (!estObjet(cible)) {
       throw new ErreurTangara(`${nomDuGenre(cible)} n'a pas de commandes`, 'Le point s\'utilise après un objet, comme personnage.avancer(100).', e)
@@ -520,6 +551,11 @@ export class Interprete {
       return undefined
     }
     return resultat as Valeur | undefined
+  }
+
+  /** outils.comparerType(objet, Personnage) est la seule commande où un modèle d'objet s'écrit comme une valeur. */
+  private modelesEnTextes(expressions: Expression[], portee: Portee): Expression[] {
+    return expressions.map((e) => (e.genre === 'nom' && !portee.chercher(e.nom) && this.options.classes.has(e.nom) ? { genre: 'texte', valeur: e.nom, debut: e.debut, fin: e.fin } : e))
   }
 
   private commander(cible: Objet, e: ExpressionDe<'appel'>, valeurs: Valeur[]): unknown {

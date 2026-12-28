@@ -22,12 +22,19 @@ export class Monde {
   change = true
   /** Vrai après tangara.pause() : les objets ne bougent plus. */
   fige = false
+  /** Titre choisi avec tangara.définirTitre. */
+  titre: string | null = null
   readonly ecrire: (texte: string) => void
   readonly reinitialiser: () => void
 
   constructor(ecrire: (texte: string) => void, reinitialiser: () => void) {
     this.ecrire = ecrire
     this.reinitialiser = reinitialiser
+  }
+
+  nommer(titre: string) {
+    this.titre = titre.slice(0, 200)
+    this.change = true
   }
 
   numero(): number {

@@ -23,7 +23,7 @@ const MODELES: Suggestion[] = [
 export function nomsDuProgramme(source: string): { variables: Map<string, { ecrit: string; classe: string | null }>; fonctions: Map<string, string> } {
   const variables = new Map<string, { ecrit: string; classe: string | null }>()
   const fonctions = new Map<string, string>()
-  for (const ligne of source.split('\n')) {
+  for (const ligne of parcourir(source).code.split('\n')) {
     let jetons: Jeton[]
     try {
       jetons = analyserJetons(ligne)
@@ -71,7 +71,7 @@ function insertionCommande(commande: Commande): string {
 export function suggerer(source: string, position: number): Suggestion[] {
   const debutLigne = source.lastIndexOf('\n', position - 1) + 1
   const avant = source.slice(debutLigne, position)
-  if (dansTexteOuCommentaire(avant)) return []
+  if (parcourir(source.slice(0, position)).dedans) return []
   const finLigne = source.indexOf('\n', position)
   const suite = source.slice(position, finLigne < 0 ? undefined : finLigne)
   // Rien à ajouter si l'élève corrige un nom déjà suivi de ses parenthèses.
@@ -106,13 +106,31 @@ export function suggerer(source: string, position: number): Suggestion[] {
   ]
 }
 
-function dansTexteOuCommentaire(avant: string): boolean {
-  let texte = false
-  for (let i = 0; i < avant.length; i++) {
-    if (avant[i] === '"') texte = !texte
-    else if (!texte && avant.startsWith('//', i)) return true
+/** Remplace les commentaires par des espaces, et dit si la fin du programme est dans un texte ou un commentaire. */
+function parcourir(source: string): { code: string; dedans: boolean } {
+  let code = ''
+  let etat: '' | 'texte' | 'ligne' | 'bloc' = ''
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]!
+    if (c === '\n') {
+      if (etat !== 'bloc') etat = ''
+      code += c
+    } else if (etat === 'bloc') {
+      const fin = source.startsWith('*/', i)
+      if (fin) etat = ''
+      code += fin ? '  ' : ' '
+      if (fin) i++
+    } else if (etat === 'ligne') code += ' '
+    else if (etat === '' && c === '/' && (source[i + 1] === '/' || source[i + 1] === '*')) {
+      etat = source[i + 1] === '/' ? 'ligne' : 'bloc'
+      code += '  '
+      i++
+    } else {
+      if (c === '"') etat = etat === '' ? 'texte' : ''
+      code += c
+    }
   }
-  return texte
+  return { code, dedans: etat !== '' }
 }
 
 /** Aide à montrer quand la souris passe sur un mot. */

@@ -1,0 +1,32 @@
+; Complète l'installateur Windows d'electron-builder pour les fichiers .tgr.
+
+; L'ancien Tangara a peut-être déjà associé les .tgr : on note à qui, pour le lui rendre à la désinstallation.
+!macro customInit
+  ReadRegStr $0 HKCU "Software\Classes\.tgr" ""
+  ${if} $0 != ""
+  ${andIf} $0 != "Programme Tangara"
+    WriteRegStr HKCU "Software\Classes\.tgr" "AvantTangara2" "$0"
+  ${endIf}
+!macroend
+
+; electron-builder écrit « Open with » en anglais.
+!macro customInstall
+  WriteRegStr HKCU "Software\Classes\Programme Tangara\shell\open" "" "Ouvrir avec Tangara"
+!macroend
+
+; Lors d'une mise à jour, l'ancienne version est désinstallée puis la nouvelle s'installe : il ne faut rien rendre.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    ReadRegStr $0 HKCU "Software\Classes\.tgr" ""
+    ReadRegStr $1 HKCU "Software\Classes\.tgr" "AvantTangara2"
+    ${if} $0 == "Programme Tangara"
+      ${if} $1 == ""
+        DeleteRegValue HKCU "Software\Classes\.tgr" ""
+      ${else}
+        WriteRegStr HKCU "Software\Classes\.tgr" "" "$1"
+      ${endIf}
+    ${endIf}
+    DeleteRegValue HKCU "Software\Classes\.tgr" "AvantTangara2"
+    System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  ${endIf}
+!macroend

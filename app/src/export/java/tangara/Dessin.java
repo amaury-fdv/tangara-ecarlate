@@ -40,6 +40,7 @@ abstract class Dessin {
 
   final int id;
   final double x, y, largeur, hauteur;
+  private final boolean rogne;
 
   private Dessin(Scriptable d) {
     id = (int) nombre(d, "id");
@@ -47,11 +48,25 @@ abstract class Dessin {
     y = nombre(d, "y");
     largeur = nombre(d, "largeur");
     hauteur = nombre(d, "hauteur");
+    // Absent des boutons et des cadres.
+    rogne = Boolean.TRUE.equals(ScriptableObject.getProperty(d, "rogne"));
   }
 
   abstract void dessiner(Graphics2D g);
 
-  boolean estBouton() {
+  /** Dessine l'objet, en cachant ce qui dépasse si l'élève a choisi sa taille. */
+  void montrer(Graphics2D g) {
+    if (!rogne) {
+      dessiner(g);
+      return;
+    }
+    Shape avant = g.getClip();
+    g.clip(new Rectangle2D.Double(x, y, largeur, hauteur));
+    dessiner(g);
+    g.setClip(avant);
+  }
+
+  boolean montreMain() {
     return false;
   }
 
@@ -104,22 +119,32 @@ abstract class Dessin {
   private static class Texte extends Dessin {
     private final String[] lignes;
     private final float taille;
+    private final double largeurTexte;
+    private final boolean main;
     private final Color couleur;
 
     Texte(Scriptable d) {
       super(d);
       lignes = texte(d, "texte").split("\n", -1);
       taille = (float) nombre(d, "tailleTexte");
+      largeurTexte = nombre(d, "largeurTexte");
+      main = Context.toBoolean(ScriptableObject.getProperty(d, "main"));
       couleur = Dessin.couleur(d, Color.BLACK);
+    }
+
+    @Override
+    boolean montreMain() {
+      return main;
     }
 
     @Override
     void dessiner(Graphics2D g) {
       g.setColor(couleur);
-      g.setFont(police(g, lignes, taille, largeur));
+      g.setFont(police(g, lignes, taille, largeurTexte));
       FontMetrics m = g.getFontMetrics();
-      double ligne = hauteur / lignes.length;
-      for (int i = 0; i < lignes.length; i++) g.drawString(lignes[i], (float) x, (float) (y + i * ligne + (ligne - m.getHeight()) / 2 + m.getAscent()));
+      double ligne = taille * 1.25;
+      double haut = y + (hauteur - ligne * lignes.length) / 2;
+      for (int i = 0; i < lignes.length; i++) g.drawString(lignes[i], (float) x, (float) (haut + i * ligne + (ligne - m.getHeight()) / 2 + m.getAscent()));
     }
   }
 
@@ -138,7 +163,7 @@ abstract class Dessin {
     }
 
     @Override
-    boolean estBouton() {
+    boolean montreMain() {
       return actif;
     }
 

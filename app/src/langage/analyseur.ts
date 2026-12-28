@@ -501,7 +501,7 @@ class Analyseur {
         return this.nombreEntier(jeton, false, jeton.debut)
       case 'reel':
         this.avancer()
-        return { genre: 'reel', valeur: Number(jeton.valeur), ...zone }
+        return { genre: 'reel', valeur: Number(jeton.valeur.replace('f', '')), court: jeton.valeur.endsWith('f'), ...zone }
       case 'texte':
         this.avancer()
         return { genre: 'texte', valeur: jeton.valeur, ...zone }

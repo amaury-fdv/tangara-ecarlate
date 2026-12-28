@@ -1,6 +1,6 @@
 import { ErreurTangara, nomProche, sansAccents, type Classe } from '../langage'
 import type { Dessin } from '../moteur/protocole'
-import { COMMANDES_COMMUNES, type ObjetPlace } from './commun'
+import { COMMANDES_COMMUNES, COMMANDES_TAILLE, type ObjetRognable } from './commun'
 import type { Monde } from './monde'
 import squelettes from './squelettes.json'
 
@@ -51,13 +51,14 @@ function vers(actuel: number, but: number, pas: number): number {
   return actuel < but ? Math.min(actuel + pas, but) : Math.max(actuel - pas, but)
 }
 
-export class Personnage implements ObjetPlace {
+export class Personnage implements ObjetRognable {
   readonly classe = CLASSE_PERSONNAGE
   readonly id: number
   readonly monde: Monde
   visible = true
   largeur = 0
   hauteur = 0
+  private rogne = false
   private modele = 'garcon'
   private x = 0
   private y = 0
@@ -86,6 +87,7 @@ export class Personnage implements ObjetPlace {
     }
     this.modele = MODELES[nom]!
     const m = marges(SQUELETTES[this.modele]!)
+    this.rogne = false
     this.largeur = m.largeur
     this.hauteur = m.hauteur
   }
@@ -101,6 +103,13 @@ export class Personnage implements ObjetPlace {
     this.y += dy
     this.butX += dx
     this.butY += dy
+    this.monde.change = true
+  }
+
+  dimensionner(largeur: number | null, hauteur: number | null) {
+    this.rogne = true
+    if (largeur !== null) this.largeur = Math.max(1, largeur)
+    if (hauteur !== null) this.hauteur = Math.max(1, hauteur)
     this.monde.change = true
   }
 
@@ -144,6 +153,7 @@ export class Personnage implements ObjetPlace {
     return {
       genre: 'personnage', id: this.id, nom: null, modele: this.modele,
       x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, margeGauche: m.gauche, margeHaut: m.haut,
+      rogne: this.rogne,
       brasGauche: this.brasGauche + (animal ? 0 : this.respiration),
       brasDroit: this.brasDroit - (animal ? 0 : this.respiration),
       queue: animal ? this.respiration : 0,
@@ -169,6 +179,7 @@ export const CLASSE_PERSONNAGE: Classe = {
   ],
   commandes: [
     ...COMMANDES_COMMUNES,
+    ...COMMANDES_TAILLE,
     {
       nom: 'changer',
       description: 'Change de personnage : "garçon", "fille", "chat" ou "chien".',

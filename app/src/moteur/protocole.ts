@@ -42,13 +42,15 @@ export type Dessin = { id: number; nom: string | null; x: number; y: number; lar
       modele: string
       margeGauche: number
       margeHaut: number
+      /** Cache ce qui dépasse de la largeur et de la hauteur. */
+      rogne: boolean
       brasGauche: number
       brasDroit: number
       queue: number
       torse: number
     }
   | { genre: 'cadre'; couleur: string | null }
-  | { genre: 'texte'; texte: string; tailleTexte: number; couleur: string }
+  | { genre: 'texte'; texte: string; tailleTexte: number; couleur: string; /** Place prévue pour le texte entier. */ largeurTexte: number; rogne: boolean; main: boolean }
   | { genre: 'bouton'; texte: string; tailleTexte: number; couleur: string | null; actif: boolean }
 )
 
@@ -64,6 +66,8 @@ export type Annonce =
       messages: MessageConsole[]
       /** Ligne où le programme attend (à partir de 1), pour la montrer dans l'éditeur. */
       ligne: number | null
+      /** Titre choisi par le programme, ou null. */
+      titre: string | null
       /** Null si rien n'a bougé depuis la dernière image. */
       scene: Dessin[] | null
     }

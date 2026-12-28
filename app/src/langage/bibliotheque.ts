@@ -25,7 +25,7 @@ const reel = (f: (...x: number[]) => number): Fonction => (...v) => new Reel(f(.
 /** Garde le genre du résultat : max(2, 3) donne 3, et max(2, 3.0) donne 3.0. */
 const memeGenre = (f: (...x: number[]) => number): Fonction => (...v) => {
   const resultat = f(...v.map(nombre))
-  if (v.some((x) => x instanceof Reel)) return new Reel(resultat)
+  if (v.some((x) => x instanceof Reel)) return new Reel(resultat, !v.some((x) => x instanceof Reel && !x.court))
   return v.some((x) => typeof x === 'bigint') ? BigInt(resultat) : resultat | 0
 }
 

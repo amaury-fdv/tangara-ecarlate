@@ -20,6 +20,9 @@ const TRANCHE_MS = 8
 const PAS_ANIMATION_MS = 100
 const RATTRAPAGE_MAX = 5
 const MESSAGES_PAR_IMAGE = 200
+/** Afficher des textes immenses fige l'interface, même s'ils sont peu nombreux. */
+const LETTRES_PAR_MESSAGE = 5000
+const LETTRES_PAR_IMAGE = 50_000
 const TACHES_MAX = 100
 /** Une commande plus courte que ce délai n'affiche pas « en cours », pour éviter de clignoter. */
 const DELAI_EN_COURS_MS = 150
@@ -39,6 +42,7 @@ export class Moteur {
   private echeance = 0
   private messages: MessageConsole[] = []
   private messagesIgnores = 0
+  private lettres = 0
   private imageEnAttente = false
   private dernierEtat: EtatMoteur = 'repos'
   private programme = 0
@@ -155,7 +159,7 @@ export class Moteur {
       }
     } catch (erreur) {
       this.taches = this.taches.filter((t) => t !== tache)
-      this.signaler(erreur, tache)
+      this.signaler(erreur, tache, this.interprete.positionCourante)
     }
   }
 
@@ -166,8 +170,9 @@ export class Moteur {
     this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: null })
   }
 
-  private signaler(erreur: unknown, tache: Pick<Tache, 'genre' | 'source' | 'numero'>) {
-    const affichee = versErreurAffichee(erreur, tache.source)
+  /** `position` : endroit du programme à montrer si l'erreur n'en indique pas. */
+  private signaler(erreur: unknown, tache: Pick<Tache, 'genre' | 'source' | 'numero'>, position = 0) {
+    const affichee = versErreurAffichee(erreur, tache.source, position)
     if (tache.genre === 'programme') {
       this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: affichee })
       this.ajouterMessage({ genre: 'erreur', texte: `Ligne ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}` })
@@ -191,8 +196,9 @@ export class Moteur {
     this.abandonnerTaches()
     this.enPause = this.construction = false
     this.reinitialiser()
+    this.monde.titre = null
     this.messages = []
-    this.messagesIgnores = 0
+    this.messagesIgnores = this.lettres = 0
   }
 
   private reinitialiser() {
@@ -218,9 +224,12 @@ export class Moteur {
   }
 
   private ajouterMessage(message: MessageConsole) {
-    this.messages.push(message)
-    if (this.messages.length > MESSAGES_PAR_IMAGE) {
-      this.messages.shift()
+    const { length } = message.texte
+    const texte = length > LETTRES_PAR_MESSAGE ? `${message.texte.slice(0, LETTRES_PAR_MESSAGE)}… (texte coupé : il a ${length} caractères)` : message.texte
+    this.messages.push({ genre: message.genre, texte })
+    this.lettres += texte.length
+    while (this.messages.length > MESSAGES_PAR_IMAGE || this.lettres > LETTRES_PAR_IMAGE) {
+      this.lettres -= this.messages.shift()!.texte.length
       this.messagesIgnores++
     }
   }
@@ -244,9 +253,9 @@ export class Moteur {
     if (this.monde.change) {
       scene = this.monde.dessiner().map((d) => ({ ...d, nom: this.interprete.nomDe(this.monde.chercher(d.id)!) }))
     }
-    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne })
+    this.annoncer({ genre: 'image', programme: this.programme, placement: this.placement, etat, messages, scene, ligne, titre: this.monde.titre })
     this.messages = []
-    this.messagesIgnores = 0
+    this.messagesIgnores = this.lettres = 0
     this.monde.change = false
     this.dernierEtat = etat
     this.derniereLigne = ligne
@@ -264,7 +273,7 @@ export class Moteur {
   }
 }
 
-export function versErreurAffichee(erreur: unknown, source: string): ErreurAffichee {
+export function versErreurAffichee(erreur: unknown, source: string, position = 0): ErreurAffichee {
   let connue: ErreurTangara
   if (erreur instanceof ErreurTangara) connue = erreur
   else if (erreur instanceof RangeError) connue = new ErreurTangara('ce programme demande trop de mémoire', 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.')
@@ -272,6 +281,6 @@ export function versErreurAffichee(erreur: unknown, source: string): ErreurAffic
     console.error(erreur)
     connue = new ErreurTangara('Tangara n\'a pas su exécuter cette commande', 'Ce n\'est pas ta faute : essaie de l\'écrire autrement.')
   }
-  const zone = connue.zone ?? { debut: 0, fin: 0 }
+  const zone = connue.zone ?? { debut: position, fin: position }
   return { titre: connue.titre, aide: connue.aide, ligne: positionVersLigne(source, zone.debut).ligne, debut: zone.debut, fin: zone.fin, correctif: connue.correctif, objet: connue.objet }
 }

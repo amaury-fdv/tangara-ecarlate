@@ -10,7 +10,21 @@ describe('calculs comme en Java', () => {
     ['3 > 2 && 2 > 5', 'false'], ['!(3 == 4)', 'true'], ['3 > 2 ? "oui" : "non"', 'oui'], ['(int) 3.9', '3'], ['Math.max(3, 8)', '8'],
     ['Math.sqrt(16)', '4.0'], ['Integer.parseInt("12") + 1', '13'], ['"bonjour".length()', '7'], ['"abc".charAt(1)', 'b'], ['1.0 / 0', 'Infinity'],
     ['"abc".substring(1)', 'bc'], ['"a".equals("a")', 'true'], ['null', 'null'], ['1 << 4', '16'], ['7 & 3', '3'],
+    ['0.1f', '0.1'], ['1.0f / 3', '0.33333334'], ['0.1f + 0.2', '0.30000000149011613'], ['0.1f == 0.1', 'false'], ['(double) 0.1f', '0.10000000149011612'], ['(float) 1e10', '1.0E10'], ['16777217f', '1.6777216E7'],
+    ['true ? 1 : 2.0', '1.0'], ['false ? 1.5 : 2', '2.0'], ['true ? 1 : 2', '1'], ['true ? "a" : 2.0', 'a'],
+    ['9007199254740993L == 9007199254740992L', 'false'], ['5L == 5', 'true'], ['5L == 5.0', 'true'],
+    ['0xFFFFFFFF', '-1'], ['0xFFFFFFFFL', '4294967295'], ['0x7FFF_FFFF', '2147483647'], ['1_000 + 1', '1001'], ['1_0.2_5', '10.25'],
+    ['"numéro #" + 3 + "."', 'numéro #3.'], ['"#" + 3 + "!"', '#3!'], ['"n = #" + 3 + "."', 'n = #3.'], ['"#" + 3 + "#" + "."', '#3#.'], ['"Il dit #"oui#", puis #"non#"."', 'Il dit "oui", puis "non".'],
   ])('%s = %s', (e, r) => expect(val(e)).toBe(r))
+})
+
+test('un float garde sa précision dans une variable', () => {
+  expect(ecrit('float f = 0.1f; f += 0.2; tangara.écrire(f); float g = 1; g /= 3; tangara.écrire(g); tangara.écrire(-g);')).toEqual(['0.3', '0.33333334', '-0.33333334'])
+})
+
+test('un tableau qui se contient lui-même s\'affiche, et une erreur de mémoire montre sa ligne', () => {
+  expect(ecrit('Object[] a = new Object[100];\nfor (int i = 0; i < 100; i++) a[i] = a;\ntangara.écrire(a);')[0]!.length).toBeLessThan(20_000)
+  expect(ecrit('int[][] t = {{1, 2}, {3}}; tangara.écrire(t);')).toEqual(['{{1, 2}, {3}}'])
 })
 
 describe('instructions', () => {

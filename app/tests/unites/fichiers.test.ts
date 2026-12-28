@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, nomLibre, renommerProgramme, sessionVide } from '../../src/principal/fichiers'
+import { creerDossier, creerFichier, decoder, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -18,6 +18,11 @@ describe('anciens programmes', () => {
     ['sans en-tête, Windows', Buffer.from('écran.effacer();\n', 'latin1')],
     ['annonce fausse', Buffer.from(entete('UTF-8') + 'écran.effacer();\n', 'latin1')],
   ])('%s', (_, octets) => expect(decoder(octets)).toBe('écran.effacer();\n'))
+  test('Unicode du Bloc-notes de Windows (UTF-16)', () => {
+    const octets = Buffer.from('\ufeff//<tangara version="1.0" encoding="UTF-16">//\r\nécran.effacer();\r\n', 'utf16le')
+    expect(decoder(octets)).toBe('écran.effacer();\n')
+    expect(decoder(Buffer.from(octets).swap16())).toBe('écran.effacer();\n')
+  })
   test('aller-retour', () => {
     for (const texte of ['', 'a', '\n\n', '// 🐦 été\n']) expect(decoder(encoder(texte))).toBe(texte)
   })
@@ -97,4 +102,14 @@ test('une session abîmée ne bloque pas le démarrage', async () => {
     expect(await lireSession(chemin), contenu).toEqual(sessionVide())
   }
   expect(await lireSession(join(dossier, 'absent.json'))).toEqual(sessionVide())
+})
+
+test('un même fichier a toujours le même chemin', async () => {
+  const vrai = join(dossier, 'Jeu Été.tgr')
+  await fs.writeFile(vrai, '')
+  expect(await vraiChemin(vrai.replace('Jeu', './/Jeu'))).toBe(vrai)
+  // Seulement là où les majuscules ne comptent pas : Windows et macOS, en général.
+  const minuscules = vrai.replace('Jeu', 'jeu')
+  if (await fs.access(minuscules).then(() => true, () => false)) expect(await vraiChemin(minuscules)).toBe(vrai)
+  expect(await vraiChemin(join(dossier, 'absent.tgr'))).toBe(join(dossier, 'absent.tgr'))
 })

@@ -37,3 +37,14 @@ test('fermer tous les onglets laisse un écran utilisable', async ({ tangara: t 
   await t.page.getByRole('main').getByRole('button', { name: 'Nouveau fichier' }).click()
   await expect(t.page.getByTestId('editeur')).toBeVisible()
 })
+
+test('sur un petit écran, le programme reste visible sous une erreur', async ({ tangara: t }) => {
+  // 1366 x 768 agrandi à 150 %.
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(910, 464))
+  await expect.poll(() => t.page.evaluate(() => innerHeight)).toBe(464)
+  await t.nouveau('minou = new Personnage("chat");\nminou.avence(100);')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 2')
+  expect((await t.page.getByTestId('editeur').boundingBox())!.height).toBeGreaterThan(89)
+  await expect(t.bouton('Essayer')).toBeInViewport({ ratio: 1 })
+})

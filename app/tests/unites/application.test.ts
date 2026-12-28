@@ -268,7 +268,7 @@ describe('explorateur', () => {
 })
 
 describe('exécution', () => {
-  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [], ligne: null, scene: null, ...reste })
+  const image = (programme: number, reste: Partial<Extract<Annonce, { genre: 'image' }>> = {}): Annonce => ({ genre: 'image', programme, placement: 0, etat: 'repos', messages: [], ligne: null, titre: null, scene: null, ...reste })
   test('les images d\'un ancien programme sont ignorées', async () => {
     const app = await lancer()
     await app.nouveau('x = 1;')
@@ -304,8 +304,8 @@ describe('exécution', () => {
 })
 
 describe('mode construction', () => {
-  const texte = { genre: 'texte' as const, id: 1, nom: 't', x: 10, y: 20, largeur: 50, hauteur: 30, texte: 'a', tailleTexte: 20, couleur: '#000000' }
-  const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, scene: [{ ...texte, x }] })
+  const texte = { genre: 'texte' as const, id: 1, nom: 't', x: 10, y: 20, largeur: 50, hauteur: 30, texte: 'a', tailleTexte: 20, couleur: '#000000', largeurTexte: 100, rogne: false, main: false }
+  const image = (placement: number, x: number, ligne: number | null = null): Annonce => ({ genre: 'image', programme: 0, placement, etat: 'pause', messages: [], ligne, titre: null, scene: [{ ...texte, x }] })
   const enConstruction = async (source: string) => {
     const app = await lancer()
     await app.nouveau(source)

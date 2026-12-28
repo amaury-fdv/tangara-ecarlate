@@ -1,10 +1,15 @@
-import { enTexte, type Classe } from '../langage'
+import { enTexte, ErreurTangara, sansAccents, type Classe } from '../langage'
 import type { Dessin } from '../moteur/protocole'
-import { COMMANDES_COMMUNES, type ObjetPlace } from './commun'
+import { COMMANDES_COMMUNES, COMMANDES_TAILLE, type ObjetRognable } from './commun'
 import { lireCouleur } from './couleurs'
 import type { Monde } from './monde'
 
-export class Texte implements ObjetPlace {
+/** Le reste est de toute façon hors de l'écran, et le dessiner figerait Tangara. */
+export function affichable(texte: string): string {
+  return texte.length <= 2000 ? texte : texte.split('\n', 200).map((l) => l.slice(0, 1000)).join('\n')
+}
+
+export class Texte implements ObjetRognable {
   readonly classe = CLASSE_TEXTE
   readonly id: number
   readonly monde: Monde
@@ -12,6 +17,10 @@ export class Texte implements ObjetPlace {
   largeur = 0
   hauteur = 0
   contenu = ''
+  /** Vrai si l'élève a choisi la taille de l'objet : ce qui dépasse est alors caché. */
+  private rogne = false
+  private largeurTexte = 0
+  private main = false
   private taille = 28
   private couleur = '#000000'
   private x = 0
@@ -30,9 +39,26 @@ export class Texte implements ObjetPlace {
     if (changement.taille !== undefined) this.taille = Math.max(6, Math.min(400, changement.taille))
     if (changement.couleur !== undefined) this.couleur = changement.couleur
     if (changement.visible !== undefined) this.visible = changement.visible
+    this.monde.change = true
+    if (changement.contenu === undefined && changement.taille === undefined) return
+    // Comme dans l'ancien Tangara, un nouveau texte reprend toute la place qu'il lui faut.
     const lignes = this.contenu.split('\n')
-    this.largeur = Math.ceil(Math.max(...lignes.map((l) => l.length)) * this.taille * 0.55) + 10
+    this.rogne = false
+    this.largeur = this.largeurTexte = Math.ceil(lignes.reduce((max, l) => Math.max(max, l.length), 0) * this.taille * 0.55) + 10
     this.hauteur = Math.ceil(lignes.length * this.taille * 1.25)
+  }
+
+  dimensionner(largeur: number | null, hauteur: number | null) {
+    this.rogne = true
+    if (largeur !== null) this.largeur = Math.max(1, largeur)
+    if (hauteur !== null) this.hauteur = Math.max(1, hauteur)
+    this.monde.change = true
+  }
+
+  definirCurseur(nom: string) {
+    const curseur = sansAccents(nom.trim().toLowerCase())
+    if (curseur !== 'main' && curseur !== 'fleche') throw new ErreurTangara(`le curseur "${nom}" n'existe pas`, 'Choisis "main" ou "flèche".')
+    this.main = curseur === 'main'
     this.monde.change = true
   }
 
@@ -59,7 +85,7 @@ export class Texte implements ObjetPlace {
   }
 
   dessiner(): Dessin {
-    return { genre: 'texte', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, texte: this.contenu, tailleTexte: this.taille, couleur: this.couleur }
+    return { genre: 'texte', id: this.id, nom: null, x: this.x, y: this.y, largeur: this.largeur, hauteur: this.hauteur, texte: affichable(this.contenu), tailleTexte: this.taille, couleur: this.couleur, largeurTexte: this.largeurTexte, rogne: this.rogne, main: this.main }
   }
 }
 
@@ -101,8 +127,16 @@ export const CLASSE_TEXTE: Classe = {
       executer: (t: Texte, [commande]) => t.ajouterCommande(commande),
     },
     { nom: 'supprimerCommandes', description: 'Oublie toutes les commandes du texte.', parametres: [], exemple: 'supprimerCommandes()', executer: (t: Texte) => t.supprimerCommandes() },
+    {
+      nom: 'définirCurseur',
+      description: 'Choisit la forme du curseur au-dessus du texte : "main" ou "flèche".',
+      parametres: [{ nom: 'curseur', type: 'texte' }],
+      exemple: 'définirCurseur("main")',
+      executer: (t: Texte, [curseur]) => t.definirCurseur(curseur),
+    },
     { nom: 'montrer', description: 'Fait apparaître le texte.', parametres: [], exemple: 'montrer()', executer: (t: Texte) => t.modifier({ visible: true }) },
     { nom: 'cacher', description: 'Fait disparaître le texte.', parametres: [], exemple: 'cacher()', executer: (t: Texte) => t.modifier({ visible: false }) },
+    ...COMMANDES_TAILLE,
     ...COMMANDES_COMMUNES,
   ],
 }

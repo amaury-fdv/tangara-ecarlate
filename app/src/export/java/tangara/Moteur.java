@@ -33,15 +33,17 @@ class Moteur {
   private final Consumer<List<Dessin>> montrer;
   private final Consumer<String> ecrire;
   private final Consumer<String> expliquer;
+  private final Consumer<String> nommer;
   private Scriptable portee;
   private Scriptable moteur;
   private Scriptable squelettes;
   private ScheduledFuture<?> suite;
 
-  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer) {
+  Moteur(Consumer<List<Dessin>> montrer, Consumer<String> ecrire, Consumer<String> expliquer, Consumer<String> nommer) {
     this.montrer = montrer;
     this.ecrire = ecrire;
     this.expliquer = expliquer;
+    this.nommer = nommer;
     dansLeFil(this::demarrer);
   }
 
@@ -113,11 +115,13 @@ class Moteur {
 
   private void recevoir(Scriptable annonce) {
     if (!texte(annonce, "genre").equals("image")) return;
+    Object titre = ScriptableObject.getProperty(annonce, "titre");
     Object scene = ScriptableObject.getProperty(annonce, "scene");
     List<Dessin> dessins = scene instanceof NativeArray ? Dessin.lire((NativeArray) scene, squelettes) : null;
     var messages = new java.util.ArrayList<String[]>();
     for (Object m : (NativeArray) ScriptableObject.getProperty(annonce, "messages")) messages.add(new String[] {texte((Scriptable) m, "genre"), texte((Scriptable) m, "texte")});
     EventQueue.invokeLater(() -> {
+      if (titre != null) nommer.accept(titre.toString());
       if (dessins != null) montrer.accept(dessins);
       imageAffichee();
       for (String[] m : messages) {

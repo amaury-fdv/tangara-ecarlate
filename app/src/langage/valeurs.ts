@@ -4,8 +4,11 @@ import type { TypeEcrit } from './arbre'
 /** Nombre à virgule. Les entiers sont de simples `number`, pour distinguer 5 de 5.0 comme en Java. */
 export class Reel {
   readonly v: number
-  constructor(v: number) {
-    this.v = v
+  /** Vrai pour un float de Java, moins précis qu'un double. */
+  readonly court: boolean
+  constructor(v: number, court = false) {
+    this.v = court ? Math.fround(v) : v
+    this.court = court
   }
 }
 
@@ -87,6 +90,15 @@ export function versNombre(v: number | bigint | Reel | Caractere): number {
   return v.c.charCodeAt(0)
 }
 
+/** Le nombre le plus court qui redonne le même float : 0.1, et pas 0.10000000149011612. */
+function arrondiCourt(x: number): number {
+  for (let chiffres = 1; chiffres < 9; chiffres++) {
+    const essai = Number(x.toPrecision(chiffres))
+    if (Math.fround(essai) === x) return essai
+  }
+  return Number(x.toPrecision(9))
+}
+
 function reelEnTexte(x: number): string {
   if (Number.isNaN(x)) return 'NaN'
   if (!Number.isFinite(x)) return x > 0 ? 'Infinity' : '-Infinity'
@@ -104,19 +116,29 @@ export function enTexte(v: Valeur | undefined): string {
   if (v === undefined) return ''
   if (v === null) return 'null'
   if (typeof v === 'object') {
-    if (v instanceof Reel) return reelEnTexte(v.v)
+    if (v instanceof Reel) return reelEnTexte(v.court && Number.isFinite(v.v) ? arrondiCourt(v.v) : v.v)
     if (v instanceof Caractere) return v.c
-    if (v instanceof Tableau) return tableauEnTexte(v, 0)
+    if (v instanceof Tableau) return tableauEnTexte(v, 0, { cases: 1000, lettres: 10_000 })
     return v.classe.nom
   }
   return String(v)
 }
 
-function tableauEnTexte(t: Tableau, niveau: number): string {
+/** `reste` est commun à tous les niveaux : un tableau peut contenir cent fois un autre tableau, ou se contenir lui-même. */
+function tableauEnTexte(t: Tableau, niveau: number, reste: { cases: number; lettres: number }): string {
   if (niveau > 3) return '{...}'
-  const debut = t.elements.slice(0, 100).map((e) => (e instanceof Tableau ? tableauEnTexte(e, niveau + 1) : enTexte(e)))
-  if (t.elements.length > 100) debut.push('...')
-  return `{${debut.join(', ')}}`
+  const morceaux: string[] = []
+  for (const e of t.elements) {
+    if (morceaux.length >= 100 || reste.cases <= 0 || reste.lettres <= 0) {
+      morceaux.push('...')
+      break
+    }
+    reste.cases--
+    const texte = e instanceof Tableau ? tableauEnTexte(e, niveau + 1, reste) : enTexte(e)
+    morceaux.push(texte)
+    if (!(e instanceof Tableau)) reste.lettres -= texte.length
+  }
+  return `{${morceaux.join(', ')}}`
 }
 
 /** Nom du genre de valeur, dans les mots de l'élève. */
@@ -141,7 +163,7 @@ export function valeurParDefaut(type: TypeEcrit): Valeur {
   if (type.nom === 'boolean') return false
   if (type.nom === 'char') return new Caractere('\0')
   if (type.nom === 'long') return 0n
-  if (type.nom === 'double' || type.nom === 'float') return new Reel(0)
+  if (type.nom === 'double' || type.nom === 'float') return new Reel(0, type.nom === 'float')
   return 0
 }
 
@@ -181,10 +203,10 @@ export function ranger(v: Valeur | undefined, type: TypeEcrit | null): Valeur {
       if (typeof v === 'number' && v >= 0 && v <= 65535) return new Caractere(String.fromCharCode(v))
       break
     case 'double':
-      if (estNombre(v)) return v instanceof Reel ? v : new Reel(versNombre(v))
+      if (estNombre(v)) return v instanceof Reel && !v.court ? v : new Reel(versNombre(v))
       break
     case 'float':
-      if (estNombre(v)) return new Reel(Math.fround(versNombre(v)))
+      if (estNombre(v)) return new Reel(versNombre(v), true)
       break
     case 'long':
       if (typeof v === 'bigint') return v

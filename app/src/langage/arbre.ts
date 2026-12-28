@@ -13,7 +13,7 @@ export type Expression = Zone &
   (
     | { genre: 'entier'; valeur: number }
     | { genre: 'long'; valeur: bigint }
-    | { genre: 'reel'; valeur: number }
+    | { genre: 'reel'; valeur: number; court: boolean }
     | { genre: 'texte'; valeur: string }
     | { genre: 'caractere'; valeur: string }
     | { genre: 'booleen'; valeur: boolean }

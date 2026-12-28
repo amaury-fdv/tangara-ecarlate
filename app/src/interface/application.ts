@@ -13,6 +13,7 @@ const ATTENTE_ENREGISTREMENT_MS = 700
 const ATTENTE_MAXIMUM_MS = 3000
 const ATTENTE_NOUVEL_ESSAI_MS = 5000
 const MESSAGES_MAX = 500
+const LETTRES_MAX = 200_000
 const COMMANDES_MAX = 200
 
 /** Place d'un objet à l'écran, et sa taille pour un Cadre. */
@@ -80,6 +81,8 @@ export interface Etat {
   choisi: number | null
   point: { x: number; y: number } | null
   messages: MessageConsole[]
+  /** Titre choisi par le programme avec tangara.définirTitre. */
+  titre: string | null
   commandes: LigneCommande[]
   /** Texte en cours d'écriture dans la ligne de commande. */
   commande: string
@@ -114,7 +117,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: () => vo
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], titre: null, construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
@@ -469,8 +472,8 @@ export class Application {
   private async ouvrirImage(chemin: string) {
     const lue = await this.pont.lireImage(chemin)
     if (!lue.ok) return this.changer({ avis: lue.message })
-    this.changer({ images: { ...this.etat.images, [chemin]: lue.valeur } })
-    this.montrer(chemin, { reprise: null })
+    this.changer({ images: { ...this.etat.images, [lue.valeur.chemin]: lue.valeur } })
+    this.montrer(lue.valeur.chemin, { reprise: null })
   }
 
   private ajouterProgramme(fichier: Fichier, surDisque: boolean, enregistrement: Enregistrement = 'enregistre') {
@@ -629,7 +632,7 @@ export class Application {
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], messages: [], dit: 'Prêt' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], titre: null, messages: [], dit: 'Prêt' })
   }
 
   // ----- Mode construction -----
@@ -716,7 +719,7 @@ export class Application {
   private recevoir(annonce: Annonce) {
     if (annonce.genre === 'image') {
       if (annonce.programme !== this.programmeLance && this.programmeLance) return
-      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
+      this.changer({ ligne: annonce.ligne && this.ligneActuelle(annonce.ligne), marche: annonce.etat, titre: annonce.titre, ...(annonce.scene && annonce.placement >= this.dernierPlacement ? { scene: annonce.scene } : {}) })
       const nouveau = this.aChoisir && annonce.scene?.find((d) => d.nom === this.aChoisir)
       if (nouveau) {
         this.aChoisir = null
@@ -740,18 +743,18 @@ export class Application {
   }
 
   private ajouterMessages(messages: MessageConsole[]) {
-    this.changer({ messages: [...this.etat.messages, ...messages].slice(-MESSAGES_MAX) })
+    this.changer({ messages: garderFin([...this.etat.messages, ...messages], MESSAGES_MAX) })
     if (this.messagesPourCommandes) this.ajouterLignes(messages.map((m) => ({ numero: ++this.compteur, genre: m.genre === 'erreur' ? 'erreur' : 'message', texte: m.texte, erreur: null, reussie: true })))
     else if (messages.some((m) => m.genre === 'message')) this.changer({ bas: 'messages' })
   }
 
   private ajouterLignes(lignes: LigneCommande[]) {
-    this.changer({ commandes: [...this.etat.commandes, ...lignes].slice(-COMMANDES_MAX) })
+    this.changer({ commandes: garderFin([...this.etat.commandes, ...lignes], COMMANDES_MAX) })
   }
 
   private moteurPerdu() {
     this.dernierPlacement = 0
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dit: 'Programme arrêté' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], titre: null, dit: 'Programme arrêté' })
     this.cheminLance = null
   }
 
@@ -834,3 +837,10 @@ export function cheminVers(racine: Dossier, dossier: string): string[] | null {
 }
 
 const ficheDe = (chemin: string | null) => (chemin?.startsWith(FICHE) ? ficheParNom(chemin.slice(FICHE.length)) : undefined)
+
+/** Garde les dernières lignes, sans dépasser un nombre de lignes ni une longueur totale : l'interface doit rester rapide. */
+function garderFin<T extends { texte: string }>(lignes: T[], maximum: number): T[] {
+  let lettres = 0
+  const debut = lignes.findLastIndex((l) => (lettres += l.texte.length) > LETTRES_MAX)
+  return lignes.slice(Math.max(debut + 1, lignes.length - maximum))
+}

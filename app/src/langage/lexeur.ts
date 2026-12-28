@@ -26,6 +26,9 @@ const DEBUT_NOM = /[\p{L}_$]/u
 const SUITE_NOM = /[\p{L}\p{M}\p{N}_$]/u
 const ECHAPPEMENTS: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '0': '\0', '\\': '\\', '"': '"', "'": "'" }
 
+/** Java permet d'écrire 1_000_000. */
+const sansTirets = (nombre: string) => nombre.replaceAll('_', '')
+
 export function analyserJetons(source: string): Jeton[] {
   const jetons: Jeton[] = []
   let i = 0
@@ -75,13 +78,15 @@ export function analyserJetons(source: string): Jeton[] {
 
   function lireNombre() {
     const reste = source.slice(i)
-    const hexa = /^0[xX]([0-9a-fA-F]+)([lL]?)/.exec(reste)
+    const hexa = /^0[xX]([0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*)([lL]?)/.exec(reste)
     if (hexa) {
-      ajouter(hexa[2] ? 'long' : 'entier', String(BigInt('0x' + hexa[1])), i, i + hexa[0].length)
+      const valeur = BigInt('0x' + sansTirets(hexa[1]!))
+      // En Java, 0xFFFFFFFF vaut -1 : les huit chiffres remplissent exactement un int.
+      ajouter(hexa[2] ? 'long' : 'entier', String(!hexa[2] && valeur <= 0xffffffffn ? BigInt.asIntN(32, valeur) : valeur), i, i + hexa[0].length)
       return
     }
-    const m = /^(\d*\.\d+|\d+\.(?![\p{L}])|\d+)([eE][+-]?\d+)?([lLfFdD]?)/u.exec(reste)!
-    const nombre = m[1]! + (m[2] ?? '')
+    const m = /^((?:\d+(?:_+\d+)*)?\.\d+(?:_+\d+)*|\d+(?:_+\d+)*\.(?![\p{L}])|\d+(?:_+\d+)*)([eE][+-]?\d+)?([lLfFdD]?)/u.exec(reste)!
+    const nombre = sansTirets(m[1]!) + (m[2] ?? '')
     const suffixe = (m[3] ?? '').toLowerCase()
     const fin = i + m[0].length
     const suivant = source[fin] ?? ''
@@ -91,7 +96,7 @@ export function analyserJetons(source: string): Jeton[] {
       throw new ErreurTangara(`${source.slice(i, finMot)} n'est ni un nombre ni un nom`, 'Un nom ne peut pas commencer par un chiffre.', { debut: i, fin: finMot })
     }
     const estReel = /[.eE]/.test(nombre) || suffixe === 'f' || suffixe === 'd'
-    if (estReel) ajouter('reel', nombre, i, fin)
+    if (estReel) ajouter('reel', nombre + (suffixe === 'f' ? 'f' : ''), i, fin)
     else ajouter(suffixe === 'l' ? 'long' : 'entier', nombre, i, fin)
   }
 
@@ -171,12 +176,14 @@ function lireTexteImbrique(source: string, debut: number): { contenu: string; fi
   let contenu = ''
   let niveau = 1
   let depuisGuillemet = ''
+  let anciens = 0
   let i = debut + 1
   while (i < source.length && source[i] !== '\n') {
     const c = source[i]!
     // Ancienne écriture : un ou plusieurs # devant un guillemet intérieur.
     const dieses = /^(#+)"/.exec(source.slice(i, i + 12))
-    if (dieses) {
+    if (dieses && !diesesOrdinaires(source.slice(i + dieses[0].length), depuisGuillemet, anciens)) {
+      anciens++
       contenu += '\\'.repeat(2 ** (dieses[1]!.length - 1) - 1) + '"'
       depuisGuillemet = ''
       i += dieses[0].length
@@ -196,7 +203,8 @@ function lireTexteImbrique(source: string, debut: number): { contenu: string; fi
         contenu += c
       } else {
         niveau--
-        if (niveau === 0) return { contenu, fin: i + 1 }
+        // Un guillemet à l'ancienne resté ouvert : ce # n'en était pas un.
+        if (niveau === 0) return anciens % 2 === 0 ? { contenu, fin: i + 1 } : null
         contenu += c
       }
       depuisGuillemet = ''
@@ -208,6 +216,12 @@ function lireTexteImbrique(source: string, debut: number): { contenu: string; fi
     i++
   }
   return null
+}
+
+/** Dans "numéro #" + n, le # est une lettre comme une autre et le guillemet ferme le texte. */
+function diesesOrdinaires(suite: string, avant: string, anciens: number): boolean {
+  if (anciens % 2 === 1 || APPEL_AVANT.test(avant) || OPERATEUR_AVANT.test(avant)) return false
+  return /^[ \t]*([+),;}\r\n]|$)/.test(suite)
 }
 
 function ouvre(avant: string, source: string, i: number): boolean {

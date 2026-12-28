@@ -3882,5 +3882,6 @@
 "int x = 2; switch (x) { case 1: tangara.écrire(\"un\"); break; case 2: tangara.écrire(\"deux\"); case 3: tangara.écrire(\"trois\"); break; default: tangara.écrire(\"autre\"); }",
 "c = new Cadre(); c.définirPosition(50, 60); c.définirLargeur(320); c.définirHauteur(200); tangara.écrire(c.récupérerLargeur());",
 "c = new Cadre(); c.définirCouleur(\"bleu\"); c.définirLargeur(3); t = new Texte(\"a\"); c.avancer(20);",
-"c = new Cadre(); c.cacher(); tangara.attendre(10); c.montrer(); c.supprimer(); c.définirCouleur(\"blue\");"
+"c = new Cadre(); c.cacher(); tangara.attendre(10); c.montrer(); c.supprimer(); c.définirCouleur(\"blue\");",
+"t = new Texte(\"un\\ndeux\"); t.définirLargeur(12); t.définirHauteur(300); tangara.écrire(t.récupérerLargeur()); t.définirCurseur(\"main\"); t.définirTexte(\"trois\"); tangara.écrire(t.récupérerHauteur()); p = new Personnage(\"fille\"); p.définirHauteur(20); p.changer(\"chat\"); p.définirLargeur(9); t.définirCurseur(\"rond\");"
 ]

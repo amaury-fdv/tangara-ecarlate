@@ -12,6 +12,7 @@ export function PanneauEcran() {
   const plein = useEtat((e) => e.plein)
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
+  const titre = useEtat((e) => e.titre)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
   const zone = useRef<HTMLDivElement>(null)
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
@@ -19,7 +20,7 @@ export function PanneauEcran() {
     <aside className={`droite ${plein ? `plein-${plein}` : ''} ${construction ? 'construit' : ''}`} aria-label="Écran">
       {!plein && (
         <div className="titre-ecran">
-          <h2>Écran</h2>
+          <h2 className="nom">{titre ?? 'Écran'}</h2>
           <button className="discret" onClick={() => app.effacerEcran()}>Effacer l'écran</button>
           <button className="carre discret" aria-label="Écran seul en plein écran" title="Écran seul en plein écran" onClick={() => app.passerEnPlein('ecran')}><Icone nom="plein" trait={2} /></button>
         </div>
@@ -69,7 +70,7 @@ function ObjetDessine({ dessin: d, cliquer }: { dessin: Dessin; cliquer: (objet:
   const place: CSSProperties = { width: d.largeur, height: d.hauteur, transform: `translate(${d.x}px, ${d.y}px)` }
   if (d.genre === 'personnage') return <Personnage d={d} place={place} />
   if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
-  if (d.genre === 'texte') return <div className="objet texte" data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => cliquer(d.id)}>{d.texte}</div>
+  if (d.genre === 'texte') return <div className={`objet texte ${d.rogne ? 'rogne' : ''} ${d.main ? 'main' : ''}`} data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => cliquer(d.id)}>{d.texte}</div>
   return (
     <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={() => cliquer(d.id)}>
       {d.texte}
@@ -81,7 +82,7 @@ function Personnage({ d, place }: { d: Extract<Dessin, { genre: 'personnage' }>;
   const squelette = SQUELETTES[d.modele]!
   const bouger: Record<string, [angle: number, point: string]> = { leftArm: [d.brasGauche, 'leftShoulder'], rightArm: [d.brasDroit, 'rightShoulder'], tail: [d.queue, 'tailBasis'] }
   return (
-    <div className="objet personnage" role="img" aria-label={`${d.nom ?? 'personnage'}, ${d.modele}`} data-nom={d.nom} style={place}>
+    <div className={`objet personnage ${d.rogne ? 'rogne' : ''}`} role="img" aria-label={`${d.nom ?? 'personnage'}, ${d.modele}`} data-nom={d.nom} style={place}>
       {squelette.elements.map((e) => {
         const [angle, point] = bouger[e.nom] ?? [0, '']
         const [px = 0, py = 0] = squelette.points[point] ?? []

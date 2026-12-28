@@ -1,5 +1,5 @@
-import { constants, promises as fs } from 'node:fs'
-import { basename, dirname, extname, isAbsolute, join } from 'node:path'
+import { constants, promises as fs, realpath } from 'node:fs'
+import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import { estImage, IMAGES, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
@@ -11,11 +11,16 @@ const NOMS_INTERDITS = /^(con|prn|aux|nul|com\d|lpt\d)$/i
 
 /** Les anciens Tangara écrivaient dans l'encodage de l'ordinateur, indiqué sur la première ligne. */
 export function decoder(octets: Uint8Array): string {
+  // Le Bloc-notes de Windows appelle cet encodage « Unicode ». Ses deux premiers octets le désignent.
+  const unicode = octets[0] === 0xff && octets[1] === 0xfe ? 'utf-16le' : octets[0] === 0xfe && octets[1] === 0xff ? 'utf-16be' : null
+  if (unicode) return nettoyer(new TextDecoder(unicode).decode(octets))
   const debut = new TextDecoder('windows-1252').decode(octets.subarray(0, 300))
   const annonce = debut.match(/^(?:ï»¿)?\/\/<tangara\b[^>\n]*encoding="([^"]+)"/)?.[1]?.toLowerCase()
   const texte = decoderAvec(octets, annonce === 'macroman' || annonce === 'x-macroman' ? 'macintosh' : annonce)
-  return texte.replace(MODELE_ENTETE, '').replace(/\r\n?/g, '\n')
+  return nettoyer(texte)
 }
+
+const nettoyer = (texte: string) => texte.replace(MODELE_ENTETE, '').replace(/\r\n?/g, '\n')
 
 function decoderAvec(octets: Uint8Array, encodage: string | undefined): string {
   for (const essai of [encodage, 'utf-8']) {
@@ -90,6 +95,19 @@ export function estProgramme(chemin: unknown): chemin is string {
 
 function verifier(chemin: string) {
   if (!estProgramme(chemin)) throw new Error('Ce fichier n\'est pas un programme Tangara.')
+}
+
+/**
+ * Le chemin tel que le disque l'écrit : Windows et macOS acceptent « jeu.tgr » pour « Jeu.tgr », et Windows accepte / pour \\.
+ * Sans cela, un même programme pourrait s'ouvrir dans deux onglets qui s'écraseraient. Les raccourcis gardent leur chemin.
+ */
+export async function vraiChemin(chemin: string): Promise<string> {
+  const net = normalize(chemin)
+  const dossier = dirname(net)
+  if (dossier === net) return net.replace(/^[a-z]:/, (disque) => disque.toUpperCase())
+  const reel = await new Promise<string>((suite) => realpath.native(net, (erreur, trouve) => suite(erreur ? net : trouve)))
+  const cle = (c: string) => basename(c).normalize().toLowerCase()
+  return join(await vraiChemin(dossier), basename(cle(reel) === cle(net) ? reel : net))
 }
 
 export const fiche = (chemin: string): Fiche => ({ chemin, nom: basename(chemin) || chemin, dossier: dirname(chemin) })
