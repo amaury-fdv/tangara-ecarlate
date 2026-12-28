@@ -25,6 +25,17 @@ let fenetre: BrowserWindow | null = null
 let demande: string | null = process.argv.slice(1).find(estProgramme) ?? null
 let pannes: number[] = []
 let apresPanne = false
+/** Le plein écran demandé par la page, tant que l'ordinateur ne l'a pas fait. */
+let pleinVoulu: boolean | null = null
+let minuteriePlein: NodeJS.Timeout | undefined
+
+/** Une fenêtre qui vient d'apparaître, ou qui change déjà, peut ignorer la demande sans rien dire : on la refait. */
+function appliquerPlein(essais = 5) {
+  clearTimeout(minuteriePlein)
+  if (pleinVoulu === null || !fenetre || fenetre.isDestroyed()) return
+  if (fenetre.isVisible()) fenetre.setFullScreen(pleinVoulu)
+  if (essais > 1) minuteriePlein = setTimeout(() => appliquerPlein(essais - 1), 1500)
+}
 /** Dossier ouvert dans l'explorateur, s'il n'est pas le dossier habituel. */
 let dossierChoisi: string | null = null
 const dossierOuvert = () => dossierChoisi ?? dossierHabituel()
@@ -65,12 +76,22 @@ function creerFenetre() {
   fenetre = nouvelle
   nouvelle.once('ready-to-show', () => {
     // Pendant les tests, la fenêtre ne prend pas le clavier de la personne qui travaille.
-    if (process.env.TANGARA_TEST) return nouvelle.showInactive()
-    nouvelle.maximize()
-    nouvelle.show()
+    if (process.env.TANGARA_TEST) nouvelle.showInactive()
+    else {
+      if (!pleinVoulu) nouvelle.maximize()
+      nouvelle.show()
+    }
+    // En mode simplifié, la page a déjà demandé le plein écran : une fenêtre cachée ne peut pas le prendre.
+    appliquerPlein()
   })
-  nouvelle.on('enter-full-screen', () => nouvelle.webContents.send('pleinEcran', true))
-  nouvelle.on('leave-full-screen', () => nouvelle.webContents.send('pleinEcran', false))
+  const change = (actif: boolean) => {
+    // macOS met une seconde à changer, et oublie ce qu'on lui demande pendant ce temps.
+    if (pleinVoulu === !actif) return appliquerPlein()
+    pleinVoulu = null
+    nouvelle.webContents.send('pleinEcran', actif)
+  }
+  nouvelle.on('enter-full-screen', () => change(true))
+  nouvelle.on('leave-full-screen', () => change(false))
 
   // Avant de fermer, l'interface enregistre. Si elle ne répond pas, on ferme quand même : tout est déjà gardé à chaque frappe.
   nouvelle.on('close', (evenement) => {
@@ -215,7 +236,11 @@ function installerDemandes() {
     await shell.openPath(dossierOuvert())
   })
   repondre('garderSession', (session: unknown) => ecrireSurement(cheminSession(), Buffer.from(JSON.stringify(verifierSession(session)))))
-  repondre('pleinEcran', (actif: boolean) => fenetre?.setFullScreen(actif))
+  repondre('pleinEcran', (actif: boolean) => {
+    if (!fenetre) return
+    pleinVoulu = fenetre.isFullScreen() === actif ? null : actif
+    appliquerPlein()
+  })
   repondre('quitter', () => fenetre?.close())
   repondre('fermeturePrete', () => fenetre?.destroy())
 }

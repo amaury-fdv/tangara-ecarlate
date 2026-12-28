@@ -175,11 +175,11 @@
    "sections": [],
    "aSavoir": [
     "Exécuter efface l'écran, puis lance ton programme depuis la première ligne.",
-    "Commandes, sous le programme, sert à essayer une commande tout de suite, sans changer ton programme. Si elle te plaît, tu peux l'y ajouter.",
+    "L'onglet Commandes sert à essayer une commande tout de suite, sans changer ton programme. Si elle te plaît, tu peux l'y ajouter.",
     "La console affiche ce que ton programme écrit avec tangara.écrire, les avertissements et les erreurs.",
     "S'il y a une erreur, le programme s'arrête à la ligne à corriger. Tangara t'explique le problème et te propose souvent la correction.",
-    "Le niveau Basique montre les objets pour commencer. Le niveau Avancé les montre tous.",
-    "Le plein écran s'ouvre avec F11. Il donne accès au mode construction, pour placer les objets à la souris."
+    "Le mode simplifié montre l'écran en grand, avec la console et les commandes en dessous. Le mode avancé ajoute le programme, les fichiers, les objets et la documentation.",
+    "Le mode construction, pour placer les objets à la souris, se trouve dans le mode simplifié."
    ],
    "voirAussi": [
     "Premières commandes",
@@ -273,7 +273,7 @@
    "aSavoir": [
     "La position est celle du coin en haut à gauche de l'objet.",
     "Un pixel est un tout petit point de l'écran.",
-    "Pour trouver une position sans calculer, passe en plein écran et ouvre le mode construction : tu déplaces l'objet à la souris et tu lis ses coordonnées."
+    "Pour trouver une position sans calculer, passe en mode simplifié et ouvre le mode construction : tu déplaces l'objet à la souris et tu lis ses coordonnées."
    ],
    "voirAussi": [
     "Personnage",
@@ -4638,7 +4638,7 @@
    ],
    "aSavoir": [
     "S'il y a plusieurs cadres, c'est le plus grand qui compte.",
-    "En plein écran, le mode construction permet de régler le cadre à la souris."
+    "Dans le mode simplifié, le mode construction permet de régler le cadre à la souris."
    ],
    "voirAussi": [
     "Se placer sur l'écran",

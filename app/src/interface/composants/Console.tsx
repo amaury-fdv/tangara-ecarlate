@@ -21,31 +21,51 @@ const Trait = ({ d, taille = 16 }: { d: string; taille?: number }) => (
 )
 export const Marque = ({ genre }: { genre: Entree['genre'] }) => <Trait d={TRAITS[genre]} taille={15} />
 
+const ONGLETS = [
+  ['console', 'Console', 'M2 3h12v10H2zM4.5 6l2 2-2 2M8.5 10h3'],
+  ['commandes', 'Commandes', 'M5 3l5 5-5 5'],
+] as const
+
 /** Sous le programme : la console, et les commandes à essayer. */
 export function Bas() {
   const app = useApplication()
   const bas = useEtat((e) => e.bas)
   const nouveau = useEtat((e) => e.nouveau)
   const hauteur = useEtat((e) => e.hauteurBas)
-  const [grand, setGrand] = useState(false)
+  const taille = useEtat((e) => e.tailleBas)
+  const erreurs = useEtat((e) => compter(e.console, 'erreur'))
   const section = useRef<HTMLElement>(null)
   const changerHauteur = (voulue: number) => {
-    const max = section.current!.parentElement!.offsetHeight * PART_MAX
-    setGrand(false)
-    app.changer({ hauteurBas: Math.round(Math.max(HAUTEUR_MIN, Math.min(max, voulue))) })
+    const max = section.current!.closest<HTMLElement>('.corps')!.offsetHeight * PART_MAX
+    app.changer({ tailleBas: 'normal', hauteurBas: Math.round(Math.max(HAUTEUR_MIN, Math.min(max, voulue))) })
+  }
+  /** Les flèches passent d'un onglet à l'autre. */
+  const changerOnglet = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const autre = bas === 'console' ? 'commandes' : 'console'
+    app.montrerBas(autre)
+    e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[ONGLETS.findIndex(([cle]) => cle === autre)]?.focus()
   }
   return (
-    <section ref={section} aria-label="Console et commandes" className={`bas ${grand ? 'grand' : ''}`} style={hauteur && !grand ? { flexBasis: hauteur } : undefined}>
+    <section ref={section} aria-label="Console et commandes" className={`bas ${taille}`} style={hauteur && taille === 'normal' ? { flexBasis: hauteur } : undefined}>
       <Poignee hauteur={() => section.current!.offsetHeight} changer={changerHauteur} />
       <div className="bas-choix">
-        <button aria-pressed={bas === 'console'} onClick={() => app.montrerConsole()}>Console{nouveau && <span className="nouveau" role="img" aria-label="nouveaux messages" />}</button>
-        <button aria-pressed={bas === 'commandes'} onClick={() => app.changer({ bas: 'commandes' })}>Commandes</button>
+        <div role="tablist" aria-label="Console et commandes" onKeyDown={changerOnglet}>
+          {ONGLETS.map(([cle, nom, trait]) => (
+            <button key={cle} role="tab" aria-selected={bas === cle} tabIndex={bas === cle ? 0 : -1} onClick={() => app.montrerBas(cle)}>
+              <Trait d={trait} />{nom}
+              {cle === 'console' && bas !== cle && (erreurs > 0 ? <span className="alerte-nombre" aria-label={pluriel(erreurs, 'erreur')}>{erreurs}</span> : nouveau && <span className="nouveau" role="img" aria-label="nouveaux messages" />)}
+            </button>
+          ))}
+        </div>
         <span className="pousse" />
-        {bas === 'console' && <Filtres />}
+        {bas === 'console' && taille !== 'replie' && <Filtres />}
         <button className="outil" aria-label="Effacer" title={bas === 'console' ? 'Effacer la console' : 'Effacer les commandes'} onClick={() => app.viderBas()}><Trait d="M8 14.5a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13zM3.5 3.5l9 9" /></button>
-        <button className="outil" aria-label={grand ? 'Réduire' : 'Agrandir'} title={grand ? 'Réduire' : 'Agrandir'} onClick={() => setGrand(!grand)}><Trait d={grand ? 'M3 6l5 5 5-5' : 'M3 10l5-5 5 5'} /></button>
+        <button className="outil" aria-label={taille === 'replie' ? 'Rouvrir le panneau' : 'Réduire à ses onglets'} title={taille === 'replie' ? 'Rouvrir le panneau' : 'Réduire à ses onglets'} onClick={() => app.changer({ tailleBas: taille === 'replie' ? 'normal' : 'replie' })}><Trait d={taille === 'replie' ? 'M3 13.5h10M8 10V2.5M4.5 6L8 2.5 11.5 6' : 'M3 13.5h10'} /></button>
+        <button className="outil" aria-label={taille === 'grand' ? 'Taille normale' : 'Agrandir'} title={taille === 'grand' ? 'Taille normale' : 'Agrandir'} onClick={() => app.changer({ tailleBas: taille === 'grand' ? 'normal' : 'grand' })}><Trait d={taille === 'grand' ? 'M3 6l5 5 5-5' : 'M3 10l5-5 5 5'} /></button>
       </div>
-      {bas === 'console' ? <Console /> : <Commandes />}
+      {taille !== 'replie' && (bas === 'console' ? <Console /> : <Commandes />)}
     </section>
   )
 }

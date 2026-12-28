@@ -148,7 +148,6 @@ export function Regles() {
 /** La colonne du mode construction : les objets, la commande qui donne leur place, et le retour au programme. */
 export function Atelier({ scene }: { scene: Dessin[] }) {
   const app = useApplication()
-  const plein = useEtat((e) => e.plein)
   const choisi = useEtat((e) => e.choisi)
   const point = useEtat((e) => e.point)
   const enPause = useEtat((e) => e.marche === 'pause')
@@ -156,12 +155,10 @@ export function Atelier({ scene }: { scene: Dessin[] }) {
   return (
     <section className="atelier" aria-label="Mode construction">
       <div className="atelier-contenu">
-        {plein === 'ecran' && (
-          <div className="atelier-titre">
-            <h2>Mode construction</h2>
-            <p>Fais glisser un objet, ou utilise les flèches du clavier. Clique à côté pour lire un point.</p>
-          </div>
-        )}
+        <div className="atelier-titre">
+          <h2>Mode construction</h2>
+          <p>Fais glisser un objet, ou utilise les flèches du clavier. Clique à côté pour lire un point.</p>
+        </div>
         <div className="liste atelier-objets">
           {scene.map((d) => (
             <button key={d.id} aria-pressed={!point && d.id === choisi} onClick={() => app.choisir(d.id)}>

@@ -20,7 +20,7 @@ test('montrer une image du dossier, depuis l\'explorateur puis dans un programme
   await expect.poll(point(t, 'canvas[data-image="Mon château.png"]', 110, 210)).toEqual([122, 74, 43, 255])
   // Une image ajoutée après l'exécution sert tout de suite aux commandes.
   await cp(fournie('etoile.gif'), join(t.dossier, 'programmes', 'etoile.gif'))
-  await t.bouton('Commandes').click()
+  await t.onglet('Commandes').click()
   await t.page.getByLabel('Commande à essayer').fill('e = new Image("etoile")')
   await t.page.keyboard.press('Enter')
   await expect(t.page.getByRole('img', { name: 'e, etoile.gif' })).toBeVisible()
@@ -50,7 +50,7 @@ test('dessiner à la souris, remplir, annuler et enregistrer', async ({ tangara:
     await t.page.getByLabel('Commande à essayer').fill(texte)
     await t.page.keyboard.press('Enter')
   }
-  await t.bouton('Commandes').click()
+  await t.onglet('Commandes').click()
   await commande('d.définirMode("remplir"); d.définirCouleur("bleu")')
   await expect(feuille).toHaveClass(/remplir/)
   await aller(100, 100)

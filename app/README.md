@@ -47,7 +47,7 @@ Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par
 
 ## Mode construction
 
-En plein écran, l'élève déplace les objets pendant que le programme attend (demande `construire` au moteur). `placement.ts` écrit leur place dans son code, en remplaçant les commandes qui existent déjà.
+Dans le mode simplifié, l'élève déplace les objets pendant que le programme attend (demande `construire` au moteur). `placement.ts` écrit leur place dans son code, en remplaçant les commandes qui existent déjà.
 
 ## Règles à respecter
 

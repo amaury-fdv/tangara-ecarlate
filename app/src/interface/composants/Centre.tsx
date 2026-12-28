@@ -11,20 +11,20 @@ import { IconeFichier } from './IconeFichier'
 
 export function Centre() {
   const app = useApplication()
-  const plein = useEtat((e) => e.plein)
+  const simple = useEtat((e) => e.mode === 'simplifie')
   const actif = useEtat((e) => e.actif)
   const surProgramme = useEtat(() => app.programmeActif !== null)
   const fiche = useEtat(() => app.ficheActive)
   const image = useEtat((e) => (e.actif ? e.images[e.actif] : undefined))
   return (
-    <main className="centre" hidden={plein === 'ecran'}>
-      {!plein && <Onglets />}
+    <main className="centre">
+      {!simple && <Onglets />}
       {actif === BIENVENUE && <Accueil />}
       {!actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
       {image && <Apercu key={image.chemin} image={image} />}
       {fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
       {surProgramme && <Reprise />}
-      <ZoneDeCode visible={surProgramme} />
+      <ZoneDeCode visible={surProgramme && !simple} />
       {surProgramme && <Bas />}
     </main>
   )

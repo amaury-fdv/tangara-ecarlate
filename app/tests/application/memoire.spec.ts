@@ -21,12 +21,13 @@ test('un programme lancé juste après un arrêt va jusqu\'au bout', async ({ ta
 
 test('Échap répond « Non » à une question, et reste en plein écran', async ({ tangara: t }) => {
   await t.nouveau('q = new Question("On continue ?");\nq.ajouterCommandeNon("tangara.écrire("réponse non")");\nq.poser();\ntangara.écrire("la suite");')
-  await t.page.keyboard.press('F11')
+  await t.bouton('Simplifié').click()
   await t.bouton('Exécuter').click()
   await expect(t.page.getByRole('alertdialog')).toBeVisible()
   await t.page.keyboard.press('Escape')
   await expect(t.page.getByRole('alertdialog')).toBeHidden()
   await expect(t.bouton('Quitter le plein écran')).toBeVisible()
+  await t.onglet('Console').click()
   await expect(t.page.getByTestId('journal').getByText('réponse non')).toBeVisible()
   await expect(t.page.getByTestId('journal').getByText('la suite')).toBeVisible()
 })

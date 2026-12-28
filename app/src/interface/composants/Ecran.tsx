@@ -10,7 +10,9 @@ const IMAGES = Object.fromEntries(Object.entries(FICHIERS).map(([chemin, adresse
 
 export function PanneauEcran() {
   const app = useApplication()
-  const plein = useEtat((e) => e.plein)
+  const simple = useEtat((e) => e.mode === 'simplifie')
+  const largeur = useEtat((e) => e.largeurEcran)
+  const ferme = useEtat((e) => e.ferme === 'ecran')
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
   const titre = useEtat((e) => e.titre)
@@ -20,12 +22,12 @@ export function PanneauEcran() {
   const zone = useRef<HTMLDivElement>(null)
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
   return (
-    <aside className={`droite ${plein ? `plein-${plein}` : ''} ${construction ? 'construit' : ''}`} aria-label="Écran">
-      {!plein && (
+    <aside className={`droite ${ferme ? 'pale' : ''} ${construction ? 'construit' : ''}`} style={!simple && largeur ? { flexBasis: largeur } : undefined} aria-label="Écran">
+      {!simple && (
         <div className="titre-ecran">
           <h2 className="nom">{titre ?? 'Écran'}</h2>
           <button className="discret" onClick={() => app.effacerEcran()}>Effacer l'écran</button>
-          <button className="carre discret" aria-label="Écran seul en plein écran" title="Écran seul en plein écran" onClick={() => app.passerEnPlein('ecran')}><Icone nom="plein" trait={2} /></button>
+          <button className="carre discret" aria-label="Ranger l'écran à droite" title="Ranger l'écran à droite" onClick={() => app.rangerEcran(true)}><Icone nom="ranger" trait={2} /></button>
         </div>
       )}
       <div className="plateau">
@@ -34,8 +36,23 @@ export function PanneauEcran() {
           {construction && <Prises scene={scene} zone={zone} glisse={glisse} setGlisse={setGlisse} />}
         </Scene>
       </div>
-      {construction ? <Atelier scene={scene} /> : plein !== 'ecran' && <ObjetsPresents />}
+      {construction ? <Atelier scene={scene} /> : !simple && <ObjetsPresents />}
     </aside>
+  )
+}
+
+/** L'écran fermé laisse son logo à droite. Un point dit que le programme tourne. */
+export function EcranRange() {
+  const app = useApplication()
+  const tourne = useEtat((e) => e.marche !== 'repos')
+  return (
+    <nav className="rail" aria-label="Écran rangé">
+      <button aria-label={`Rouvrir l'écran${tourne ? '. Le programme tourne.' : ''}`} title="Rouvrir l'écran" onClick={() => app.rangerEcran(false)}>
+        <Icone nom="ecran" taille={24} />
+        <span>Écran</span>
+        {tourne && <span className="rail-point" />}
+      </button>
+    </nav>
   )
 }
 

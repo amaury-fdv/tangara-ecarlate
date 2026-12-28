@@ -78,8 +78,21 @@ export interface Reglages {
   rouvrir: boolean
 }
 
+/** « simplifie » : l'écran en grand, la console et les commandes. « avance » : tout. */
+export type Mode = 'simplifie' | 'avance'
+
+export interface Disposition {
+  mode: Mode
+  /** Largeurs choisies en pixels, ou null pour celles de départ. */
+  cote: number | null
+  ecran: number | null
+  /** L'écran est rangé dans la colonne de droite. */
+  range: boolean
+}
+
 export interface Session {
   reglages: Reglages
+  disposition: Disposition
   /** `brouillon` garde le texte qui n'a pas pu être écrit dans son fichier. */
   ouverts: { chemin: string; brouillon: string | null; surDisque: boolean }[]
   actif: string | null
@@ -103,4 +116,5 @@ export interface Demarrage {
   apresPanne: boolean
 }
 
+export const DISPOSITION_DEPART: Disposition = { mode: 'avance', cote: null, ecran: null, range: false }
 export const REGLAGES_DEPART: Reglages = { theme: 'sombre', taille: 16, numeros: true, aide: true, rouvrir: true }

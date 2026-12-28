@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import type { Application } from '../application'
 import { compter } from '../journal'
 import { Centre } from './Centre'
+import { Bord } from './Colonnes'
 import { ContexteApplication, useApplication, useEtat } from './commun'
 import { Marque, pluriel } from './Console'
-import { PanneauEcran } from './Ecran'
-import { Entete, EntetePlein } from './Entete'
+import { EcranRange, PanneauEcran } from './Ecran'
+import { Entete, EnteteSimple } from './Entete'
 import { Avis, Recherche, Renommer } from './Fenetres'
 import { BarreActivites, PanneauLateral } from './PanneauLateral'
 
@@ -17,19 +18,24 @@ function Fenetre() {
   const app = useApplication()
   const pret = useEtat((e) => e.pret)
   const theme = useEtat((e) => e.reglages.theme)
-  const plein = useEtat((e) => e.plein)
+  const simple = useEtat((e) => e.mode === 'simplifie')
+  const cote = useEtat((e) => e.panneau !== null)
+  const range = useEtat((e) => e.ecranRange)
   const surProgramme = useEtat(() => app.programmeActif !== null)
   useRaccourcis(app)
   if (!pret) return null
   return (
     <div className={`tangara ${theme}`}>
-      {plein ? <EntetePlein /> : <Entete />}
+      {simple ? <EnteteSimple /> : <Entete />}
       <Avis />
-      <div className="corps">
-        {!plein && <BarreActivites />}
-        {!plein && <PanneauLateral />}
+      <div className={`corps ${simple ? 'simple' : ''}`}>
+        {!simple && <BarreActivites />}
+        {!simple && <PanneauLateral />}
+        {!simple && cote && <Bord colonne="cote" />}
         <Centre />
-        {surProgramme && <PanneauEcran />}
+        {!simple && surProgramme && !range && <Bord colonne="ecran" />}
+        {surProgramme && (simple || !range) && <PanneauEcran />}
+        {!simple && surProgramme && range && <EcranRange />}
       </div>
       <Pied />
       <Recherche />
@@ -50,7 +56,7 @@ function useRaccourcis(app: Application) {
     }
     // Après tout le monde : Échap ferme d'abord les suggestions, les menus et les fenêtres.
     const apres = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && app.etat.plein) app.passerEnPlein(null)
+      if (e.key === 'Escape' && !e.defaultPrevented && app.etat.plein) app.passerEnPlein(false)
     }
     const retour = () => void app.revenir()
     const depart = () => void app.toutEnregistrer()
@@ -69,7 +75,7 @@ function useRaccourcis(app: Application) {
 
 function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
   if (e.key === 'F1') return () => app.montrerAide()
-  if (e.key === 'F11') return () => app.passerEnPlein(app.etat.plein ? null : 'code')
+  if (e.key === 'F11') return () => app.passerEnPlein(!app.etat.plein)
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null
   switch (e.key.toLowerCase()) {
     // Dans une fiche, cette touche lance la démo.
@@ -82,6 +88,8 @@ function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
   }
 }
 
+const NOMS_MODES = { simplifie: 'Mode simplifié', avance: 'Mode avancé' }
+
 function Pied() {
   const app = useApplication()
   const marche = useEtat((e) => e.marche)
@@ -91,6 +99,7 @@ function Pied() {
   const dit = useEtat((e) => e.dit)
   const ligne = useEtat((e) => e.ligne)
   const programme = useEtat(() => app.programmeActif)
+  const mode = useEtat((e) => e.mode)
   const texte = marche === 'encours' ? `Exécution en cours${ligne ? `, ligne ${ligne}` : ''}` : marche === 'pause' ? 'En pause' : erreur ? `Erreur à la ligne ${erreur.ligne}` : dit
   const lignes = programme ? programme.contenu.split('\n').length : 0
   const enregistrement = programme && { echec: `Pas enregistré : ${programme.message}`, attente: 'Enregistrement…', enregistre: programme.heure ? `Enregistré à ${programme.heure}` : programme.surDisque ? 'Enregistré' : '' }[programme.enregistrement]
@@ -102,6 +111,7 @@ function Pied() {
       <span role="status">{texte}</span>
       {programme && <span data-testid="enregistrement">{enregistrement}</span>}
       {programme && <span>{lignes} ligne{lignes > 1 ? 's' : ''}</span>}
+      <span>{NOMS_MODES[mode]}</span>
     </footer>
   )
 }

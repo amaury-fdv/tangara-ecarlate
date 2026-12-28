@@ -1,18 +1,15 @@
 import { join } from 'node:path'
 import { expect, test } from './aide'
 
-test('plein écran : les deux vues, puis Échap', async ({ tangara: t }) => {
+test('plein écran avec F11, puis Échap', async ({ tangara: t }) => {
   const natif = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())
-  await t.nouveau('minou = new Personnage("chat");')
+  await t.nouveau('x = 1;')
   await t.page.keyboard.press('F11')
   await expect(t.bouton('Quitter le plein écran')).toBeVisible()
   await expect.poll(natif).toBe(true)
-  await t.bouton('Écran seul').click()
-  await expect(t.page.getByTestId('editeur')).toBeHidden()
-  await t.bouton('Exécuter').click()
-  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
-  const scene = (await t.page.getByTestId('scene').boundingBox())!
-  expect(scene.width / scene.height).toBeCloseTo(4 / 3, 1)
+  // La disposition ne change pas.
+  await expect(t.bouton('Avancé')).toHaveAttribute('aria-pressed', 'true')
+  await expect(t.page.getByTestId('editeur')).toBeVisible()
   await t.page.keyboard.press('Escape')
   await expect(t.bouton('Plein écran')).toBeVisible()
   await expect.poll(natif, { timeout: 10_000 }).toBe(false)
@@ -49,6 +46,6 @@ test('sur un petit écran, le programme reste visible sous une erreur', async ({
   expect((await t.page.getByTestId('editeur').boundingBox())!.height).toBeGreaterThan(119)
   await expect(t.page.getByRole('button', { name: 'sans-titre.tgr:2' })).toBeInViewport({ ratio: 1 })
   if (process.env.TANGARA_CAPTURES) await t.page.screenshot({ path: join(process.env.TANGARA_CAPTURES, 'console-petite.png') })
-  await t.bouton('Commandes').click()
+  await t.onglet('Commandes').click()
   await expect(t.bouton('Essayer')).toBeInViewport({ ratio: 1 })
 })

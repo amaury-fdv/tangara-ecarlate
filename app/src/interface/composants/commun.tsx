@@ -18,6 +18,7 @@ const ICONES = {
   aide: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01', reglages: 'M4 7h10M18 7h2M16 5v4M4 17h2M10 17h10M8 15v4',
   dossier: 'M3 6h6l2 3h10v11H3z', nouveau: 'M12 21H6V3h8l4 4v5M14 3v4h4M18 15v6M15 18h6', nouveauDossier: 'M12 19H3V5h6l2 3h10v4M18 15v6M15 18h6', replier: 'M8 4h12v12M4 8h12v12H4zM7 14h6', ouvrir: 'M3 19V5h6l2 3h9v3M3 19l3-8h16l-3 8z', plein: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   construction: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  ecran: 'M3 4h18v13H3zM8 21h8M12 17v4', ranger: 'M3 4h18v16H3zM16 4v16M8 9l3 3-3 3', quitterPlein: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   recherche: 'M18 11a7 7 0 1 1-14 0a7 7 0 0 1 14 0zM16 16l5 5', fermer: 'M6 6l12 12M18 6L6 18',
 }
 export type NomIcone = keyof typeof ICONES

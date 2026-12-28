@@ -52,15 +52,6 @@ const TEXTES = documentation as unknown as { categories: { nom: string; fiches: 
  * - le texte parle d'un objet pas encore repris (Hasard, Cercle, Minuteur…) : à enlever quand il le sera.
  */
 const CHANGEMENTS: Record<string, Partial<PageAide>> = {
-  'La fenêtre de Tangara': {
-    aSavoir: [
-      'Exécuter efface l\'écran, puis lance ton programme depuis la première ligne.',
-      'Commandes, sous le programme, sert à essayer une commande tout de suite, sans changer ton programme. Si elle te plaît, clique sur Vers le programme pour l\'y ajouter.',
-      'Messages affiche ce que ton programme écrit avec tangara.écrire, et les erreurs.',
-      'S\'il y a une erreur, le programme s\'arrête à la ligne à corriger. Tangara t\'explique le problème et te propose souvent la correction.',
-      'Le plein écran s\'ouvre avec F11. Il donne accès au mode construction, pour placer les objets à la souris.',
-    ],
-  },
   'Se placer sur l\'écran': {
     exemple: demo('minou = new Personnage("chat");\nminou.définirPosition(0, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 0);\ntangara.attendre(800);\nminou.définirPosition(320, 240);\ntangara.attendre(800);\nminou.définirPosition(80, 300);'),
   },

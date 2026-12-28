@@ -297,12 +297,63 @@ describe('exécution', () => {
     expect(app.etat.erreur!.chemin).toBe('/p/jeu.tgr')
     expect([...pont.disque.keys()]).toEqual(['/p/jeu.tgr'])
   })
-  test('plein écran', async () => {
+  test('le mode simplifié montre un programme, et garde tout ce qui tourne', async () => {
     const app = await lancer()
-    app.passerEnPlein('ecran')
-    expect(app.etat.plein).toBe('code')
-    app.passerEnPlein(null)
+    await app.nouveau('x = 1;')
+    app.executer()
+    await vi.advanceTimersByTimeAsync(10)
+    app.ouvrirFiche('Personnage')
+    const avant = demandes.length
+    await app.changerMode('simplifie')
+    expect(app.programmeActif!.contenu).toBe('x = 1;')
+    expect(app.etat).toMatchObject({ mode: 'simplifie', plein: true, marche: 'encours' })
+    // Échap quitte le plein écran, pas le mode.
+    app.passerEnPlein(false)
+    expect(app.etat.mode).toBe('simplifie')
+    await app.changerMode('avance')
+    expect(demandes).toHaveLength(avant)
     expect(pont.plein).toEqual([true, false])
+  })
+  test('sans programme, le mode simplifié en crée un', async () => {
+    const app = await lancer()
+    await app.changerMode('simplifie')
+    expect(app.programmeActif).not.toBeNull()
+    expect(app.etat.mode).toBe('simplifie')
+  })
+  test('ce que le mode simplifié ne montre pas ouvre le mode avancé', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    for (const partir of [() => app.montrerAide(), () => app.ouvrirFiche('Texte'), () => app.nouveau(), () => app.nommer('dossier')]) {
+      await app.changerMode('simplifie')
+      await partir()
+      expect(app.etat).toMatchObject({ mode: 'avance', plein: false })
+    }
+  })
+  test('Tangara rouvre dans le même mode, avec les mêmes largeurs', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    app.reglerColonne('cote', 300)
+    app.reglerColonne('ecran', 500)
+    app.rangerEcran(true)
+    await app.changerMode('simplifie')
+    await vi.advanceTimersByTimeAsync(2000)
+    const suite = await lancer()
+    expect(suite.etat).toMatchObject({ mode: 'simplifie', largeurCote: 300, largeurEcran: 500, ecranRange: true })
+    // Sans programme à rouvrir, l'écran seul ne servirait à rien.
+    pont.session = { ...pont.session, ouverts: [], actif: null }
+    expect((await lancer()).etat.mode).toBe('avance')
+  })
+  test('une question rouvre l\'écran rangé', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    app.executer()
+    app.rangerEcran(true)
+    const programme = demandes.findLast((d) => d.genre === 'executer')!.numero
+    const image: Annonce = { genre: 'image', programme, placement: 0, etat: 'encours', messages: [], ligne: 1, titre: null, dialogue: null, clavier: false, scene: null }
+    annoncer(image)
+    expect(app.etat.ecranRange).toBe(true)
+    annoncer({ ...image, dialogue: { id: 1, texte: '?', boutons: ['Oui'] } })
+    expect(app.etat.ecranRange).toBe(false)
   })
 })
 
@@ -329,6 +380,9 @@ describe('mode construction', () => {
     const numero = demandes.findLast((d) => d.genre === 'executer')!.numero
     const recevoir = (a: Annonce) => annoncer(a.genre === 'image' ? { ...a, programme: numero } : a)
     recevoir(image(0, 10, 3))
+    app.construire()
+    expect(app.etat.construction).toBe(false)
+    await app.changerMode('simplifie')
     app.construire()
     return { app, recevoir, numero }
   }
@@ -367,10 +421,11 @@ describe('mode construction', () => {
     expect(app.etat.console.at(-1)!.passee).toBe(true)
     expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
   })
-  test('quitter le plein écran relance le programme', async () => {
+  test('passer en mode avancé relance le programme, et rend sa taille au panneau du bas', async () => {
     const { app } = await enConstruction('')
-    app.passerEnPlein(null)
-    expect(app.etat.construction).toBe(false)
+    expect(app.etat).toMatchObject({ construction: true, tailleBas: 'replie' })
+    await app.changerMode('avance')
+    expect(app.etat).toMatchObject({ construction: false, tailleBas: 'normal' })
     expect(demandes.at(-1)).toEqual({ genre: 'construire', actif: false })
   })
 })

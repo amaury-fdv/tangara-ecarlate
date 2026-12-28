@@ -1,0 +1,154 @@
+import { join } from 'node:path'
+import { expect, test, type Tangara } from './aide'
+
+const photo = (t: Tangara, nom: string) => process.env.TANGARA_CAPTURES && t.page.screenshot({ path: join(process.env.TANGARA_CAPTURES, `${nom}.png`) })
+const PROGRAMME = 'minou = new Personnage("chat");\nminou.définirPosition(200, 200);\nb = new Bouton("Erreur");\nb.ajouterCommande("minou.avence(3)");\ntangara.écrire("bonjour");'
+
+test('mode simplifié : l\'écran en grand, la console et les commandes', async ({ tangara: t }) => {
+  await t.nouveau(PROGRAMME)
+  await t.bouton('Exécuter').click()
+  await t.bouton('Simplifié').click()
+  await expect(t.page.getByTestId('editeur')).toBeHidden()
+  await expect(t.page.getByRole('contentinfo')).toContainText('Mode simplifié')
+  // Rien n'a été relancé.
+  await expect(t.page.getByRole('img', { name: 'minou, chat' })).toBeAttached()
+  await expect(t.page.getByTestId('journal')).toContainText('bonjour')
+  const scene = (await t.page.getByTestId('scene').boundingBox())!
+  expect(scene.width / scene.height).toBeCloseTo(4 / 3, 1)
+  await expect(t.page.getByTestId('scene')).toBeInViewport({ ratio: 1 })
+  await photo(t, 'simplifie')
+  await t.bouton('Changer de thème').click()
+  await photo(t, 'simplifie-clair')
+  await t.bouton('Changer de thème').click()
+
+  // Les commandes ont leur onglet. Une erreur du programme ouvre l'autre.
+  await t.onglet('Commandes').click()
+  await t.page.getByTestId('scene').getByRole('button', { name: 'Erreur' }).click()
+  await expect(t.onglet('Console').getByLabel('1 erreur')).toBeVisible()
+  await t.onglet('Console').click()
+  await expect(t.page.locator('.r-erreur')).toContainText('avence')
+  // Le programme change : son erreur ne compte plus.
+  await t.onglet('Commandes').click()
+  await t.page.getByLabel('Commande à essayer').fill('minou.avancer(50)')
+  await t.page.keyboard.press('Enter')
+  await t.bouton('Vers le programme').click()
+  await expect(t.page.getByRole('contentinfo')).toContainText('Mode simplifié')
+  await photo(t, 'simplifie-commandes')
+  await expect(t.onglet('Console').getByLabel('1 erreur')).toBeHidden()
+
+  // En construction, le panneau se réduit à ses onglets, puis reprend sa taille.
+  await t.bouton('Mode construction').click()
+  await expect(t.page.getByTestId('journal')).toBeHidden()
+  await expect(t.page.getByTestId('scene')).toBeInViewport({ ratio: 1 })
+  await photo(t, 'simplifie-construction')
+  await t.bouton('Mode construction').click()
+  await expect(t.page.getByTestId('journal')).toBeVisible()
+
+  // Le lien d'une ligne mène au programme, en mode avancé.
+  await t.onglet('Console').click()
+  await t.page.getByTestId('journal').getByRole('button', { name: 'sans-titre.tgr:4' }).click()
+  await expect(t.page.getByTestId('editeur')).toBeVisible()
+  await expect.poll(t.code).toContain('minou.avancer(50);')
+})
+
+test('colonnes : tirer, fermer, retrouver au démarrage', async ({ tangara: t }) => {
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1360, 800))
+  await expect.poll(() => t.page.evaluate(() => innerWidth)).toBe(1360)
+  await t.nouveau('tangara.attendre(60000);')
+  await expect.poll(t.programmes).toContain('sans-titre.tgr')
+  // Des fonctions : la page change quand Tangara est relancé.
+  const cote = () => t.page.locator('.cote')
+  const ecran = () => t.page.getByRole('complementary', { name: 'Écran' })
+  const large = async (e: ReturnType<typeof cote>) => Math.round((await e.boundingBox())!.width)
+  const tirer = async (nom: string, dx: number) => {
+    const bord = (await t.page.getByRole('separator', { name: nom }).boundingBox())!
+    await t.page.mouse.move(bord.x + 4, 300)
+    await t.page.mouse.down()
+    await t.page.mouse.move(bord.x + 4 + dx / 2, 300)
+    await t.page.mouse.move(bord.x + 4 + dx, 300)
+    await t.page.mouse.up()
+  }
+  expect(await large(cote())).toBe(268)
+  await tirer('Largeur de la colonne de gauche', 60)
+  expect(await large(cote())).toBe(328)
+  await tirer('Largeur de l\'écran', -50)
+  expect(await large(ecran())).toBeGreaterThan(470)
+  // L'éditeur garde sa place, même quand on tire très loin.
+  await tirer('Largeur de l\'écran', -900)
+  expect(await large(t.page.locator('.centre'))).toBeGreaterThanOrEqual(330)
+  await t.page.getByRole('separator', { name: 'Largeur de l\'écran' }).dblclick()
+  expect(await large(ecran())).toBe(Math.round(1360 * 0.32))
+  await t.page.keyboard.press('ArrowRight')
+  const choisie = await large(ecran())
+  expect(choisie).toBe(Math.round(1360 * 0.32) - 20)
+  await photo(t, 'avance')
+
+  // Tiré au bout, l'écran se range en un logo. Exécuter ne le rouvre pas.
+  await tirer('Largeur de l\'écran', 350)
+  await expect(ecran()).toBeHidden()
+  await t.bouton('Exécuter').click()
+  await expect(t.bouton('Rouvrir l\'écran. Le programme tourne.')).toBeVisible()
+  await photo(t, 'ecran-range')
+
+  await t.fermer()
+  await t.lancer()
+  await expect(t.bouton('Rouvrir l\'écran')).toBeVisible()
+  expect(await large(cote())).toBe(328)
+  await t.bouton('Rouvrir l\'écran').click()
+  await t.page.getByRole('separator', { name: 'Largeur de la colonne de gauche' }).press('Enter')
+  await expect(cote()).toBeHidden()
+})
+
+test('Tangara rouvre en mode simplifié, en plein écran', async ({ tangara: t }) => {
+  const natif = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())
+  await t.nouveau('x = 1;')
+  await expect.poll(t.programmes).toContain('sans-titre.tgr')
+  // Changer d'avis pendant que l'ordinateur passe en plein écran.
+  await t.bouton('Simplifié').click()
+  await t.bouton('Avancé').click()
+  await t.page.waitForTimeout(2500)
+  expect(await natif()).toBe(false)
+  await t.bouton('Simplifié').click()
+  await expect.poll(natif, { timeout: 10_000 }).toBe(true)
+  await t.page.waitForTimeout(500)
+  await t.fermer()
+  await t.lancer()
+  await expect(t.bouton('Mode construction')).toBeVisible()
+  await expect.poll(natif, { timeout: 10_000 }).toBe(true)
+  await t.page.waitForTimeout(1500)
+  await t.page.keyboard.press('Escape')
+  await expect.poll(natif, { timeout: 10_000 }).toBe(false)
+  await expect(t.bouton('Mode construction')).toBeVisible()
+})
+
+test('petit écran : tout tient dans les deux modes', async ({ tangara: t }) => {
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(800, 464))
+  await expect.poll(() => t.page.evaluate(() => innerWidth)).toBe(800)
+  await t.nouveau('minou = new Personnage("chat");')
+  await expect(t.bouton('Plein écran')).toBeInViewport({ ratio: 1 })
+  await expect(t.bouton('Ranger l\'écran à droite')).toBeInViewport({ ratio: 1 })
+  await photo(t, 'avance-petit')
+  await t.bouton('Simplifié').click()
+  await t.page.keyboard.press('Escape')
+  await t.page.waitForTimeout(2500)
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(800, 464))
+  await expect.poll(() => t.page.evaluate(() => innerWidth)).toBe(800)
+  await expect(t.bouton('Plein écran')).toBeInViewport({ ratio: 1 })
+  await expect(t.page.getByTestId('scene')).toBeInViewport({ ratio: 1 })
+  await photo(t, 'simplifie-petit')
+})
+
+test('les boutons du panneau du bas tiennent à toutes les largeurs', async ({ tangara: t }) => {
+  await t.nouveau('for (int i = 0; i < 3; i++) tangara.écrire(i);')
+  await t.bouton('Exécuter').click()
+  const deborde: number[] = []
+  // On impose la largeur : la barre doit s'adapter seule.
+  for (let largeur = 330; largeur <= 900; largeur += 10) {
+    if (await t.page.locator('.bas').evaluate((e, l) => {
+      e.style.width = `${l}px`
+      const barre = e.querySelector('.bas-choix')!
+      return barre.scrollWidth > barre.clientWidth
+    }, largeur)) deborde.push(largeur)
+  }
+  expect(deborde).toEqual([])
+})

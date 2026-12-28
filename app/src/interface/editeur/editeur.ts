@@ -145,7 +145,7 @@ export class EditeurMonaco implements Editeur {
       page.modele.dispose()
       this.pages.delete(id)
     }
-    const taille = etat.reglages.taille + (etat.plein ? 4 : 0)
+    const { taille } = etat.reglages
     this.regler({ fontSize: taille, lineHeight: Math.round(taille * 1.65), lineNumbers: etat.reglages.numeros ? 'on' : 'off', quickSuggestions: etat.reglages.aide, suggestOnTriggerCharacters: etat.reglages.aide, hover: { enabled: etat.reglages.aide ? 'on' : 'off' } })
     this.choisirTheme(etat.reglages.theme)
     this.marquer()

@@ -41,6 +41,9 @@ export class Tangara {
 
   bouton = (nom: string | RegExp) => this.page.getByRole('button', { name: nom, exact: true })
 
+  /** « Console » ou « Commandes ». */
+  onglet = (nom: string) => this.page.getByRole('tab', { name: nom })
+
   /** Une ligne de l'explorateur. */
   fichier = (nom: string) => this.page.getByRole('treeitem', { name: nom })
 

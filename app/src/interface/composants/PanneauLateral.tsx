@@ -30,10 +30,12 @@ const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur
 
 export function PanneauLateral() {
   const panneau = useEtat((e) => e.panneau)
+  const largeur = useEtat((e) => e.largeurCote)
+  const ferme = useEtat((e) => e.ferme === 'cote')
   if (!panneau) return null
   const Vue = VUES[panneau]
   return (
-    <aside className="cote" aria-label={PANNEAUX[panneau]}>
+    <aside className={`cote ${ferme ? 'pale' : ''}`} style={largeur ? { flexBasis: largeur } : undefined} aria-label={PANNEAUX[panneau]}>
       <div className="cote-titre"><h2>{PANNEAUX[panneau]}</h2>{panneau === 'programmes' && <OutilsExplorateur />}</div>
       <div className="cote-contenu"><Vue /></div>
     </aside>

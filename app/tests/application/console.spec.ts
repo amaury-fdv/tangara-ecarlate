@@ -23,7 +23,7 @@ test('la console montre messages, avertissements et erreurs, et mène à la bonn
   await expect(compte).toBeVisible()
   await t.page.getByRole('button', { name: 'Avertissements seulement : 1' }).click()
   await expect(journal.locator('.rangee')).toHaveCount(1)
-  await t.bouton('Commandes').click()
+  await t.onglet('Commandes').click()
   await compte.click()
   await expect(journal.locator('.rangee')).toHaveCount(5)
 
@@ -40,7 +40,7 @@ test('la console montre messages, avertissements et erreurs, et mène à la bonn
 test('les commandes ont leur onglet, avec leurs réponses', async ({ tangara: t }) => {
   await t.nouveau('b = new Bouton("Dire");\nb.ajouterCommande("tangara.écrire("clic")");')
   await t.bouton('Exécuter').click()
-  await t.bouton('Commandes').click()
+  await t.onglet('Commandes').click()
   const champ = t.page.getByLabel('Commande à essayer')
   const journal = t.page.getByTestId('journal')
   await champ.fill('3 + 4')
@@ -57,7 +57,7 @@ test('les commandes ont leur onglet, avec leurs réponses', async ({ tangara: t 
   await t.bouton('Oui').click()
   await expect(t.page.getByLabel('nouveaux messages')).toBeVisible()
   await expect(journal).not.toContainText('clic')
-  await t.page.getByRole('button', { name: /^Console/ }).click()
+  await t.onglet('Console').click()
   await expect(journal).toContainText('clic')
 })
 

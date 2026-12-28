@@ -10,6 +10,8 @@ export function Entete() {
   const marche = useEtat((e) => e.marche)
   const actif = useEtat((e) => e.actif)
   const sansProgramme = useEtat(() => app.programmeActif === null)
+  const plein = useEtat((e) => e.plein)
+  const range = useEtat((e) => e.ecranRange)
   const changerTheme = () => app.regler({ theme: theme === 'clair' ? 'sombre' : 'clair' })
 
   useEffect(() => {
@@ -43,9 +45,9 @@ export function Entete() {
       ['Effacer l\'écran', '', () => app.effacerEcran(), sansProgramme],
     ],
     Affichage: [
-      ['Plein écran', 'F11', () => app.passerEnPlein('code')],
-      ['Écran seul en plein écran', '', () => app.passerEnPlein('ecran'), sansProgramme],
-      ['Mode construction', '', () => app.construire(), sansProgramme],
+      ['Mode simplifié', '', () => app.changerMode('simplifie')],
+      [plein ? 'Quitter le plein écran' : 'Plein écran', 'F11', () => app.passerEnPlein(!plein)],
+      [range ? 'Rouvrir l\'écran' : 'Ranger l\'écran à droite', '', () => app.rangerEcran(!range), sansProgramme],
       ['Rechercher', touche('P'), () => app.changer({ recherche: 'tout' })],
       ['Changer de thème', '', changerTheme],
       ['Réglages', '', () => app.changer({ panneau: 'reglages' })],
@@ -85,40 +87,60 @@ export function Entete() {
         <Icone nom="recherche" taille={16} trait={2} />
         <span>Rechercher un fichier, un objet, une action</span>
       </button>
-      <button className="carre" aria-label="Changer de thème" title="Changer de thème" onClick={changerTheme}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></svg>
-      </button>
-      <button className="carre" aria-label="Plein écran" title="Plein écran (F11)" onClick={() => app.passerEnPlein('code')}><Icone nom="plein" trait={2} /></button>
+      <BoutonsFenetre />
     </header>
   )
 }
 
-export function EntetePlein() {
+/** Le mode simplifié n'a pas de menus : seulement de quoi lancer le programme et placer ses objets. */
+export function EnteteSimple() {
   const app = useApplication()
-  const plein = useEtat((e) => e.plein)
   const programme = useEtat(() => app.programmeActif)
-  const fiche = useEtat(() => app.ficheActive)
   const construction = useEtat((e) => e.construction)
   return (
-    <header className="entete-plein">
-      <strong className="titre">{programme?.nom ?? fiche?.nom ?? 'Tangara'}</strong>
-      {programme && (
-        <div role="group" aria-label="Affichage" className="choix">
-          <button aria-pressed={plein === 'code'} onClick={() => app.passerEnPlein('code')}>Code et écran</button>
-          <button aria-pressed={plein === 'ecran'} onClick={() => app.passerEnPlein('ecran')}>Écran seul</button>
-        </div>
-      )}
-      {programme && (
-        <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
-          <Icone nom="construction" trait={2} />
-          <span>Mode construction</span>
-        </button>
-      )}
-      <div className="droite-entete">
-        {programme && <Marche />}
-        <button className="borde" title="Échap" onClick={() => app.passerEnPlein(null)}>Quitter le plein écran</button>
+    <header className="entete simple">
+      <div className="entete-nom">
+        <Logo largeur={44} />
+        <strong className="nom-logiciel">Tangara</strong>
+        <span className="discret nom">{programme?.nom}</span>
       </div>
+      <Marche />
+      <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
+        <Icone nom="construction" trait={2} />
+        <span>Mode construction</span>
+      </button>
+      <div className="entete-droite"><BoutonsFenetre /></div>
     </header>
+  )
+}
+
+const MODES = [
+  ['simplifie', 'Simplifié', 'L\'écran en grand, la console et les commandes', 'M3 4h18v16H3zM3 15h18'],
+  ['avance', 'Avancé', 'Toutes les fonctions : fichiers, programme, objets, documentation', 'M3 4h18v16H3zM8 4v16M16 4v16M8 14h8'],
+] as const
+
+/** Au même endroit dans les deux modes. */
+function BoutonsFenetre() {
+  const app = useApplication()
+  const mode = useEtat((e) => e.mode)
+  const theme = useEtat((e) => e.reglages.theme)
+  const plein = useEtat((e) => e.plein)
+  const direPlein = plein ? 'Quitter le plein écran' : 'Plein écran'
+  return (
+    <>
+      <div role="group" aria-label="Mode de Tangara" className="modes">
+        {MODES.map(([cle, nom, titre, trait]) => (
+          <button key={cle} aria-pressed={mode === cle} title={titre} onClick={() => app.changerMode(cle)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={trait} /></svg>
+            <span>{nom}</span>
+          </button>
+        ))}
+      </div>
+      <button className="carre" aria-label="Changer de thème" title="Changer de thème" onClick={() => app.regler({ theme: theme === 'clair' ? 'sombre' : 'clair' })}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></svg>
+      </button>
+      <button className="carre" aria-label={direPlein} title={`${direPlein} (F11)`} onClick={() => app.passerEnPlein(!plein)}><Icone nom={plein ? 'quitterPlein' : 'plein'} trait={2} /></button>
+    </>
   )
 }
 

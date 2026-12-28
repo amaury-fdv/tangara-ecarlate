@@ -7,7 +7,7 @@ import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
 import { ajouter, creerEntree, vieillir, type Entree } from './journal'
 import { ecrirePlacement, placements, planifier } from './placement'
-import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
+import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Mode, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 
 export const BIENVENUE = 'Bienvenue'
 /** Une fiche s'ouvre dans un onglet dont l'adresse est ce mot suivi de son nom. */
@@ -25,6 +25,8 @@ export interface Place {
 }
 
 export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide' | 'reglages'
+/** Les colonnes dont la largeur se règle. */
+export type Colonne = 'cote' | 'ecran'
 export type Enregistrement = 'enregistre' | 'attente' | 'echec'
 
 export interface Programme extends Fiche {
@@ -43,7 +45,16 @@ export interface Etat {
   mac: boolean
   reglages: Reglages
   panneau: Panneau | null
-  plein: null | 'code' | 'ecran'
+  mode: Mode
+  /** La fenêtre cache le reste de l'ordinateur. Ne change rien à la disposition. */
+  plein: boolean
+  /** Largeurs choisies en tirant le bord d'une colonne, en pixels. */
+  largeurCote: number | null
+  largeurEcran: number | null
+  /** En mode avancé, l'écran peut n'être plus qu'un logo à droite. */
+  ecranRange: boolean
+  /** Colonne qui va se fermer si l'élève lâche la souris. */
+  ferme: Colonne | null
   programmes: Record<string, Programme>
   /** Images ouvertes dans un onglet, seulement pour les regarder. */
   images: Record<string, Image>
@@ -92,6 +103,8 @@ export interface Etat {
   plis: Record<number, boolean>
   /** Hauteur choisie en tirant le bord du haut, en pixels. */
   hauteurBas: number | null
+  /** Le panneau du bas est réduit à ses onglets, ou agrandi. */
+  tailleBas: 'normal' | 'replie' | 'grand'
   recherche: null | 'tout' | 'programmes'
   renommage: string | null
   avis: string | null
@@ -125,8 +138,8 @@ export interface Moteur {
 export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void) => Moteur
 
 const DEPART: Etat = {
-  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null,
+  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', plein: false, largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
@@ -189,6 +202,8 @@ export class Application {
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
   private dernierPlacement = 0
+  /** Taille du panneau du bas avant le mode construction, qui le replie. */
+  private tailleAvant: Etat['tailleBas'] = 'normal'
   /** Ce que le mode construction a écrit dans le programme pendant qu'il tourne : ses lignes ont bougé. */
   private retouches: { debut: number; fin: number; longueur: number; ligne: number; lignes: number }[] = []
   /** Vrai quand le moteur ne fait que vider l'écran : « Programme terminé » n'aurait pas de sens. */
@@ -237,7 +252,8 @@ export class Application {
 
   async demarrer() {
     const { session, fichiers, demande, mac, dossierPerdu, apresPanne } = await this.pont.demarrer()
-    this.pont.surPleinEcran((actif) => this.pleinEcranChange(actif))
+    // La fenêtre peut aussi changer toute seule, par exemple avec le bouton vert de macOS.
+    this.pont.surPleinEcran((plein) => this.changer({ plein }))
     this.pont.surFichier((chemin) => void this.ouvrir(chemin))
     this.pont.surFermeture(() => this.toutEnregistrer())
 
@@ -247,7 +263,7 @@ export class Application {
     const onglets = rouverts.map((f) => f.chemin)
     const actif = onglets.includes(session.actif ?? '') ? session.actif! : (onglets[0] ?? BIENVENUE)
     this.changer({
-      pret: true, mac, reglages: session.reglages, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
+      pret: true, mac, reglages: session.reglages, largeurCote: session.disposition.cote, largeurEcran: session.disposition.ecran, ecranRange: session.disposition.range, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
       reprise: onglets.length && !demande ? actif : null, deplies: session.deplies,
       avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : dossierPerdu ? 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' : null,
     })
@@ -255,6 +271,8 @@ export class Application {
     await this.actualiserListe()
     if (this.programmeActif) this.reveler(this.programmeActif.dossier)
     if (demande) await this.ouvrir(demande)
+    // Sans programme à montrer, l'écran seul ne servirait à rien.
+    if (session.disposition.mode === 'simplifie' && this.programmeActif) await this.changerMode('simplifie')
   }
 
   private programmeOuvert(f: Fichier, surDisque: boolean, enregistrement: Enregistrement): Programme {
@@ -307,6 +325,7 @@ export class Application {
 
   /** Ouvre un champ dans l'explorateur pour écrire le nom du fichier ou du dossier à créer. */
   async nommer(genre: 'fichier' | 'dossier') {
+    this.passerEnAvance()
     const dans = await this.endroit()
     this.reveler(dans)
     this.changer({ panneau: 'programmes', saisie: { genre, dans } })
@@ -431,9 +450,9 @@ export class Application {
 
   /** Note ce qui est ouvert. Un texte qui n'a pas pu être écrit dans son fichier est gardé ici. */
   private async garderSession() {
-    const { reglages, programmes, onglets, actif, racine, deplies, recents, etapesFaites } = this.etat
+    const { reglages, mode, largeurCote, largeurEcran, ecranRange, programmes, onglets, actif, racine, deplies, recents, etapesFaites } = this.etat
     const session: Session = {
-      reglages, actif, deplies, recents, etapesFaites, dossier: racine?.chemin ?? null,
+      reglages, disposition: { mode, cote: largeurCote, ecran: largeurEcran, range: ecranRange }, actif, deplies, recents, etapesFaites, dossier: racine?.chemin ?? null,
       ouverts: onglets.flatMap((chemin) => {
         const p = programmes[chemin]
         if (!p || (!p.surDisque && p.contenu.trim() === '')) return []
@@ -475,15 +494,16 @@ export class Application {
       if (this.etat.programmes[chemin]) {
         if (chemin !== this.ecranDe) this.viderEcran(this.etat.erreur)
         this.ecranDe = chemin
-      } else if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
+      }
     }
+    if (!this.etat.programmes[chemin]) this.passerEnAvance()
     const recents = !this.etat.programmes[chemin] ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
     this.changer({ ...changement, actif: chemin, recents, recherche: null, cible: null, saisie: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
     const programme = this.programmeActif
     const fichier = programme ?? this.etat.images[chemin]
     if (fichier) this.reveler(fichier.dossier)
     this.prevoirSession()
-    if (programme) this.editeur?.viser()
+    this.viser()
   }
 
   montrerBienvenue() {
@@ -506,7 +526,7 @@ export class Application {
   }
 
   montrerAide() {
-    if (this.etat.plein) this.passerEnPlein(null)
+    this.passerEnAvance()
     this.changer({ panneau: 'aide' })
   }
 
@@ -557,6 +577,7 @@ export class Application {
   }
 
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
+    this.passerEnAvance()
     this.editeur?.retenir()
     let fiche: Fiche
     try {
@@ -633,7 +654,7 @@ export class Application {
       const affichee = versErreurAffichee(erreur, programme.contenu)
       const entree = creerEntree(++this.compteur, { genre: 'erreur', texte: affichee.titre, aide: affichee.aide, ligne: affichee.ligne, erreur: affichee, dans: 'programme' }, { chemin: programme.chemin })
       this.montrerConsole({ console: ajouter(this.etat.console, [entree]) })
-      return this.changer({ plein: this.etat.plein && 'code', erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
+      return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
     }
     const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
     if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
@@ -721,6 +742,8 @@ export class Application {
     this.retouches = []
     this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, reprise: null, dit: 'Exécution en cours' })
     this.montrerConsole({ console: [creerEntree(++this.compteur, { genre: 'info', texte: `Exécution de ${programme.nom}` })], plis: {} })
+    const { commandes } = this.etat
+    if (commandes.length && commandes.at(-1)!.genre !== 'info') this.changer({ commandes: ajouter(commandes, [creerEntree(++this.compteur, { genre: 'info', texte: 'Écran remis à zéro : le programme recommence.' })]) })
     this.images.clear()
     this.dossierLance = programme.dossier
     this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance, images: this.programmeLance })
@@ -753,7 +776,7 @@ export class Application {
   /** Écrit une commande à la place de l'élève, qui n'a plus qu'à la compléter ou à valider. */
   preparer(commande: string) {
     this.editeur?.nePlusViser()
-    this.changer({ commande, bas: 'commandes' })
+    this.montrerBas('commandes', { commande })
   }
 
   effacerEcran() {
@@ -771,21 +794,21 @@ export class Application {
 
   // ----- Mode construction -----
 
-  /** N'existe qu'en plein écran : il y a alors la place pour les règles et la liste des objets. */
+  /** N'existe qu'en mode simplifié : il y a alors la place pour les règles et la liste des objets. */
   construire() {
-    if (!this.programmeActif) return
-    if (!this.etat.plein) this.passerEnPlein('ecran')
+    if (!this.programmeActif || this.etat.mode !== 'simplifie' || this.etat.construction) return
+    this.tailleAvant = this.etat.tailleBas
     this.moteur.demander({ genre: 'construire', actif: true })
     const { scene, choisi } = this.etat
     const depart = scene.find((d) => d.id === choisi) ?? scene.find((d) => d.genre === 'personnage') ?? scene.find((d) => d.genre !== 'cadre') ?? scene[0]
-    this.changer({ construction: true, choisi: depart?.id ?? null, point: null, dit: 'Mode construction' })
+    this.changer({ construction: true, tailleBas: 'replie', choisi: depart?.id ?? null, point: null, dit: 'Mode construction' })
   }
 
   /** Le programme repart avec les objets là où l'élève les a mis. */
   quitterConstruction() {
     if (!this.etat.construction) return
     this.moteur.demander({ genre: 'construire', actif: false })
-    this.changer({ construction: false, point: null, dit: 'Prêt' })
+    this.changer({ construction: false, tailleBas: this.tailleAvant, point: null, dit: 'Prêt' })
   }
 
   choisir(id: number) {
@@ -861,6 +884,8 @@ export class Application {
         this.aChoisir = null
         this.choisir(nouveau.id)
       }
+      // Le programme attend une réponse : il faut la voir.
+      if (annonce.dialogue && this.etat.ecranRange) this.rangerEcran(false)
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.noter(messages)
     } else if (annonce.genre === 'masque') void this.lireMasque(this.moteur, annonce)
@@ -871,7 +896,7 @@ export class Application {
       this.changer({ marche: 'repos', ligne: null, dit: erreur ? `Erreur à la ligne ${erreur.ligne}` : 'Programme terminé', erreur: erreur && { ...erreur, chemin: this.cheminLance } })
       this.cheminLance = null
       // L'élève qui écrit une commande n'est pas interrompu : la barre du bas et l'onglet lui montrent l'erreur.
-      if (erreur && !this.etat.commande) this.montrerConsole()
+      if (erreur && !this.etat.commande) this.montrerBas('console')
     } else if (annonce.genre === 'finCommande') {
       const { numero, erreur } = annonce
       this.changer({ commandes: this.etat.commandes.map((c) => (c.id === numero ? { ...c, reussie: !erreur } : c)) })
@@ -913,20 +938,24 @@ export class Application {
     this.changer({ bas: 'console', nouveau: false, ...changement })
   }
 
+  /** Choisir un onglet, ou avoir quelque chose à y lire, rouvre le panneau réduit. */
+  montrerBas(bas: Etat['bas'], changement: Partial<Etat> = {}) {
+    this.changer({ bas, ...(bas === 'console' ? { nouveau: false } : {}), ...(this.etat.tailleBas === 'replie' ? { tailleBas: 'normal' as const } : {}), ...changement })
+  }
+
   /** Depuis la barre du bas, où que l'on soit. */
   async ouvrirConsole() {
-    if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
     if (!this.programmeActif) {
       const chemin = this.cheminConsole ?? this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o])
       if (chemin) await this.ouvrir(chemin)
     }
-    this.montrerConsole({ filtre: 'tout', cherche: '' })
+    this.montrerBas('console', { filtre: 'tout', cherche: '' })
   }
 
   /** Ouvre le fichier d'une ligne de la console, à l'endroit dont elle parle. */
   async allerA({ chemin, ligne }: Entree) {
     if (!chemin || !ligne) return
-    if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
+    this.passerEnAvance()
     await this.ouvrir(chemin)
     if (this.etat.programmes[chemin]) this.editeur?.montrerLigne(chemin, ligne)
   }
@@ -957,7 +986,7 @@ export class Application {
     this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
     if (seul) {
       this.noter([{ genre: 'erreur', texte: 'ce programme a demandé trop de mémoire : Tangara l\'a arrêté', aide: 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
-      this.montrerConsole()
+      this.montrerBas('console')
     }
     this.cheminLance = null
   }
@@ -986,7 +1015,8 @@ export class Application {
     if (!programme) return this.nouveau(`${ligne}\n`)
     const fin = programme.contenu.trimEnd().length
     this.editeur?.modifier(programme.chemin, [{ debut: fin, fin: programme.contenu.length, texte: `${fin ? '\n' : ''}${ligne}\n` }])
-    this.editeur?.viser()
+    if (this.etat.mode === 'simplifie') this.changer({ dit: 'Commande ajoutée au programme' })
+    this.viser()
   }
 
   // ----- Fenêtre et réglages -----
@@ -1001,22 +1031,57 @@ export class Application {
     this.prevoirSession()
   }
 
-  passerEnPlein(mode: 'code' | 'ecran' | null) {
-    const programme = this.programmeActif
-    const plein = mode === 'ecran' && !programme ? 'code' : mode
-    const avant = this.etat.plein
-    if (!plein) this.quitterConstruction()
-    this.changer({ plein, recherche: null })
-    if (Boolean(avant) !== Boolean(plein)) this.pont.pleinEcran(Boolean(plein))
+  /** Rien n'est relancé : l'écran, le programme, la console et les commandes restent. */
+  async changerMode(mode: Mode) {
+    if (mode === this.etat.mode) return
+    if (mode === 'avance') {
+      this.passerEnAvance()
+      return this.viser()
+    }
+    if (!this.programmeActif) {
+      const dernier = this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? this.etat.recents[0]
+      if (dernier) await this.ouvrir(dernier)
+      if (!this.programmeActif) await this.nouveau()
+    }
+    this.editeur?.nePlusViser()
+    this.changer({ mode, recherche: null, reprise: null })
+    this.passerEnPlein(true)
+    this.prevoirSession()
   }
 
-  /** La fenêtre a changé toute seule, par exemple avec le bouton vert de macOS. */
-  private pleinEcranChange(actif: boolean) {
-    if (actif && !this.etat.plein) this.changer({ plein: 'code' })
-    if (!actif && this.etat.plein) {
-      this.quitterConstruction()
-      this.changer({ plein: null })
-    }
+  private passerEnAvance() {
+    if (this.etat.mode === 'avance') return
+    this.quitterConstruction()
+    this.changer({ mode: 'avance', recherche: null })
+    this.passerEnPlein(false)
+    this.prevoirSession()
+  }
+
+  /** En mode simplifié, le programme n'est pas affiché : le clavier reste où il est. */
+  private viser() {
+    if (this.programmeActif && this.etat.mode === 'avance') this.editeur?.viser()
+  }
+
+  passerEnPlein(plein: boolean) {
+    if (plein === this.etat.plein) return
+    this.changer({ plein })
+    this.pont.pleinEcran(plein)
+  }
+
+  /** Null : la largeur de départ. */
+  reglerColonne(colonne: Colonne, largeur: number | null) {
+    this.changer(colonne === 'cote' ? { largeurCote: largeur } : { largeurEcran: largeur })
+    this.prevoirSession()
+  }
+
+  fermerColonne(colonne: Colonne) {
+    if (colonne === 'cote') this.changer({ panneau: null })
+    else this.rangerEcran(true)
+  }
+
+  rangerEcran(ecranRange: boolean) {
+    this.changer({ ecranRange })
+    this.prevoirSession()
   }
 }
 

@@ -1,6 +1,6 @@
 import { constants, promises as fs, realpath } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
-import { estImage, IMAGES, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
+import { estImage, IMAGES, DISPOSITION_DEPART, REGLAGES_DEPART, type Dossier, type Fiche, type Session } from './pont'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
@@ -233,7 +233,7 @@ export async function renommerProgramme(chemin: string, nom: string, surDisque: 
 }
 
 export function sessionVide(): Session {
-  return { reglages: { ...REGLAGES_DEPART }, ouverts: [], actif: null, dossier: null, deplies: [], recents: [], etapesFaites: [] }
+  return { reglages: { ...REGLAGES_DEPART }, disposition: { ...DISPOSITION_DEPART }, ouverts: [], actif: null, dossier: null, deplies: [], recents: [], etapesFaites: [] }
 }
 
 /** Une session abîmée ou venant d'une autre version ne doit jamais empêcher Tangara de démarrer. */
@@ -242,6 +242,8 @@ export function verifierSession(brut: unknown): Session {
   if (typeof brut !== 'object' || brut === null) return vide
   const s = brut as Partial<Record<keyof Session, unknown>>
   const r = (typeof s.reglages === 'object' && s.reglages !== null ? s.reglages : {}) as Record<string, unknown>
+  const d = (typeof s.disposition === 'object' && s.disposition !== null ? s.disposition : {}) as Record<string, unknown>
+  const largeur = (valeur: unknown) => (typeof valeur === 'number' && valeur >= 100 && valeur <= 2000 ? Math.round(valeur) : null)
   const vraiOuFaux = (valeur: unknown, defaut: boolean) => (typeof valeur === 'boolean' ? valeur : defaut)
   const liste = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : [])
   return {
@@ -250,6 +252,7 @@ export function verifierSession(brut: unknown): Session {
       taille: typeof r.taille === 'number' && r.taille >= 10 && r.taille <= 40 ? r.taille : vide.reglages.taille,
       numeros: vraiOuFaux(r.numeros, true), aide: vraiOuFaux(r.aide, true), rouvrir: vraiOuFaux(r.rouvrir, true),
     },
+    disposition: { mode: d.mode === 'simplifie' ? 'simplifie' : 'avance', cote: largeur(d.cote), ecran: largeur(d.ecran), range: vraiOuFaux(d.range, false) },
     ouverts: liste(s.ouverts).flatMap((o) => {
       const { chemin, brouillon, surDisque } = (o ?? {}) as Record<string, unknown>
       return estProgramme(chemin) ? [{ chemin, brouillon: typeof brouillon === 'string' ? brouillon : null, surDisque: vraiOuFaux(surDisque, true) }] : []
