@@ -19,6 +19,8 @@ export class ErreurTangara extends Error {
   zone: Zone | null
   /** Le modèle d'objet mal utilisé, pour proposer sa fiche. */
   objet: string | null = null
+  /** Le texte où se trouve la zone. Null : celui qu'on vient de lancer. */
+  source: string | null = null
   readonly correctif: Correctif | null
 
   constructor(titre: string, aide: string, zone: Zone | null = null, correctif: Correctif | null = null) {

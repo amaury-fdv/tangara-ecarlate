@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ficheParNom } from '../../aide/fiches'
 import type { Image } from '../../principal/pont'
 import { BIENVENUE, FICHE } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
-import { Code, useApplication, useEtat } from './commun'
+import { useApplication, useEtat } from './commun'
+import { Bas } from './Console'
 import { PageFiche } from './Documentation'
 import { Marche } from './Entete'
 import { IconeFichier } from './IconeFichier'
@@ -25,7 +25,6 @@ export function Centre() {
       {fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
       {surProgramme && <Reprise />}
       <ZoneDeCode visible={surProgramme} />
-      {surProgramme && <BarreErreur />}
       {surProgramme && <Bas />}
     </main>
   )
@@ -91,113 +90,4 @@ function ZoneDeCode({ visible }: { visible: boolean }) {
     return () => editeur.fermer()
   }, [app])
   return <div className="zone-code" hidden={!visible}><div ref={zone} className="zone-code-editeur" data-testid="editeur" /></div>
-}
-
-function BarreErreur() {
-  const app = useApplication()
-  const erreur = useEtat((e) => (e.erreur?.chemin === e.actif ? e.erreur : null))
-  if (!erreur) return null
-  const { correctif } = erreur
-  const ajout = correctif?.debut === correctif?.fin
-  return (
-    <div role="alert" className="barre-erreur">
-      <div><strong>Ligne {erreur.ligne} : {erreur.titre}</strong><span>{erreur.aide}</span></div>
-      {ficheParNom(erreur.objet) && <button className="voir-fiche" onClick={() => app.ouvrirFiche(erreur.objet!)}>Voir la fiche {erreur.objet}</button>}
-      {correctif && <button onClick={() => app.corriger()}>{correctif.texte ? <>{ajout ? 'Ajouter' : 'Écrire'} <code>{correctif.texte}</code></> : 'Effacer'}</button>}
-    </div>
-  )
-}
-
-function Bas() {
-  const app = useApplication()
-  const bas = useEtat((e) => e.bas)
-  const commandes = useEtat((e) => e.commandes)
-  const messages = useEtat((e) => e.messages)
-  const journal = useRef<HTMLDivElement>(null)
-  useEffect(() => void (journal.current && (journal.current.scrollTop = journal.current.scrollHeight)), [bas, commandes, messages])
-  return (
-    <section aria-label="Commandes et messages" className="bas">
-      <div className="bas-choix">
-        <button aria-pressed={bas === 'commandes'} onClick={() => app.changer({ bas: 'commandes' })}>Commandes</button>
-        <button aria-pressed={bas === 'messages'} onClick={() => app.changer({ bas: 'messages' })}>Messages</button>
-        <button className="discret pousse" onClick={() => app.viderBas()}>Effacer</button>
-      </div>
-      <div ref={journal} className="journal" data-testid="journal">
-        {bas === 'messages' && (
-          <>
-            {messages.length === 0 && <p className="note">Aucun message pour l'instant. La commande tangara.écrire("texte") en affiche un ici.</p>}
-            {messages.map((m, n) => <div key={n} className={`message ${m.genre}`}>{m.texte}</div>)}
-          </>
-        )}
-        {bas === 'commandes' && (
-          <>
-            {commandes.length === 0 && <p className="note">Essaie une commande ici : son effet apparaît tout de suite à l'écran.</p>}
-            {commandes.map((c) =>
-              c.genre === 'commande' ? (
-                <div key={c.numero} className="commande">
-                  <span><Code>{c.texte}</Code>{c.erreur && <span className="alerte">{c.erreur.titre}. {c.erreur.aide}</span>}</span>
-                  {c.reussie && <button className="ciel petit" onClick={() => app.inserer(c.texte)}>Vers le programme</button>}
-                </div>
-              ) : <div key={c.numero} className={`message ${c.genre}`}>{c.texte}</div>,
-            )}
-          </>
-        )}
-      </div>
-      {bas === 'commandes' && <LigneDeCommande />}
-    </section>
-  )
-}
-
-function LigneDeCommande() {
-  const app = useApplication()
-  const commande = useEtat((e) => e.commande)
-  const commandes = useEtat((e) => e.commandes)
-  const premier = useEtat((e) => e.scene.find((d) => d.nom)?.nom)
-  const champ = useRef<HTMLInputElement>(null)
-  const [recul, setRecul] = useState(0)
-  // Quand Tangara prépare une commande (clic sur un objet, premiers pas), le curseur se place à la fin.
-  const tape = useRef(commande)
-  useEffect(() => {
-    if (commande === tape.current) return
-    tape.current = commande
-    if (!commande) return
-    champ.current?.focus()
-    champ.current?.setSelectionRange(commande.length, commande.length)
-  }, [commande])
-  useEffect(() => {
-    if (app.etat.commande) champ.current?.focus()
-  }, [app])
-  const ecrire = (texte: string) => {
-    tape.current = texte
-    app.changer({ commande: texte })
-  }
-  const remonter = (sens: 1 | -1) => {
-    const passees = [...new Set(commandes.filter((c) => c.genre === 'commande').map((c) => c.texte).reverse())]
-    const n = Math.max(0, Math.min(passees.length, recul + sens))
-    setRecul(n)
-    ecrire(n === 0 ? '' : passees[n - 1]!)
-  }
-  return (
-    <form
-      className="ligne-commande"
-      onSubmit={(e) => {
-        e.preventDefault()
-        setRecul(0)
-        tape.current = ''
-        app.essayer(commande)
-      }}
-    >
-      <input
-        ref={champ} className="champ mono" aria-label="Commande à essayer" autoComplete="off" spellCheck={false} value={commande}
-        placeholder={premier ? `${premier}.avancer(50)` : 'minou = new Personnage("chat")'}
-        onChange={(e) => ecrire(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-          e.preventDefault()
-          remonter(e.key === 'ArrowUp' ? 1 : -1)
-        }}
-      />
-      <button type="submit" className="borde fort">Essayer</button>
-    </form>
-  )
 }

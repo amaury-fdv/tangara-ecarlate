@@ -51,10 +51,11 @@ test('la liste de suggestions s\'ouvre même si Monaco l\'oublie', async ({ tang
 test('une erreur montre la ligne et se corrige d\'un clic', async ({ tangara: t }) => {
   await t.nouveau('rex = new Personnage("chien");\nrex.avencer(120);')
   await t.bouton('Exécuter').click()
-  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 2')
+  const faute = t.page.locator('.r-erreur')
+  await expect(faute).toContainText('sans-titre.tgr:2')
   await expect(t.page.locator('.ligne-erreur').first()).toBeVisible()
   await t.page.getByRole('button', { name: 'Écrire avancer' }).click()
-  await expect(t.page.locator('.barre-erreur')).toBeHidden()
+  await expect(faute).toHaveClass(/passee/)
   await expect.poll(() => t.code()).toContain('rex.avancer(120);')
   await t.bouton('Exécuter').click()
   await expect(t.page.getByText('120, 0')).toBeVisible()
@@ -95,7 +96,7 @@ test('écrire des milliers de messages ne bloque rien', async ({ tangara: t }) =
   await t.page.waitForTimeout(2000)
   await t.bouton('Arrêter').click()
   await expect(t.page.getByTestId('journal')).toContainText('Programme arrêté.')
-  expect(await t.page.locator('.message').count()).toBeLessThanOrEqual(500)
+  expect(await t.page.locator('.rangee').count()).toBeLessThanOrEqual(150)
 })
 
 test('un bouton lance des commandes', async ({ tangara: t }) => {
@@ -136,7 +137,7 @@ test('les premiers pas fonctionnent tous', async ({ tangara: t }) => {
   await expect(t.page.getByText('Salut Lia !', { exact: true })).toBeVisible()
   await t.bouton('Bienvenue').click()
   await t.bouton('Trouver l\'erreur').click()
-  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 6')
+  await expect(t.page.locator('.r-erreur')).toContainText(':6')
 })
 
 test('un programme qui n\'obéit plus du tout est remplacé', async ({ tangara: t }) => {

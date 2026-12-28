@@ -1,5 +1,5 @@
 import { ErreurTangara, type Classe, type Commande } from '../langage'
-import type { Dessin } from '../moteur/protocole'
+import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../moteur/protocole'
 import type { Monde, ObjetVisible } from './monde'
 
 export interface ObjetPlace extends ObjetVisible {
@@ -10,6 +10,21 @@ export interface ObjetPlace extends ObjetVisible {
   deplacer(dx: number, dy: number): void
   /** Met l'objet à un endroit précis, tout de suite. */
   placer(x: number | null, y: number | null): void
+  /** Où il sera à la fin de son déplacement. */
+  arrivee?(): { x: number; y: number }
+}
+
+/** Déplace l'objet, et prévient l'élève s'il ne le voit plus. */
+function bouger(o: ObjetPlace, deplacer: () => void) {
+  const dehors = () => {
+    const { x, y } = o.arrivee?.() ?? o as ObjetPlace & { x: number; y: number }
+    return x >= LARGEUR_ECRAN || y >= HAUTEUR_ECRAN || x + o.largeur <= 0 || y + o.hauteur <= 0 ? `${Math.round(x)}, ${Math.round(y)}` : null
+  }
+  const avant = dehors()
+  deplacer()
+  const place = dehors()
+  if (avant || !place || !o.visible) return
+  o.monde.avertir(`${o.monde.nomDe(o) ?? `Un objet ${o.classe.nom}`} est sorti de l'écran.`, `Sa position est ${place}. L'écran va de 0 à ${LARGEUR_ECRAN} en largeur, et de 0 à ${HAUTEUR_ECRAN} en hauteur.`)
 }
 
 const deplacement = (nom: string, description: string, sensX: number, sensY: number): Commande<ObjetPlace> => ({
@@ -17,7 +32,8 @@ const deplacement = (nom: string, description: string, sensX: number, sensY: num
   description,
   parametres: [{ nom: 'distance', type: 'entier' }],
   exemple: `${nom}(100)`,
-  executer: (o, [distance]) => o.deplacer(sensX * distance, sensY * distance),
+  // Une animation avance peu à peu : elle a siHorsEcran.
+  executer: (o, [distance]) => (o.bouger ? o.deplacer(sensX * distance, sensY * distance) : bouger(o, () => o.deplacer(sensX * distance, sensY * distance))),
 })
 
 /** Change la place de l'objet à l'écran. Ce qui dépasse n'est plus dessiné. */
@@ -110,21 +126,21 @@ export const COMMANDES_COMMUNES: Commande<ObjetPlace>[] = [
     description: 'Place l\'objet tout de suite à un endroit de l\'écran.',
     parametres: [{ nom: 'x', type: 'entier' }, { nom: 'y', type: 'entier' }],
     exemple: 'définirPosition(200, 100)',
-    executer: (o, [x, y]) => o.placer(x, y),
+    executer: (o, [x, y]) => bouger(o, () => o.placer(x, y)),
   },
   {
     nom: 'définirCoordonnéeX',
     description: 'Change la position horizontale. 0 est le bord gauche.',
     parametres: [{ nom: 'x', type: 'entier' }],
     exemple: 'définirCoordonnéeX(200)',
-    executer: (o, [x]) => o.placer(x, null),
+    executer: (o, [x]) => bouger(o, () => o.placer(x, null)),
   },
   {
     nom: 'définirCoordonnéeY',
     description: 'Change la position verticale. 0 est le haut de l\'écran.',
     parametres: [{ nom: 'y', type: 'entier' }],
     exemple: 'définirCoordonnéeY(100)',
-    executer: (o, [y]) => o.placer(null, y),
+    executer: (o, [y]) => bouger(o, () => o.placer(null, y)),
   },
   {
     nom: 'récupérerLargeur',

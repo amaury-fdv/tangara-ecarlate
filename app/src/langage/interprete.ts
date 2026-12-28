@@ -13,6 +13,8 @@ interface Variable {
   type: TypeEcrit | null
   /** tangara, écran et outils ne peuvent pas être remplacés. */
   protegee?: boolean
+  /** L'expression « new … » qui a créé l'objet, s'il vient d'être créé. */
+  creation?: Expression
 }
 
 interface FonctionEleve {
@@ -20,6 +22,8 @@ interface FonctionEleve {
   type: TypeEcrit | null
   parametres: Parametre[]
   corps: Instruction[]
+  /** Le texte où l'élève l'a écrite. */
+  source: string
 }
 
 /** Où vivent les variables : un bloc regarde dans son parent, une fonction regarde dans les variables du programme. */
@@ -75,6 +79,8 @@ export interface OptionsInterprete {
   objets: Record<string, Objet>
   /** Appelée pour System.out.println. */
   ecrire: (texte: string) => void
+  /** Appelée quand un nouvel objet prend le nom d'un autre. */
+  remplacer?: (nom: string, ancien: Objet) => void
   /** Vrai quand le programme a assez travaillé et doit rendre la main. */
   doitCeder: () => boolean
 }
@@ -86,8 +92,11 @@ const CREEES_ENTRE_DEUX_PESEES = 1_000_000
 const TYPES_JAVA = new Set(['String', 'Object', 'Integer', 'Double', 'Boolean'])
 
 export class Interprete {
-  /** Début de la dernière instruction commencée. */
+  /** Début de la dernière instruction commencée, dans `sourceCourante`. */
   positionCourante = 0
+  sourceCourante = ''
+  /** Valeur de la dernière instruction qui en donne une : la console la montre. */
+  derniereValeur: Valeur | undefined
   private readonly ecritures = new Map<string, string>()
   private globale = new Portee(null, true)
   private fonctions = new Map<string, FonctionEleve[]>()
@@ -128,6 +137,7 @@ export class Interprete {
 
   *executer(programme: Programme): Execution {
     for (const [nom, ecrit] of programme.ecritures) this.ecritures.set(nom, ecrit)
+    this.sourceCourante = programme.source
     this.declarerFonctions(programme.instructions)
     for (const instruction of programme.instructions) {
       const fin = yield* this.instruction(instruction, this.globale)
@@ -144,7 +154,7 @@ export class Interprete {
     for (const instruction of instructions) {
       if (instruction.genre !== 'fonction') continue
       const memes = (this.fonctions.get(instruction.nom) ?? []).filter((f) => f.parametres.length !== instruction.parametres.length)
-      memes.push(instruction)
+      memes.push({ ...instruction, source: this.sourceCourante })
       this.fonctions.set(instruction.nom, memes)
     }
   }
@@ -157,7 +167,7 @@ export class Interprete {
     }
     switch (i.genre) {
       case 'expression':
-        yield* this.evaluer(i.expression, portee)
+        this.derniereValeur = yield* this.evaluer(i.expression, portee)
         return
       case 'declaration':
         yield* this.declarer(i, portee)
@@ -272,8 +282,14 @@ export class Interprete {
         const calculee = yield* this.evaluer(v.valeur, portee)
         valeur = this.a(v.valeur, () => ranger(calculee, type))
       }
-      portee.variables.set(v.nom, { valeur, type })
+      if (v.valeur) this.verifierRemplacement(v.nom, portee.variables.get(v.nom), v.valeur)
+      portee.variables.set(v.nom, { valeur, type, creation: v.valeur?.genre === 'nouveau' ? v.valeur : undefined })
     }
+  }
+
+  /** L'élève donne à un nouvel objet le nom d'un autre. Dans une boucle, c'est voulu : la même ligne crée tous les objets. */
+  private verifierRemplacement(nom: string, variable: Variable | undefined, creation: Expression) {
+    if (creation.genre === 'nouveau' && variable?.creation && variable.creation !== creation && estObjet(variable.valeur)) this.options.remplacer?.(this.joli(nom), variable.valeur)
   }
 
   private verifierNomLibre(nom: string, zone: Zone) {
@@ -434,7 +450,13 @@ export class Interprete {
       // En Java, x += 1.5 garde le type de x.
       valeur = lieu.type?.simple && lieu.type.dimensions === 0 ? this.a(e, () => convertir(resultat, lieu.type!)) : resultat
     }
-    return this.a(e.valeur, () => lieu.ecrire(valeur))
+    if (e.operateur !== null || e.cible.genre !== 'nom') return this.a(e.valeur, () => lieu.ecrire(valeur))
+    const { nom } = e.cible
+    this.verifierRemplacement(nom, portee.chercher(nom), e.valeur)
+    const rangee = this.a(e.valeur, () => lieu.ecrire(valeur))
+    const variable = portee.chercher(nom)
+    if (variable) variable.creation = e.valeur.genre === 'nouveau' ? e.valeur : undefined
+    return rangee
   }
 
   /** Un endroit où l'on peut lire et ranger une valeur : une variable ou une case de tableau. */
@@ -597,6 +619,25 @@ export class Interprete {
     return this.a(e, () => (commandes[signature] as Commande).executer(cible, natives))
   }
 
+  private *corps(fonction: FonctionEleve, portee: Portee): Execution<Fin> {
+    const [source, position] = [this.sourceCourante, this.positionCourante]
+    this.sourceCourante = fonction.source
+    try {
+      this.declarerFonctions(fonction.corps)
+      return yield* this.bloc(fonction.corps, portee)
+    } catch (erreur) {
+      // La fonction a pu être écrite ailleurs que la commande qui l'appelle.
+      if (erreur instanceof ErreurTangara && erreur.source === null) {
+        erreur.source = fonction.source
+        erreur.zone ??= { debut: this.positionCourante, fin: this.positionCourante }
+      }
+      throw erreur
+    } finally {
+      this.sourceCourante = source
+      this.positionCourante = position
+    }
+  }
+
   private *appelFonction(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
     const candidates = this.fonctions.get(e.nom)
     if (!candidates) {
@@ -620,8 +661,7 @@ export class Interprete {
     })
     this.appelsImbriques++
     try {
-      this.declarerFonctions(fonction.corps)
-      const fin = yield* this.bloc(fonction.corps, interieure)
+      const fin = yield* this.corps(fonction, interieure)
       const retour = typeof fin === 'object' ? fin.retour : undefined
       if (!fonction.type || fonction.type.nom === 'void') return retour
       if (retour === undefined) {

@@ -71,6 +71,15 @@ export class EditeurMonaco implements Editeur {
     }
   }
 
+  montrerLigne(chemin: string, ligne: number) {
+    const modele = this.pageDe(chemin)?.modele
+    if (!modele || this.vue.getModel() !== modele) return
+    const n = Math.min(ligne, modele.getLineCount())
+    this.vue.setPosition({ lineNumber: n, column: modele.getLineFirstNonWhitespaceColumn(n) || 1 })
+    this.vue.revealLineInCenterIfOutsideViewport(n)
+    this.viser()
+  }
+
   remplacer(chemin: string, contenu: string) {
     this.pageDe(chemin)?.modele.setValue(contenu)
   }

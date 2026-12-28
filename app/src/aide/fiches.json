@@ -176,7 +176,7 @@
    "aSavoir": [
     "Exécuter efface l'écran, puis lance ton programme depuis la première ligne.",
     "Commandes, sous le programme, sert à essayer une commande tout de suite, sans changer ton programme. Si elle te plaît, tu peux l'y ajouter.",
-    "Messages affiche ce que ton programme écrit avec tangara.écrire, et les erreurs.",
+    "La console affiche ce que ton programme écrit avec tangara.écrire, les avertissements et les erreurs.",
     "S'il y a une erreur, le programme s'arrête à la ligne à corriger. Tangara t'explique le problème et te propose souvent la correction.",
     "Le niveau Basique montre les objets pour commencer. Le niveau Avancé les montre tous.",
     "Le plein écran s'ouvre avec F11. Il donne accès au mode construction, pour placer les objets à la souris."
@@ -906,7 +906,7 @@
       },
       {
        "code": "etoile.afficherCommandes(false);",
-       "texte": "N'écrit plus ces commandes dans Commandes."
+       "texte": "N'écrit plus ces commandes dans la console."
       }
      ]
     },
@@ -3283,7 +3283,7 @@
       },
       {
        "code": "clavier.afficherCommandes(false);",
-       "texte": "N'écrit plus ces commandes dans Commandes."
+       "texte": "N'écrit plus ces commandes dans la console."
       },
       {
        "code": "clavier.supprimer();",
@@ -3776,7 +3776,7 @@
       },
       {
        "code": "minuteur.afficherCommandes(true);",
-       "texte": "Écrit ses commandes dans Commandes, à chaque fois."
+       "texte": "Écrit ses commandes dans la console, à chaque fois."
       }
      ]
     },
@@ -4002,7 +4002,7 @@
       },
       {
        "code": "hasard.afficherCommandes(false);",
-       "texte": "N'écrit plus ses commandes dans Commandes."
+       "texte": "N'écrit plus ses commandes dans la console."
       },
       {
        "code": "hasard.supprimer();",
@@ -4730,7 +4730,7 @@
    "categorie": "Écran et fenêtres",
    "niveau": "basique",
    "resume": "Écrit des messages et commande le logiciel",
-   "intro": "Cet objet existe toujours : tu n'as pas besoin de le créer. Tu l'utiliseras surtout pour écrire dans Messages.",
+   "intro": "Cet objet existe toujours : tu n'as pas besoin de le créer. Tu l'utiliseras surtout pour écrire dans la console.",
    "icone": "M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3.5",
    "creer": [],
    "sections": [
@@ -4739,7 +4739,7 @@
      "commandes": [
       {
        "code": "tangara.écrire(\"Bonjour !\");",
-       "texte": "Écrit un texte dans Messages."
+       "texte": "Écrit un texte dans la console."
       },
       {
        "code": "tangara.écrire(50);",
@@ -6597,7 +6597,7 @@
       },
       {
        "code": "maison.afficherCommandes(false);",
-       "texte": "N'écrit plus ces commandes dans Commandes."
+       "texte": "N'écrit plus ces commandes dans la console."
       },
       {
        "code": "maison.supprimer();",

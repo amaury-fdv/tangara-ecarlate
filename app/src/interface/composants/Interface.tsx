@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import type { Application } from '../application'
+import { compter } from '../journal'
 import { Centre } from './Centre'
 import { ContexteApplication, useApplication, useEtat } from './commun'
+import { Marque, pluriel } from './Console'
 import { PanneauEcran } from './Ecran'
 import { Entete, EntetePlein } from './Entete'
 import { Avis, Recherche, Renommer } from './Fenetres'
@@ -83,15 +85,20 @@ function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
 function Pied() {
   const app = useApplication()
   const marche = useEtat((e) => e.marche)
-  const erreur = useEtat((e) => e.erreur)
+  const erreur = useEtat((e) => (e.erreur?.chemin === e.actif ? e.erreur : null))
+  const erreurs = useEtat((e) => compter(e.console, 'erreur'))
+  const avertissements = useEtat((e) => compter(e.console, 'avertissement'))
   const dit = useEtat((e) => e.dit)
   const ligne = useEtat((e) => e.ligne)
   const programme = useEtat(() => app.programmeActif)
-  const texte = marche === 'encours' ? `Exécution en cours${ligne ? `, ligne ${ligne}` : ''}` : marche === 'pause' ? 'En pause' : dit
+  const texte = marche === 'encours' ? `Exécution en cours${ligne ? `, ligne ${ligne}` : ''}` : marche === 'pause' ? 'En pause' : erreur ? `Erreur à la ligne ${erreur.ligne}` : dit
   const lignes = programme ? programme.contenu.split('\n').length : 0
   const enregistrement = programme && { echec: `Pas enregistré : ${programme.message}`, attente: 'Enregistrement…', enregistre: programme.heure ? `Enregistré à ${programme.heure}` : programme.surDisque ? 'Enregistré' : '' }[programme.enregistrement]
   return (
     <footer className={`pied ${programme && (erreur || programme.enregistrement === 'echec') ? 'en-erreur' : marche !== 'repos' ? 'en-cours' : ''}`}>
+      <button className="compte" aria-label={`Ouvrir la console : ${pluriel(erreurs, 'erreur')}, ${pluriel(avertissements, 'avertissement')}`} title="Ouvrir la console" onClick={() => app.ouvrirConsole()}>
+        <Marque genre="erreur" />{erreurs}<Marque genre="avertissement" />{avertissements}
+      </button>
       <span role="status">{texte}</span>
       {programme && <span data-testid="enregistrement">{enregistrement}</span>}
       {programme && <span>{lignes} ligne{lignes > 1 ? 's' : ''}</span>}

@@ -76,11 +76,24 @@ export interface ErreurAffichee {
   correctif: Correctif | null
   /** Le modèle d'objet mal utilisé, pour proposer sa fiche. */
   objet: string | null
+  /** La ligne fautive, et l'endroit de la faute dans cette ligne. */
+  extrait: { texte: string; debut: number; fin: number }
 }
 
 export interface MessageConsole {
-  genre: 'message' | 'erreur' | 'info'
+  /** « message » : écrit par le programme. « commande » : lancée par un objet comme Minuteur. « reponse » : valeur d'une commande essayée. */
+  genre: 'message' | 'erreur' | 'info' | 'avertissement' | 'commande' | 'reponse'
   texte: string
+  /** Ce que l'élève peut faire. */
+  aide?: string
+  /** Ligne du programme (à partir de 1), si elle est connue. */
+  ligne?: number | null
+  /** Pour une erreur : ses détails. */
+  erreur?: ErreurAffichee
+  /** Où se trouve l'erreur, si elle peut être corrigée à cet endroit. */
+  dans?: 'programme' | 'commande' | null
+  /** Numéro de la commande essayée qui a donné ce message. Absent pour le programme et ses évènements. */
+  essai?: number
 }
 
 /** Dessin d'un objet, prêt à être affiché. Les positions sont en pixels de l'écran Tangara. */

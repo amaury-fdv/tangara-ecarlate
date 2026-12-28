@@ -1,8 +1,14 @@
-import { analyser, ErreurTangara, Interprete, positionVersLigne, sansAccents, type Execution } from '../langage'
+import { analyser, enTexte, ErreurTangara, Interprete, positionVersLigne, sansAccents, type Execution } from '../langage'
 import { FOURNIS, OBJETS } from '../objets'
 import type { ObjetPlace } from '../objets/commun'
 import { Monde } from '../objets/monde'
 import type { Annonce, Demande, ErreurAffichee, EtatMoteur, MessageConsole } from './protocole'
+
+/** Un endroit d'un texte de l'élève. */
+interface Lieu {
+  source: string
+  position: number
+}
 
 interface Tache {
   genre: 'programme' | 'commande' | 'evenement'
@@ -14,6 +20,10 @@ interface Tache {
   /** Condition qui remplace `reveil`, par exemple une réponse de l'élève. */
   finie: (() => boolean) | null
   debut: number
+  /** Vrai si sa dernière instruction peut donner une valeur à montrer. */
+  donneValeur: boolean
+  /** Où elle en est. */
+  lieu: Lieu
   /** À appeler juste avant la première instruction. */
   avant: (() => void) | null
   /** Ligne où la tâche attend, si l'attente est assez longue pour être vue. */
@@ -46,7 +56,11 @@ export class Moteur {
   private derniereMesure: number
   private prochaineAnimation = PAS_ANIMATION_MS
   private echeance = 0
-  private messages: MessageConsole[] = []
+  private messages: (MessageConsole & { lieu?: Lieu })[] = []
+  private courante: Tache | null = null
+  private sourceProgramme = ''
+  /** Avertissements déjà donnés : une fois suffit. */
+  private readonly avertis = new Set<string>()
   private messagesIgnores = 0
   private lettres = 0
   private imageEnAttente = false
@@ -71,10 +85,11 @@ export class Moteur {
     const ecrire = (texte: string) => this.ajouterMessage({ genre: 'message', texte })
     this.monde = new Monde({
       ecrire,
+      avertir: this.avertir,
       reinitialiser: () => (this.reinitialisationDemandee = true),
       lancer: (commandes, afficher, avant) => {
         for (const commande of commandes) {
-          if (afficher) this.ajouterMessage({ genre: 'info', texte: commande })
+          if (afficher) this.ajouterMessage({ genre: 'commande', texte: commande, ligne: this.ligneDeCommande(commande) })
           this.lancer('evenement', commande, 0, 0, avant)
         }
       },
@@ -97,6 +112,10 @@ export class Moteur {
       classes: new Map(OBJETS.map((o) => [sansAccents(o.classe.nom), { classe: o.classe, creer: (valeurs) => o.creer(this.monde, valeurs) }])),
       objets: Object.fromEntries(FOURNIS.map((f) => [sansAccents(f.nom), { classe: f.classe, monde: this.monde, interprete: () => this.interprete }])),
       ecrire,
+      remplacer: (nom, ancien) => {
+        // Un objet que l'élève n'a jamais vu, comme Minuteur, ne manque à personne.
+        if (this.monde.tous().some((o) => o === ancien && o.visible)) this.avertir(`${nom} existait déjà : ce nom désigne maintenant le nouvel objet.`, 'L\'ancien reste à l\'écran, mais tu ne peux plus lui donner de commandes. Pour garder les deux, donne-leur des noms différents.')
+      },
       doitCeder: () => this.horloge() >= this.echeance,
     })
   }
@@ -108,6 +127,7 @@ export class Moteur {
       case 'executer':
         this.toutEffacer()
         this.programme = demande.numero
+        this.sourceProgramme = demande.source
         this.lancer('programme', demande.source, demande.numero, demande.images)
         return
       case 'commande':
@@ -124,7 +144,7 @@ export class Moteur {
         if (!this.suites.has(demande.numero)) return
         if (image) this.monde.oublierMasques(image.source)
         if (image) this.monde.images = [...this.monde.images.filter((i) => i.nom !== image.nom), image]
-        if (probleme) this.ajouterMessage({ genre: 'message', texte: probleme })
+        if (probleme) this.ajouterMessage({ genre: 'erreur', texte: probleme })
         this.repondre(demande.numero, null)
         return
       }
@@ -224,8 +244,10 @@ export class Moteur {
   private lancer(genre: Tache['genre'], source: string, numero: number, images = 0, avant: (() => void) | null = null, max = TACHES_MAX): Tache | null {
     if (this.taches.length >= max) return null
     try {
-      const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme' })
-      const tache: Tache = { genre, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, avant, ligne: null }
+      const programme = analyser(source, { pointVirguleFinalFacultatif: genre !== 'programme', valeursPermises: genre === 'commande' })
+      const derniere = programme.instructions.at(-1)
+      const donneValeur = derniere?.genre === 'expression' && !['affectation', 'increment', 'nouveau'].includes(derniere.expression.genre)
+      const tache: Tache = { genre, donneValeur, source, numero, execution: this.interprete.executer(programme), reveil: this.tempsProgramme, finie: images > this.imagesRecues ? () => this.imagesRecues >= images : null, debut: this.tempsProgramme, lieu: { source, position: 0 }, avant, ligne: null }
       this.taches.push(tache)
       return tache
     } catch (erreur) {
@@ -235,6 +257,17 @@ export class Moteur {
   }
 
   private poursuivre(tache: Tache) {
+    this.courante = tache
+    this.interprete.sourceCourante = tache.lieu.source
+    this.interprete.positionCourante = tache.lieu.position
+    this.continuer(tache)
+    tache.lieu = this.lieu()
+    this.courante = null
+  }
+
+  private lieu = (): Lieu => ({ source: this.interprete.sourceCourante, position: this.interprete.positionCourante })
+
+  private continuer(tache: Tache) {
     tache.avant?.()
     tache.avant = null
     try {
@@ -254,24 +287,34 @@ export class Moteur {
   }
 
   private terminer(tache: Tache) {
-    if (tache.genre === 'commande') this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: null })
+    if (tache.genre === 'commande') {
+      const valeur = tache.donneValeur ? this.interprete.derniereValeur : undefined
+      if (valeur !== undefined) this.ajouterMessage({ genre: 'reponse', texte: enTexte(valeur) })
+      this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: null })
+    }
     if (tache.genre !== 'programme') return
-    this.ajouterMessage({ genre: 'info', texte: 'Programme terminé.' })
+    const secondes = (this.tempsProgramme - tache.debut) / 1000
+    this.ajouterMessage({ genre: 'info', texte: secondes < 0.1 ? 'Programme terminé.' : `Programme terminé en ${secondes.toFixed(1).replace('.', ',')} s.` })
     this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: null })
   }
 
   /** `position` : endroit du programme à montrer si l'erreur n'en indique pas. */
   private signaler(erreur: unknown, tache: Pick<Tache, 'genre' | 'source' | 'numero'>, position = 0) {
     const affichee = versErreurAffichee(erreur, tache.source, position)
+    const source = (erreur instanceof ErreurTangara && erreur.source) || tache.source
+    const dans = source === this.sourceProgramme ? 'programme' : tache.genre === 'commande' ? 'commande' : null
+    const ligne = dans === 'programme' ? affichee.ligne : tache.genre === 'evenement' ? this.ligneDeCommande(tache.source) : null
+    const details = { aide: affichee.aide, erreur: affichee, ligne, dans, ...(tache.genre === 'commande' ? { essai: tache.numero } : {}) } as const
     if (tache.genre === 'programme') {
       this.annoncer({ genre: 'finProgramme', numero: tache.numero, erreur: affichee })
-      this.ajouterMessage({ genre: 'erreur', texte: `Ligne ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}` })
+      this.ajouterMessage({ genre: 'erreur', texte: `Ligne ${affichee.ligne} : ${affichee.titre}. ${affichee.aide}`, ...details })
     } else if (tache.genre === 'commande') {
       this.annoncer({ genre: 'finCommande', numero: tache.numero, erreur: affichee })
+      this.ajouterMessage({ genre: 'erreur', texte: `${affichee.titre}. ${affichee.aide}`, ...details })
     } else {
       // Un minuteur répète la même erreur sans fin : une fois suffit.
       const texte = `Dans la commande ${tache.source} : ${affichee.titre}. ${affichee.aide}`
-      if (texte !== this.derniereErreur) this.ajouterMessage({ genre: 'erreur', texte })
+      if (texte !== this.derniereErreur) this.ajouterMessage({ genre: 'erreur', texte, ...details })
       this.derniereErreur = texte
     }
   }
@@ -294,6 +337,8 @@ export class Moteur {
     this.messages = []
     this.messagesIgnores = this.lettres = 0
     this.derniereErreur = ''
+    this.sourceProgramme = ''
+    this.avertis.clear()
   }
 
   private reinitialiser() {
@@ -321,10 +366,32 @@ export class Moteur {
     this.derniereMesure = maintenant
   }
 
+  private readonly avertir = (texte: string, aide: string) => {
+    // Un minuteur recommence la même chose sans fin. Une commande essayée mérite toujours sa réponse.
+    if (this.courante?.genre !== 'commande' && this.avertis.has(texte)) return
+    this.avertis.add(texte)
+    this.ajouterMessage({ genre: 'avertissement', texte, aide })
+  }
+
+  /** La ligne du programme où l'élève a écrit cette commande entre guillemets, si on la retrouve. */
+  private ligneDeCommande(commande: string): number | null {
+    for (const ecrite of [`"${commande}"`, JSON.stringify(commande)]) {
+      const position = this.sourceProgramme.indexOf(ecrite)
+      if (position >= 0) return positionVersLigne(this.sourceProgramme, position).ligne
+    }
+    return null
+  }
+
+  /** Cherchée seulement pour les messages gardés : un programme peut en écrire des milliers. */
+  private preparer({ lieu, ...message }: MessageConsole & { lieu?: Lieu }): MessageConsole {
+    if (!lieu || message.ligne !== undefined) return message
+    return { ...message, ligne: lieu.source === this.sourceProgramme ? positionVersLigne(lieu.source, lieu.position).ligne : this.ligneDeCommande(lieu.source) }
+  }
+
   private ajouterMessage(message: MessageConsole) {
     const { length } = message.texte
     const texte = length > LETTRES_PAR_MESSAGE ? `${message.texte.slice(0, LETTRES_PAR_MESSAGE)}… (texte coupé : il a ${length} caractères)` : message.texte
-    this.messages.push({ genre: message.genre, texte })
+    this.messages.push({ ...message, texte, ...(this.courante?.genre === 'commande' ? { essai: this.courante.numero } : {}), ...(this.courante && message.genre !== 'info' && message.genre !== 'reponse' ? { lieu: this.lieu() } : {}) })
     this.lettres += texte.length
     while (this.messages.length > MESSAGES_PAR_IMAGE || this.lettres > LETTRES_PAR_IMAGE) {
       this.lettres -= this.messages.shift()!.texte.length
@@ -345,7 +412,7 @@ export class Moteur {
     const etat = this.etat()
     const ligne = this.taches.find((t) => t.genre === 'programme')?.ligne ?? null
     if (this.imageEnAttente || (etat === this.dernierEtat && ligne === this.derniereLigne && this.messages.length === 0 && !this.monde.change)) return
-    const messages = this.messages
+    const messages = this.messages.map((m) => this.preparer(m))
     if (this.messagesIgnores > 0) messages.unshift({ genre: 'info', texte: `(${this.messagesIgnores} messages plus anciens ne sont pas affichés)` })
     let scene = null
     if (this.monde.change) {
@@ -381,6 +448,22 @@ export function versErreurAffichee(erreur: unknown, source: string, position = 0
     console.error(erreur)
     connue = new ErreurTangara('Tangara n\'a pas su exécuter cette commande', 'Ce n\'est pas ta faute : essaie de l\'écrire autrement.')
   }
+  const texte = connue.source ?? source
   const zone = connue.zone ?? { debut: position, fin: position }
-  return { titre: connue.titre, aide: connue.aide, ligne: positionVersLigne(source, zone.debut).ligne, debut: zone.debut, fin: zone.fin, correctif: connue.correctif, objet: connue.objet }
+  return { titre: connue.titre, aide: connue.aide, ligne: positionVersLigne(texte, zone.debut).ligne, debut: zone.debut, fin: zone.fin, correctif: connue.correctif, objet: connue.objet, extrait: extraire(texte, zone) }
+}
+
+const EXTRAIT_MAX = 160
+
+/** La ligne où se trouve la zone, sans les espaces du début. */
+function extraire(source: string, zone: { debut: number; fin: number }): ErreurAffichee['extrait'] {
+  const debutLigne = source.lastIndexOf('\n', zone.debut - 1) + 1
+  const finLigne = source.indexOf('\n', zone.debut)
+  const ligne = source.slice(debutLigne, finLigne < 0 ? undefined : finLigne)
+  const retrait = ligne.length - ligne.trimStart().length
+  // Une ligne immense : on montre la partie où se trouve la faute.
+  const depart = zone.debut - debutLigne > EXTRAIT_MAX - 40 ? zone.debut - debutLigne - 40 : retrait
+  const texte = ligne.slice(depart, depart + EXTRAIT_MAX).trimEnd()
+  const dans = (position: number) => Math.max(0, Math.min(texte.length, position - debutLigne - depart))
+  return { texte, debut: dans(zone.debut), fin: dans(zone.fin) }
 }

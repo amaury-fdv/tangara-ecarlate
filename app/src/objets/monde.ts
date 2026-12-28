@@ -46,6 +46,8 @@ const MINUTERIES_MAX = 200
 /** Ce que le moteur fait pour les objets. */
 export interface Services {
   ecrire(texte: string): void
+  /** Le programme continue, mais quelque chose risque de surprendre l'élève. */
+  avertir(texte: string, aide: string): void
   reinitialiser(): void
   /** Lance des commandes, par exemple celles d'un minuteur. `afficher` les écrit aussi pour l'élève. `avant` est appelée juste avant la première. */
   lancer(commandes: string[], afficher: boolean, avant?: () => void): void
@@ -79,6 +81,7 @@ export class Monde {
   private readonly masques = new Map<string, Masque | null>()
   private paire = false
   readonly ecrire: Services['ecrire']
+  readonly avertir: Services['avertir']
   readonly reinitialiser: Services['reinitialiser']
   readonly lancer: Services['lancer']
   readonly enchainer: Services['enchainer']
@@ -88,6 +91,7 @@ export class Monde {
 
   constructor(services: Services) {
     this.ecrire = services.ecrire
+    this.avertir = services.avertir
     this.reinitialiser = services.reinitialiser
     this.lancer = services.lancer
     this.enchainer = services.enchainer

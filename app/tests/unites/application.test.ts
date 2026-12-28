@@ -278,11 +278,11 @@ describe('exécution', () => {
     app.executer()
     const numero = (demandes.at(-1) as Extract<Demande, { genre: 'executer' }>).numero
     annoncer(image(numero - 1, { messages: [{ genre: 'message', texte: 'vieux' }] }))
-    expect(app.etat.messages).toEqual([])
+    expect(app.etat.console.map((e) => e.texte)).toEqual(['Exécution de sans-titre.tgr'])
     expect(app.etat.marche).toBe('encours')
     annoncer({ genre: 'finProgramme', numero, erreur: null })
     annoncer(image(numero, { messages: [{ genre: 'info', texte: 'Programme terminé.' }] }))
-    expect(app.etat).toMatchObject({ marche: 'repos', dit: 'Programme terminé', messages: [{ texte: 'Programme terminé.' }] })
+    expect(app.etat).toMatchObject({ marche: 'repos', dit: 'Programme terminé', bas: 'console', console: [{ genre: 'info' }, { genre: 'info', texte: 'Programme terminé.' }] })
   })
   test('une erreur suit son programme quand il change de nom', async () => {
     const app = await lancer()
@@ -290,7 +290,7 @@ describe('exécution', () => {
     await vi.advanceTimersByTimeAsync(1000)
     app.executer()
     const numero = (demandes.at(-1) as Extract<Demande, { genre: 'executer' }>).numero
-    annoncer({ genre: 'finProgramme', numero, erreur: { titre: 't', aide: 'a', ligne: 1, debut: 0, fin: 1, correctif: null, objet: null } })
+    annoncer({ genre: 'finProgramme', numero, erreur: { titre: 't', aide: 'a', ligne: 1, debut: 0, fin: 1, correctif: null, objet: null, extrait: { texte: '', debut: 0, fin: 0 } } })
     const fini = app.renommer(app.etat.actif!, 'jeu')
     await vi.advanceTimersByTimeAsync(50)
     await fini
@@ -311,11 +311,11 @@ test('un programme qui s\'arrête de lui-même dit pourquoi', async () => {
   await app.nouveau('x = 1;')
   app.executer()
   perdre(false)
-  expect(app.etat.messages).toEqual([])
+  expect(app.etat.console).toHaveLength(1)
   app.executer()
   perdre(true)
-  expect(app.etat.messages[0]).toMatchObject({ genre: 'erreur', texte: expect.stringContaining('trop de mémoire') })
-  expect(app.etat).toMatchObject({ marche: 'repos', bas: 'messages' })
+  expect(app.etat.console.at(-1)).toMatchObject({ genre: 'erreur', texte: expect.stringContaining('trop de mémoire') })
+  expect(app.etat).toMatchObject({ marche: 'repos', bas: 'console' })
 })
 
 describe('mode construction', () => {
@@ -324,7 +324,7 @@ describe('mode construction', () => {
   const enConstruction = async (source: string) => {
     const app = await lancer()
     await app.nouveau(source)
-    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, nePlusViser: () => undefined }
+    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, nePlusViser: () => undefined }
     app.executer()
     const numero = demandes.findLast((d) => d.genre === 'executer')!.numero
     const recevoir = (a: Annonce) => annoncer(a.genre === 'image' ? { ...a, programme: numero } : a)
@@ -359,8 +359,12 @@ describe('mode construction', () => {
     expect(app.etat.ligne).toBe(4)
     app.quitterConstruction()
     const debut = source.indexOf('avancé')
-    recevoir({ genre: 'finProgramme', numero, erreur: { titre: '', aide: '', ligne: 4, debut, fin: debut + 6, correctif: { debut, fin: debut + 6, texte: 'avancer' }, objet: null } })
-    app.corriger()
+    const erreur = { titre: '', aide: '', ligne: 4, debut, fin: debut + 6, correctif: { debut, fin: debut + 6, texte: 'avancer' }, objet: null, extrait: { texte: '', debut: 0, fin: 0 } }
+    recevoir({ genre: 'finProgramme', numero, erreur })
+    recevoir({ ...image(9999, 100), messages: [{ genre: 'erreur', texte: '', ligne: 4, dans: 'programme', erreur }] } as Annonce)
+    expect(app.etat.console.at(-1)).toMatchObject({ ligne: 5, passee: false })
+    await app.corriger(app.etat.console.at(-1)!)
+    expect(app.etat.console.at(-1)!.passee).toBe(true)
     expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
   })
   test('quitter le plein écran relance le programme', async () => {

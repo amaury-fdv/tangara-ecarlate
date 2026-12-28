@@ -84,11 +84,11 @@ function Objets() {
 function Historique() {
   const app = useApplication()
   const commandes = useEtat((e) => e.commandes)
-  const reussies = commandes.filter((c) => c.genre === 'commande' && c.reussie).reverse()
-  if (!reussies.length) return <p className="note">Les commandes que tu essaies en bas de l'écran s'ajoutent ici. Clique sur l'une d'elles pour la copier dans ton programme.</p>
+  const reussies = commandes.filter((c) => c.reussie).reverse()
+  if (!reussies.length) return <p className="note">Les commandes que tu essaies dans l'onglet Commandes s'ajoutent ici. Clique sur l'une d'elles pour la copier dans ton programme.</p>
   return (
     <div className="liste">
-      {reussies.map((c) => <button key={c.numero} className="mono petit" title="Copier dans le programme" onClick={() => app.inserer(c.texte)}><Code>{c.texte}</Code></button>)}
+      {reussies.map((c) => <button key={c.id} className="mono petit" title="Copier dans le programme" onClick={() => app.inserer(c.texte)}><Code>{c.texte}</Code></button>)}
     </div>
   )
 }

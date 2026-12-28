@@ -1,0 +1,87 @@
+import { join } from 'node:path'
+import { expect, test } from './aide'
+
+const capture = (nom: string) => ({ path: join(process.env.TANGARA_CAPTURES!, `${nom}.png`) })
+
+test('la console montre messages, avertissements et erreurs, et mène à la bonne ligne', async ({ tangara: t }) => {
+  await t.nouveau('rex = new Personnage("chien");\nfor (int i = 0; i < 3; i++) tangara.écrire("Ouaf !");\nrex.avancer(2000);\nvoid saluer(String nom) {\n  tangara.écrire("Bonjour " + nom);\n}\nsaluer("Léa");\ntangara.attendre(300);\nrex.avencer(120);')
+  await t.bouton('Exécuter').click()
+  const journal = t.page.getByTestId('journal')
+  await expect(journal).toContainText('Exécution de sans-titre.tgr')
+  await expect(journal.getByLabel('3 fois')).toBeVisible()
+  await expect(journal.locator('.r-avertissement')).toContainText('rex est sorti de l\'écran.')
+  const erreur = journal.locator('.r-erreur')
+  await expect(erreur.locator('.faute')).toHaveText('avencer')
+  if (process.env.TANGARA_CAPTURES) await t.page.screenshot(capture('console'))
+
+  // L'avertissement est replié, l'erreur est ouverte.
+  await expect(journal.locator('.detail')).toHaveCount(1)
+  await journal.locator('.r-avertissement .pli').click()
+  await expect(journal.locator('.r-avertissement .detail')).toContainText('2000')
+
+  const compte = t.page.getByRole('button', { name: 'Ouvrir la console : 1 erreur, 1 avertissement' })
+  await expect(compte).toBeVisible()
+  await t.page.getByRole('button', { name: 'Avertissements seulement : 1' }).click()
+  await expect(journal.locator('.rangee')).toHaveCount(1)
+  await t.bouton('Commandes').click()
+  await compte.click()
+  await expect(journal.locator('.rangee')).toHaveCount(5)
+
+  // Le lien met le curseur sur la ligne, et l'élève peut écrire aussitôt.
+  await journal.getByRole('button', { name: 'sans-titre.tgr:5' }).click()
+  await expect(t.page.locator('.monaco-editor textarea, .monaco-editor .native-edit-context').first()).toBeFocused()
+  await t.page.keyboard.press('End')
+  await t.page.keyboard.type(' // ici')
+  await expect.poll(() => t.code()).toContain('nom); // ici')
+  await expect(erreur).toHaveClass(/passee/)
+  await expect(t.page.getByRole('button', { name: 'Ouvrir la console : 0 erreur, 1 avertissement' })).toBeVisible()
+})
+
+test('les commandes ont leur onglet, avec leurs réponses', async ({ tangara: t }) => {
+  await t.nouveau('b = new Bouton("Dire");\nb.ajouterCommande("tangara.écrire("clic")");')
+  await t.bouton('Exécuter').click()
+  await t.bouton('Commandes').click()
+  const champ = t.page.getByLabel('Commande à essayer')
+  const journal = t.page.getByTestId('journal')
+  await champ.fill('3 + 4')
+  await champ.press('Enter')
+  await expect(journal.locator('.r-reponse')).toContainText('7')
+  await champ.fill('b.définirTexe("Oui")')
+  await champ.press('Enter')
+  await journal.getByRole('button', { name: 'Écrire définirTexte' }).click()
+  await expect(champ).toHaveValue('b.définirTexte("Oui")')
+  await champ.press('Enter')
+  await expect(t.bouton('Oui')).toBeVisible()
+  if (process.env.TANGARA_CAPTURES) await t.page.screenshot(capture('commandes'))
+  // Ce que fait le programme va dans la console, qui le signale.
+  await t.bouton('Oui').click()
+  await expect(t.page.getByLabel('nouveaux messages')).toBeVisible()
+  await expect(journal).not.toContainText('clic')
+  await t.page.getByRole('button', { name: /^Console/ }).click()
+  await expect(journal).toContainText('clic')
+})
+
+test('la hauteur se règle, et la console reste où on lit', async ({ tangara: t }) => {
+  await t.nouveau('int k = 0;\nfor (int i = 0; i < 60; i++) tangara.écrire("ligne " + i);\nm = new Minuteur(); m.définirDélai(100); m.ajouterCommande("k++; tangara.écrire("tic " + k)"); m.démarrer();')
+  await t.bouton('Exécuter').click()
+  const bas = t.page.locator('.bas')
+  const journal = t.page.getByTestId('journal')
+  await expect(journal.getByText('ligne 59')).toBeInViewport()
+  const avant = (await bas.boundingBox())!
+  await t.page.mouse.move(avant.x + 200, avant.y)
+  await t.page.mouse.down()
+  await t.page.mouse.move(avant.x + 200, avant.y - 100, { steps: 4 })
+  await t.page.mouse.up()
+  expect(Math.round((await bas.boundingBox())!.height - avant.height)).toBe(100)
+  await t.page.getByLabel('Hauteur de la console').press('ArrowDown')
+  expect(Math.round((await bas.boundingBox())!.height - avant.height)).toBe(80)
+  await journal.evaluate((e) => (e.scrollTop = 0))
+  await t.page.waitForTimeout(400)
+  expect(await journal.evaluate((e) => e.scrollTop)).toBe(0)
+  await expect(journal).toContainText('tic 8')
+  await journal.evaluate((e) => (e.scrollTop = e.scrollHeight))
+  await expect(journal).toContainText('tic 14')
+  await expect(journal.locator('.rangee').last()).toBeInViewport()
+  await t.bouton('Agrandir').click()
+  expect((await bas.boundingBox())!.height).toBeGreaterThan(avant.height + 100)
+})

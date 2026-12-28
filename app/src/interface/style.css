@@ -113,23 +113,49 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .ligne-erreur { background: #cd17132e; }
 .ligne-attente { background: var(--sel); }
 .rien-ouvert { flex: 1; padding-top: 64px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--mu); }
-.barre-erreur { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px 18px; color: #fff; background: #a9100d; user-select: text; }
-.barre-erreur > div { flex: 1 1 300px; display: flex; flex-direction: column; gap: 3px; line-height: 1.4; }
-.barre-erreur strong { font-size: 17px; }
-.tangara .barre-erreur button { padding: 9px 16px; font-weight: 600; color: #13232a; background: #e6f5f8; }
-.tangara .barre-erreur button:hover { background: #c3e0e9; }
-.bas { flex: 0 0 clamp(160px, 27%, 230px); min-height: 0; display: flex; flex-direction: column; background: var(--side); border-top: 1px solid var(--line); }
-.bas-choix { flex: none; display: flex; gap: 4px; padding: 6px 10px; }
-.pousse { margin-left: auto; }
-.journal { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 8px; user-select: text; }
-.commande { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; }
-.commande > span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
-.commande .alerte { margin-left: 14px; font-weight: 400; }
-.message { padding: 4px 8px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.message.info { color: var(--mu); }
-.message.erreur { color: var(--acx); }
-.ligne-commande { flex: none; display: flex; gap: 8px; padding: 0 10px 10px; }
-.ligne-commande .champ { flex: 1; min-width: 0; height: 38px; }
+.bas { position: relative; container-type: inline-size; flex: 0 1 clamp(200px, 36%, 340px); min-height: 130px; display: flex; flex-direction: column; background: var(--ed); border-top: 1px solid var(--line); }
+.bas.grand { flex-basis: 78%; }
+.poignee { position: absolute; left: 0; right: 0; top: -4px; height: 8px; z-index: 4; cursor: ns-resize; touch-action: none; }
+.poignee:is(:hover, :focus-visible) { background: var(--sky); outline: 0; }
+.bas-choix { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 8px; background: var(--side); border-bottom: 1px solid var(--line); }
+.tangara .bas-choix button { flex: none; height: 30px; padding: 0 10px; display: flex; align-items: center; gap: 6px; }
+.bas-choix .pousse { flex: 1; }
+.bas-choix .champ { flex: 0 1 190px; min-width: 60px; height: 30px; font-size: 14px; }
+.tangara .bas-choix .outil { width: 32px; padding: 0; justify-content: center; color: var(--mu); }
+.nouveau { width: 8px; height: 8px; border-radius: 50%; background: var(--acx); }
+.niveau.erreur { color: var(--acx); }
+.niveau.avertissement { color: var(--f); }
+.journal { flex: 1; min-height: 0; overflow-y: auto; font-size: 14px; line-height: 20px; user-select: text; }
+.tangara .journal > .note { padding: 8px 14px; }
+.rangee { padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); }
+.rangee-ligne { display: flex; align-items: flex-start; gap: 10px; }
+.heure { flex: none; color: var(--mu); }
+.signe { flex: none; height: 20px; padding-top: 2px; }
+.dit { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.r-info, .rangee.passee { color: var(--mu); }
+:is(.r-commande, .r-reponse) .signe { color: var(--sky); }
+.r-erreur:not(.passee) { color: var(--acx); background: #cd171326; box-shadow: inset 3px 0 #cd1713; }
+.r-avertissement { color: var(--f); background: #e0a8001f; box-shadow: inset 3px 0 #e0a800; }
+.tangara button.pli { display: flex; gap: 8px; padding: 0; border-radius: 3px; user-select: text; }
+.pli > svg { flex: none; margin-top: 4px; }
+.pli > span { min-width: 0; }
+.tangara button.pli:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.tangara button.lieu { flex: none; padding: 0 6px; color: var(--sky); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.fois { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; text-align: center; font-weight: 700; color: var(--ed); background: var(--sky); }
+.detail { display: flex; flex-direction: column; gap: 6px; padding: 5px 0 6px 117px; color: var(--tx); overflow-wrap: anywhere; white-space: pre-wrap; }
+.detail p { font: 15px/1.4 'Atkinson Hyperlegible Next', Verdana, sans-serif; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Atkinson Hyperlegible Next', Verdana, sans-serif; }
+.tangara .detail-actions button { min-height: 0; padding: 5px 12px; }
+.tangara .detail-actions .corriger { font-weight: 700; color: #fff; background: var(--ac); }
+.tangara .detail-actions .corriger:hover { background: #a9100d; }
+.faute { text-decoration: underline wavy var(--acx); text-underline-offset: 4px; }
+.ligne-commande { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; color: var(--sky); border-top: 1px solid var(--line); }
+.ligne-commande:focus-within { box-shadow: inset 0 0 0 2px var(--sky); }
+.tangara .ligne-commande input { flex: 1; min-width: 0; height: 38px; padding: 0; font-size: 15px; color: var(--tx); background: transparent; border: 0; outline: 0; user-select: text; }
+.ligne-commande input::placeholder { color: var(--mu); opacity: 1; }
+.tangara .ligne-commande button { height: 30px; padding: 0 14px; }
+@container (max-width: 560px) { .tangara .bas-choix .tout, .bas-choix .champ { display: none; } }
+@container (max-width: 480px) { .heure, .lieu > span { display: none; } .detail { padding-left: 40px; } }
 
 /* Page de démarrage */
 .accueil { flex: 1; min-height: 0; overflow-y: auto; }
@@ -200,7 +226,10 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 
 /* Bas de fenêtre et fenêtres par-dessus */
 .pied { flex: none; min-height: 30px; display: flex; align-items: center; gap: 20px; padding: 0 16px; font-size: 14px; font-weight: 600; color: #0e1a1f; background: #9cc7d5; }
-.pied > :first-child { flex: 1; }
+.pied > [role='status'] { flex: 1; }
+.tangara .pied .compte { display: flex; align-items: center; gap: 5px; height: 24px; margin-left: -8px; padding: 0 8px; font-weight: 600; }
+.pied .compte svg:not(:first-child) { margin-left: 6px; }
+.tangara .pied .compte:hover { background: #0000001f; }
 .pied.en-cours { background: #f3d27a; }
 .pied.en-erreur { color: #fff; background: #a9100d; }
 .fond-boite { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px; }
@@ -223,19 +252,12 @@ body { margin: 0; background: #11191d; overflow: hidden; }
   .cote-titre h2 { font-size: 15px; }
   .tangara .cote-titre .carre { width: 28px; }
   .droite { flex-basis: 28%; min-width: 250px; }
-  .barre-erreur { gap: 6px 10px; padding: 8px 12px; }
-  .barre-erreur > div { flex-basis: 100%; }
 }
 @media (max-height: 620px) {
   .zone-code { min-height: 120px; }
-  .barre-erreur { flex: 0 1 auto; min-height: 60px; overflow-y: auto; font-size: 14px; line-height: 1.3; }
-  .barre-erreur strong { font-size: 15px; }
-  .tangara .barre-erreur button { padding: 4px 10px; }
-  .bas { flex: 0 1 116px; min-height: 84px; }
-  .bas-choix { padding: 3px 8px; }
-  .tangara .bas-choix button { padding: 3px 10px; }
-  .ligne-commande { padding-bottom: 5px; }
-  .ligne-commande .champ { height: 32px; }
+  .bas { flex-basis: 150px; min-height: 110px; }
+  .bas-choix { padding: 2px 8px; }
+  .tangara .ligne-commande input { height: 32px; }
   .activites button { padding: 6px 0 5px; }
 }
 @media (prefers-reduced-motion: reduce) { .personnage, .personnage img, .objet.image { transition: none; } }
@@ -344,3 +366,5 @@ body { margin: 0; background: #11191d; overflow: hidden; }
 .atelier-cadre { order: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .atelier-pied { flex: none; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); }
 .tangara button.centre-texte { justify-content: center; min-height: 44px; font-size: 16px; }
+.tangara button.lien { padding: 0; color: var(--sky); text-decoration: underline; text-underline-offset: 3px; }
+.tangara .fiche-herite { margin-top: 12px; }

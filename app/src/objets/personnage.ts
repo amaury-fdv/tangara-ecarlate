@@ -118,6 +118,10 @@ export class Personnage implements ObjetRognable {
     this.butY += dy
   }
 
+  arrivee() {
+    return { x: this.butX, y: this.butY }
+  }
+
   placer(x: number | null, y: number | null) {
     if (x !== null) this.x = this.butX = x
     if (y !== null) this.y = this.butY = y

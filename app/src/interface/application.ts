@@ -5,6 +5,7 @@ import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, DessinAEnregistrer, Dialogue, ErreurAffichee, EtatMoteur, FichierImage, MessageConsole, Annonce, Demande, Geste } from '../moteur/protocole'
 import { Demo } from './demo'
 import { dessinEnImage, resumerImage } from './feuille'
+import { ajouter, creerEntree, vieillir, type Entree } from './journal'
 import { ecrirePlacement, placements, planifier } from './placement'
 import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Reponse, type Session } from '../principal/pont'
 
@@ -14,9 +15,6 @@ export const FICHE = 'fiche:'
 const ATTENTE_ENREGISTREMENT_MS = 700
 const ATTENTE_MAXIMUM_MS = 3000
 const ATTENTE_NOUVEL_ESSAI_MS = 5000
-const MESSAGES_MAX = 500
-const LETTRES_MAX = 200_000
-const COMMANDES_MAX = 200
 
 /** Place d'un objet à l'écran, et sa taille pour un Cadre. */
 export interface Place {
@@ -38,15 +36,6 @@ export interface Programme extends Fiche {
   enregistrement: Enregistrement
   heure: string | null
   message: string | null
-}
-
-export interface LigneCommande {
-  numero: number
-  genre: 'commande' | 'message' | 'erreur'
-  texte: string
-  /** Pour une commande : ce qui n'a pas marché. */
-  erreur: ErreurAffichee | null
-  reussie: boolean
 }
 
 export interface Etat {
@@ -82,17 +71,27 @@ export interface Etat {
   /** Objet choisi en mode construction, ou point de l'écran dont on lit les coordonnées. */
   choisi: number | null
   point: { x: number; y: number } | null
-  messages: MessageConsole[]
+  /** Ce que le programme écrit, ses avertissements et ses erreurs. Vidé à chaque exécution. */
+  console: Entree[]
   /** Titre choisi par le programme avec tangara.définirTitre. */
   titre: string | null
   /** La petite fenêtre qui attend une réponse. */
   dialogue: Dialogue | null
   /** Vrai si le programme écoute le clavier. */
   clavier: boolean
-  commandes: LigneCommande[]
+  /** Les commandes essayées, et ce qu'elles ont donné. */
+  commandes: Entree[]
   /** Texte en cours d'écriture dans la ligne de commande. */
   commande: string
-  bas: 'commandes' | 'messages'
+  bas: 'console' | 'commandes'
+  /** Vrai si la console a reçu quelque chose pendant qu'on regardait les commandes. */
+  nouveau: boolean
+  filtre: 'tout' | 'erreur' | 'avertissement'
+  cherche: string
+  /** Lignes ouvertes ou repliées par l'élève. */
+  plis: Record<number, boolean>
+  /** Hauteur choisie en tirant le bord du haut, en pixels. */
+  hauteurBas: number | null
   recherche: null | 'tout' | 'programmes'
   renommage: string | null
   avis: string | null
@@ -113,6 +112,8 @@ export interface Editeur {
   retenir(): void
   /** Met le curseur dans le code dès qu'il est affiché, puis y écrit les lettres retenues. */
   viser(): void
+  /** Met le curseur au début de cette ligne. */
+  montrerLigne(chemin: string, ligne: number): void
   nePlusViser(): void
 }
 
@@ -125,7 +126,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: b
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
-  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, messages: [], commandes: [], commande: '', bas: 'commandes',
+  reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null,
   recherche: null, renommage: null, avis: null, etapesFaites: [],
 }
 
@@ -180,7 +181,11 @@ export class Application {
   private ecranDe: string | null = null
   /** Démos modifiées par l'élève, gardées tant que leur onglet est ouvert. */
   private readonly demos = new Map<string, string>()
-  private messagesPourCommandes = false
+  /** Le programme dont la console montre les messages. */
+  private cheminConsole: string | null = null
+  /** Vrai tant que ce programme n'a pas changé depuis qu'il a été lancé. */
+  private intact = false
+  private enRetouche = false
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
   private dernierPlacement = 0
@@ -363,6 +368,9 @@ export class Application {
     if (!programme || programme.contenu === contenu) return
     this.changerProgramme(chemin, { contenu, enregistrement: 'attente' })
     if (this.etat.erreur?.chemin === chemin) this.changer({ erreur: null, dit: 'Prêt' })
+    if (chemin === this.cheminConsole && !this.enRetouche) this.intact = false
+    const console = vieillir(this.etat.console, chemin)
+    if (console !== this.etat.console) this.changer({ console })
     if (this.etat.reprise) this.changer({ reprise: null })
     this.prevoirEnregistrement(chemin)
   }
@@ -450,7 +458,9 @@ export class Application {
       onglets: this.etat.onglets.map(suivre), recents: this.etat.recents.map(suivre),
       actif: this.etat.actif && suivre(this.etat.actif), reprise: this.etat.reprise && suivre(this.etat.reprise),
       erreur: this.etat.erreur && { ...this.etat.erreur, chemin: suivre(this.etat.erreur.chemin) },
+      console: this.etat.console.map((e) => (e.chemin === avant ? { ...e, chemin: apres.chemin } : e)),
     })
+    if (this.cheminConsole === avant) this.cheminConsole = apres.chemin
     if (this.cheminLance === avant) this.cheminLance = apres.chemin
     if (this.ecranDe === avant) this.ecranDe = apres.chemin
   }
@@ -463,7 +473,7 @@ export class Application {
       if (this.programmeActif) this.ecranDe = this.programmeActif.chemin
       // Lire une fiche ne dérange pas le programme : seul un autre programme a besoin de l'écran.
       if (this.etat.programmes[chemin]) {
-        if (chemin !== this.ecranDe) this.viderEcran()
+        if (chemin !== this.ecranDe) this.viderEcran(this.etat.erreur)
         this.ecranDe = chemin
       } else if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
     }
@@ -621,7 +631,9 @@ export class Application {
       analyser(programme.contenu)
     } catch (erreur) {
       const affichee = versErreurAffichee(erreur, programme.contenu)
-      return this.changer({ plein: this.etat.plein && 'code', erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée sous ton programme, puis exporte-le.' })
+      const entree = creerEntree(++this.compteur, { genre: 'erreur', texte: affichee.titre, aide: affichee.aide, ligne: affichee.ligne, erreur: affichee, dans: 'programme' }, { chemin: programme.chemin })
+      this.montrerConsole({ console: ajouter(this.etat.console, [entree]) })
+      return this.changer({ plein: this.etat.plein && 'code', erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
     }
     const reponse = await this.pont.exporter(programme.nom, programme.contenu, programme.dossier)
     if (reponse) this.changer({ avis: reponse.ok ? `${reponse.valeur.nom} est prêt. Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` : reponse.message })
@@ -703,11 +715,12 @@ export class Application {
     const programme = this.programmeActif
     if (!programme) return
     this.programmeLance = ++this.compteur
-    this.cheminLance = programme.chemin
-    this.messagesPourCommandes = false
+    this.cheminLance = this.cheminConsole = programme.chemin
+    this.intact = true
     this.silencieux = false
     this.retouches = []
-    this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, messages: [], reprise: null, dit: 'Exécution en cours' })
+    this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, reprise: null, dit: 'Exécution en cours' })
+    this.montrerConsole({ console: [creerEntree(++this.compteur, { genre: 'info', texte: `Exécution de ${programme.nom}` })], plis: {} })
     this.images.clear()
     this.dossierLance = programme.dossier
     this.moteur.demander({ genre: 'executer', source: programme.contenu, numero: this.programmeLance, images: this.programmeLance })
@@ -730,8 +743,7 @@ export class Application {
     const texte = source.trim()
     if (!texte) return
     const numero = ++this.compteur
-    this.messagesPourCommandes = true
-    this.ajouterLignes([{ numero, genre: 'commande', texte, erreur: null, reussie: false }])
+    this.changer({ commandes: ajouter(this.etat.commandes, [this.commande(numero, texte)]) })
     this.changer({ bas: 'commandes', commande: '' })
     this.dossierLance = this.programmeActif?.dossier ?? this.dossierLance
     this.moteur.demander({ genre: 'commande', source: texte, numero, images: numero })
@@ -748,12 +760,13 @@ export class Application {
     this.viderEcran()
   }
 
-  private viderEcran() {
+  /** Ouvrir un autre programme garde l'erreur du premier : la console la montre encore. */
+  private viderEcran(erreur: Etat['erreur'] = null) {
     this.programmeLance = ++this.compteur
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur: null, scene: [], dialogue: null, clavier: false, titre: null, messages: [], dit: 'Prêt' })
+    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Prêt' })
   }
 
   // ----- Mode construction -----
@@ -800,7 +813,7 @@ export class Application {
     const derniere = this.etat.commandes.at(-1)
     const suite = auClavier && nouvelles.length === 1 && derniere?.texte.startsWith(`${nom}.${nouvelles[0]!.commande}(`)
     if (suite) this.changer({ commandes: this.etat.commandes.slice(0, -1) })
-    this.ajouterLignes(nouvelles.map((p) => ({ numero: ++this.compteur, genre: 'commande', texte: ecrirePlacement(nom, p), erreur: null, reussie: true })))
+    this.changer({ commandes: ajouter(this.etat.commandes, nouvelles.map((p) => this.commande(++this.compteur, ecrirePlacement(nom, p), true))) })
   }
 
   ajouterCadre() {
@@ -819,7 +832,9 @@ export class Application {
     const { modifications } = planifier(programme.contenu, dessin)
     if (modifications.length === 0) return
     if (this.cheminLance === programme.chemin) this.retoucher(programme.contenu, modifications)
+    this.enRetouche = true
     this.editeur?.modifier(programme.chemin, modifications)
+    this.enRetouche = false
     this.changer({ dit: 'Position écrite dans le programme' })
   }
 
@@ -847,56 +862,107 @@ export class Application {
         this.choisir(nouveau.id)
       }
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
-      if (messages.length) this.ajouterMessages(messages)
+      if (messages.length) this.noter(messages)
     } else if (annonce.genre === 'masque') void this.lireMasque(this.moteur, annonce)
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'finProgramme') {
       if (annonce.numero !== this.programmeLance || this.cheminLance === null) return
-      const erreur = annonce.erreur && { ...annonce.erreur, ligne: this.ligneActuelle(annonce.erreur.ligne), debut: this.positionActuelle(annonce.erreur.debut), fin: this.positionActuelle(annonce.erreur.fin) }
-      if (erreur?.correctif && this.retouches.length) erreur.correctif = { ...erreur.correctif, debut: this.positionActuelle(erreur.correctif.debut), fin: this.positionActuelle(erreur.correctif.fin) }
+      const erreur = annonce.erreur && this.erreurActuelle(annonce.erreur)
       this.changer({ marche: 'repos', ligne: null, dit: erreur ? `Erreur à la ligne ${erreur.ligne}` : 'Programme terminé', erreur: erreur && { ...erreur, chemin: this.cheminLance } })
       this.cheminLance = null
+      // L'élève qui écrit une commande n'est pas interrompu : la barre du bas et l'onglet lui montrent l'erreur.
+      if (erreur && !this.etat.commande) this.montrerConsole()
     } else if (annonce.genre === 'finCommande') {
       const { numero, erreur } = annonce
-      this.changer({ commandes: this.etat.commandes.map((c) => (c.genre === 'commande' && c.numero === numero ? { ...c, erreur, reussie: !erreur } : c)) })
-      const ratee = erreur && this.etat.commandes.find((c) => c.genre === 'commande' && c.numero === numero)
+      this.changer({ commandes: this.etat.commandes.map((c) => (c.id === numero ? { ...c, reussie: !erreur } : c)) })
+      const ratee = erreur && this.etat.commandes.find((c) => c.id === numero)
       // On rend la commande ratée pour que l'élève la corrige au lieu de tout retaper.
       if (ratee && !this.etat.commande) this.changer({ commande: ratee.texte })
     }
   }
 
-  private ajouterMessages(messages: MessageConsole[]) {
-    this.changer({ messages: garderFin([...this.etat.messages, ...messages], MESSAGES_MAX) })
-    if (this.messagesPourCommandes) this.ajouterLignes(messages.map((m) => ({ numero: ++this.compteur, genre: m.genre === 'erreur' ? 'erreur' : 'message', texte: m.texte, erreur: null, reussie: true })))
-    else if (messages.some((m) => m.genre === 'message')) this.changer({ bas: 'messages' })
+  private erreurActuelle(erreur: ErreurAffichee): ErreurAffichee {
+    const { correctif } = erreur
+    return {
+      ...erreur, ligne: this.ligneActuelle(erreur.ligne), debut: this.positionActuelle(erreur.debut), fin: this.positionActuelle(erreur.fin),
+      correctif: correctif && { ...correctif, debut: this.positionActuelle(correctif.debut), fin: this.positionActuelle(correctif.fin) },
+    }
   }
 
-  private ajouterLignes(lignes: LigneCommande[]) {
-    this.changer({ commandes: garderFin([...this.etat.commandes, ...lignes], COMMANDES_MAX) })
+  // ----- Console et commandes -----
+
+  private commande = (numero: number, texte: string, reussie = false) => creerEntree(numero, { genre: 'commande', texte, essai: numero }, { reussie })
+
+  /** Range chaque message : les commandes essayées d'un côté, le programme de l'autre. */
+  private noter(messages: MessageConsole[]) {
+    const entrees = messages.map((m) => {
+      const erreur = m.erreur && m.dans === 'programme' ? this.erreurActuelle(m.erreur) : m.erreur
+      return creerEntree(++this.compteur, { ...m, ...(erreur ? { erreur } : {}) }, {
+        ...(m.ligne ? { chemin: this.cheminConsole, ligne: this.ligneActuelle(m.ligne) } : {}),
+        // Le programme a changé pendant qu'il tournait : cette erreur parle de l'ancien.
+        passee: m.genre === 'erreur' && m.essai === undefined && !this.intact && this.cheminConsole !== null,
+      })
+    })
+    const essais = entrees.filter((e) => e.essai !== null)
+    const autres = entrees.filter((e) => e.essai === null)
+    if (essais.length) this.changer({ commandes: ajouter(this.etat.commandes, essais) })
+    if (autres.length) this.changer({ console: ajouter(this.etat.console, autres), nouveau: this.etat.bas !== 'console' })
+  }
+
+  montrerConsole(changement: Partial<Etat> = {}) {
+    this.changer({ bas: 'console', nouveau: false, ...changement })
+  }
+
+  /** Depuis la barre du bas, où que l'on soit. */
+  async ouvrirConsole() {
+    if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
+    if (!this.programmeActif) {
+      const chemin = this.cheminConsole ?? this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o])
+      if (chemin) await this.ouvrir(chemin)
+    }
+    this.montrerConsole({ filtre: 'tout', cherche: '' })
+  }
+
+  /** Ouvre le fichier d'une ligne de la console, à l'endroit dont elle parle. */
+  async allerA({ chemin, ligne }: Entree) {
+    if (!chemin || !ligne) return
+    if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
+    await this.ouvrir(chemin)
+    if (this.etat.programmes[chemin]) this.editeur?.montrerLigne(chemin, ligne)
+  }
+
+  peutCorriger = (e: Entree) => !!e.erreur?.correctif && !e.passee && (e.dans === 'commande' || (e.dans === 'programme' && !!e.chemin && !!this.etat.programmes[e.chemin]))
+
+  /** Applique la correction proposée sous l'erreur. */
+  async corriger(entree: Entree) {
+    const correctif = entree.erreur?.correctif
+    if (!correctif || !this.peutCorriger(entree)) return
+    if (entree.dans === 'commande') {
+      const commande = this.etat.commandes.find((c) => c.id === entree.essai)?.texte
+      if (commande !== undefined) this.preparer(commande.slice(0, correctif.debut) + correctif.texte + commande.slice(correctif.fin))
+      return
+    }
+    await this.ouvrir(entree.chemin!)
+    this.editeur?.modifier(entree.chemin!, [correctif])
+    this.changer({ erreur: null, dit: 'Corrigé : tu peux exécuter à nouveau' })
+  }
+
+  viderBas() {
+    this.changer(this.etat.bas === 'console' ? { console: [], plis: {} } : { commandes: [] })
   }
 
   /** `seul` : le programme s'est arrêté de lui-même, sans que l'élève l'ait demandé. */
   private moteurPerdu(seul: boolean) {
     this.dernierPlacement = 0
     this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
-    if (seul) this.ajouterMessages([{ genre: 'erreur', texte: 'Ce programme a demandé trop de mémoire : Tangara l\'a arrêté. Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
-    if (seul && !this.messagesPourCommandes) this.changer({ bas: 'messages' })
+    if (seul) {
+      this.noter([{ genre: 'erreur', texte: 'ce programme a demandé trop de mémoire : Tangara l\'a arrêté', aide: 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
+      this.montrerConsole()
+    }
     this.cheminLance = null
   }
 
-  viderBas() {
-    this.changer(this.etat.bas === 'commandes' ? { commandes: [] } : { messages: [] })
-  }
-
   // ----- Aide à l'écriture -----
-
-  /** Applique la correction proposée sous l'erreur. */
-  corriger() {
-    const { erreur } = this.etat
-    if (!erreur?.correctif) return
-    this.editeur?.modifier(erreur.chemin, [erreur.correctif])
-    this.changer({ erreur: null, dit: 'Corrigé : tu peux exécuter à nouveau' })
-  }
 
   /** Écrit la commande qui montre cette image. */
   async insererImage(image: Fiche) {
@@ -973,10 +1039,3 @@ export function cheminVers(racine: Dossier, dossier: string): string[] | null {
 }
 
 const ficheDe = (chemin: string | null) => (chemin?.startsWith(FICHE) ? ficheParNom(chemin.slice(FICHE.length)) : undefined)
-
-/** Garde les dernières lignes, sans dépasser un nombre de lignes ni une longueur totale : l'interface doit rester rapide. */
-function garderFin<T extends { texte: string }>(lignes: T[], maximum: number): T[] {
-  let lettres = 0
-  const debut = lignes.findLastIndex((l) => (lettres += l.texte.length) > LETTRES_MAX)
-  return lignes.slice(Math.max(debut + 1, lignes.length - maximum))
-}

@@ -5,6 +5,8 @@ import { analyserJetons, type Jeton } from './lexeur'
 export interface OptionsAnalyse {
   /** Accepte une dernière commande sans point-virgule (ligne de commande, boutons). */
   pointVirguleFinalFacultatif?: boolean
+  /** Accepte une valeur seule à la fin, comme « 3 + 4 » : la console la montre. */
+  valeursPermises?: boolean
 }
 
 const TYPES_SIMPLES = new Set(['int', 'long', 'short', 'byte', 'float', 'double', 'boolean', 'char', 'void'])
@@ -112,6 +114,7 @@ class Analyseur {
 
   private verifierUtile(expression: Expression) {
     if (['appel', 'affectation', 'increment', 'nouveau'].includes(expression.genre)) return
+    if (this.options.valeursPermises && expression.genre !== 'champ' && this.jeton.genre === 'fin') return
     if (this.jeton.genre === 'texte' && expression.genre !== 'texte') {
       const texte = this.source.slice(this.jeton.debut, this.jeton.fin)
       const nom = this.source.slice(expression.debut, expression.fin)

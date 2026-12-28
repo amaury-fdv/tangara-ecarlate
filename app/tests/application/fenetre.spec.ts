@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, test } from './aide'
 
 test('plein écran : les deux vues, puis Échap', async ({ tangara: t }) => {
@@ -44,7 +45,10 @@ test('sur un petit écran, le programme reste visible sous une erreur', async ({
   await expect.poll(() => t.page.evaluate(() => innerHeight)).toBe(464)
   await t.nouveau('minou = new Personnage("chat");\nminou.avence(100);')
   await t.bouton('Exécuter').click()
-  await expect(t.page.locator('.barre-erreur')).toContainText('Ligne 2')
+  await expect(t.page.locator('.r-erreur')).toContainText('avence')
   expect((await t.page.getByTestId('editeur').boundingBox())!.height).toBeGreaterThan(119)
+  await expect(t.page.getByRole('button', { name: 'sans-titre.tgr:2' })).toBeInViewport({ ratio: 1 })
+  if (process.env.TANGARA_CAPTURES) await t.page.screenshot({ path: join(process.env.TANGARA_CAPTURES, 'console-petite.png') })
+  await t.bouton('Commandes').click()
   await expect(t.bouton('Essayer')).toBeInViewport({ ratio: 1 })
 })

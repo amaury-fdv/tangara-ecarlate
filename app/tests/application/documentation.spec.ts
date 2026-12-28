@@ -30,7 +30,7 @@ test('lire une fiche, essayer sa démo, et retrouver son programme intact', asyn
   await expect(fiche.getByRole('status')).toContainText('Ligne 2')
   await t.bouton('sans-titre.tgr').click()
   await expect(t.page.locator('[data-nom=rex]')).toBeVisible()
-  await expect(t.page.locator('.barre-erreur')).toBeHidden()
+  await expect(t.page.locator('.r-erreur')).toBeHidden()
   await t.bouton('Personnage').click()
   await expect(code).toHaveValue(/avence/)
   await t.bouton('Remettre l\'exemple').click()

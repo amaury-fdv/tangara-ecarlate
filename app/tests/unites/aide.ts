@@ -1,11 +1,13 @@
 import { Moteur } from '../../src/moteur/moteur'
 import { IMAGES_DEMO } from '../../src/aide/images'
-import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur } from '../../src/moteur/protocole'
+import type { Annonce, Demande, Dessin, DessinAEnregistrer, ErreurAffichee, EtatMoteur, MessageConsole } from '../../src/moteur/protocole'
 
 /** Moteur avec une horloge simulée : les attentes ne ralentissent pas les tests. */
 export class Banc {
   temps = 0
   messages: string[] = []
+  /** Les mêmes, avec les avertissements et tous les détails. */
+  journal: MessageConsole[] = []
   erreurs: ErreurAffichee[] = []
   fins: { numero: number; erreur: ErreurAffichee | null }[] = []
   scene: Dessin[] = []
@@ -42,7 +44,8 @@ export class Banc {
     else if (a.genre === 'image') {
       this.images++
       this.ligne = a.ligne
-      this.messages.push(...a.messages.map((m) => m.texte).filter((t) => t !== 'Programme terminé.'))
+      this.journal.push(...a.messages)
+      this.messages.push(...a.messages.filter((m) => m.genre !== 'avertissement' && !m.texte.startsWith('Programme terminé')).map((m) => m.texte))
       if (a.scene) this.scene = a.scene
       if (a.dialogue && a.dialogue.id !== this.dialogue) this.dialogues.push(a.dialogue.texte)
       this.dialogue = a.dialogue?.id ?? null
