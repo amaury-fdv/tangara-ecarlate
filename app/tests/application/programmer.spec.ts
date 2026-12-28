@@ -14,6 +14,22 @@ test('écrire un programme avec l\'aide, puis l\'exécuter', async ({ tangara: t
   await expect(t.page.getByRole('contentinfo')).toContainText('Programme terminé')
 })
 
+test('la liste de suggestions s\'ouvre même si Monaco l\'oublie', async ({ tangara: t }) => {
+  await t.nouveau('minou = new Personnage("chat");\n')
+  // Monaco se croit au milieu d'une lettre composée : il n'ouvre plus la liste pendant la frappe.
+  await t.page.evaluate(() => {
+    const zone = document.querySelector('.native-edit-context') as Element & { editContext: EventTarget }
+    zone.editContext.dispatchEvent(new CompositionEvent('compositionstart'))
+  })
+  await t.page.keyboard.type('minou.')
+  const suggestions = t.page.locator('.suggest-widget.visible')
+  await expect(suggestions).toContainText('avancer')
+  await t.page.keyboard.press('Escape')
+  await expect(suggestions).toBeHidden()
+  await t.page.keyboard.type('def')
+  await expect(suggestions).toContainText('définirPosition')
+})
+
 test('une erreur montre la ligne et se corrige d\'un clic', async ({ tangara: t }) => {
   await t.nouveau('rex = new Personnage("chien");\nrex.avencer(120);')
   await t.bouton('Exécuter').click()

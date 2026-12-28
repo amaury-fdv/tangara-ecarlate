@@ -66,10 +66,12 @@ function useRaccourcis(app: Application) {
 }
 
 function raccourci(app: Application, e: KeyboardEvent): (() => unknown) | null {
+  if (e.key === 'F1') return () => app.montrerAide()
   if (e.key === 'F11') return () => app.passerEnPlein(app.etat.plein ? null : 'code')
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null
   switch (e.key.toLowerCase()) {
-    case 'enter': return () => app.executer()
+    // Dans une fiche, cette touche lance la démo.
+    case 'enter': return app.programmeActif && (() => app.executer())
     case 's': return () => app.toutEnregistrer()
     case 'n': return () => app.nouveau()
     case 'o': return () => app.ouvrirDossier()
@@ -89,7 +91,7 @@ function Pied() {
   const lignes = programme ? programme.contenu.split('\n').length : 0
   const enregistrement = programme && { echec: `Pas enregistré : ${programme.message}`, attente: 'Enregistrement…', enregistre: programme.heure ? `Enregistré à ${programme.heure}` : programme.surDisque ? 'Enregistré' : '' }[programme.enregistrement]
   return (
-    <footer className={`pied ${erreur || programme?.enregistrement === 'echec' ? 'en-erreur' : marche !== 'repos' ? 'en-cours' : ''}`}>
+    <footer className={`pied ${programme && (erreur || programme.enregistrement === 'echec') ? 'en-erreur' : marche !== 'repos' ? 'en-cours' : ''}`}>
       <span role="status">{texte}</span>
       {programme && <span data-testid="enregistrement">{enregistrement}</span>}
       {programme && <span>{lignes} ligne{lignes > 1 ? 's' : ''}</span>}

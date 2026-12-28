@@ -61,7 +61,13 @@ class Ecran extends JPanel {
   void montrer(List<Dessin> dessins) {
     this.dessins = dessins;
     partie = new Rectangle2D.Double(0, 0, LARGEUR, HAUTEUR);
-    for (Dessin d : dessins) if (d instanceof Dessin.Cadre) partie = new Rectangle2D.Double(d.x, d.y, d.largeur, d.hauteur);
+    // Comme dans l'ancien Tangara, le plus grand Cadre décide.
+    double plusGrand = 0;
+    for (Dessin d : dessins) {
+      if (!(d instanceof Dessin.Cadre) || d.largeur * d.hauteur <= plusGrand) continue;
+      plusGrand = d.largeur * d.hauteur;
+      partie = new Rectangle2D.Double(d.x, d.y, d.largeur, d.hauteur);
+    }
     repaint();
   }
 

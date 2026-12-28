@@ -514,17 +514,21 @@ export class Interprete {
     if (!estObjet(cible)) {
       throw new ErreurTangara(`${nomDuGenre(cible)} n'a pas de commandes`, 'Le point s\'utilise après un objet, comme personnage.avancer(100).', e)
     }
-    const commandes = cible.classe.commandes.filter((c) => sansAccents(c.nom) === e.nom)
-    if (commandes.length === 0) {
-      throw this.nomInconnu(e.nom, e.zoneNom, `${cible.classe.nom} ne connaît pas ${this.joli(e.nom)}`, cible.classe.commandes.map((c) => c.nom))
-    }
-    const { signature, valeurs: natives } = this.a(e, () => choisirSignature(commandes, valeurs))
-    const resultat = this.a(e, () => (commandes[signature] as Commande).executer(cible, natives))
+    const resultat = this.concernant(cible.classe.nom, () => this.commander(cible, e, valeurs))
     if (resultat instanceof Attente) {
       yield resultat
       return undefined
     }
     return resultat as Valeur | undefined
+  }
+
+  private commander(cible: Objet, e: ExpressionDe<'appel'>, valeurs: Valeur[]): unknown {
+    const commandes = cible.classe.commandes.filter((c) => sansAccents(c.nom) === e.nom)
+    if (commandes.length === 0) {
+      throw this.nomInconnu(e.nom, e.zoneNom, `${cible.classe.nom} ne connaît pas ${this.joli(e.nom)}`, cible.classe.commandes.map((c) => c.nom))
+    }
+    const { signature, valeurs: natives } = this.a(e, () => choisirSignature(commandes, valeurs))
+    return this.a(e, () => (commandes[signature] as Commande).executer(cible, natives))
   }
 
   private *appelFonction(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
@@ -577,6 +581,16 @@ export class Interprete {
   private objetVide(e: Expression): ErreurTangara {
     const nom = e.genre === 'nom' ? e.nom : 'cet objet'
     return new ErreurTangara(`${nom} est vide`, 'Donne-lui un objet avec new avant de l\'utiliser.', e)
+  }
+
+  /** Exécute une action et, en cas d'erreur, note l'objet concerné. */
+  private concernant<T>(objet: string, action: () => T): T {
+    try {
+      return action()
+    } catch (erreur) {
+      if (erreur instanceof ErreurTangara) erreur.objet ??= objet
+      throw erreur
+    }
   }
 
   /** Exécute une action et, en cas d'erreur, indique l'endroit du programme concerné. */

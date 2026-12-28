@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FICHES } from '../../aide/fiches'
 import { sansAccents } from '../../langage'
 import { OBJETS } from '../../objets'
 import { useApplication, useEtat } from './commun'
@@ -44,6 +45,7 @@ function Palette({ fermer }: { fermer: () => void }) {
     { nom: 'Page de démarrage', genre: 'Action', faire: () => app.montrerBienvenue() },
     ...fichiers.map((f) => ({ nom: f.nom, genre: f.dossier === racine?.chemin ? 'Fichier' : `Fichier dans ${f.dossier.split(/[\\/]/).at(-1)}`, faire: () => app.ouvrir(f.chemin) })),
     ...OBJETS.map(({ classe }) => ({ nom: classe.nom, genre: 'Objet à ajouter', faire: () => app.inserer(`${classe.nom.toLowerCase()} = ${classe.constructeurs[0]!.exemple}`) })),
+    ...FICHES.map((f) => ({ nom: f.nom, genre: 'Documentation', faire: () => app.ouvrirFiche(f.nom) })),
   ].filter((r) => net(`${r.nom} ${r.genre}`).includes(net(texte.trim()))).slice(0, 12)
   const sel = Math.min(choix, resultats.length - 1)
   const lancer = (n: number) => {

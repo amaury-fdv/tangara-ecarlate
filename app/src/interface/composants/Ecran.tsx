@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin } from '../../moteur/protocole'
 import { SQUELETTES } from '../../objets/personnage'
 import { Icone, nomDuGenre, Oiseau, useApplication, useEtat } from './commun'
@@ -13,6 +13,7 @@ export function PanneauEcran() {
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
+  const zone = useRef<HTMLDivElement>(null)
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
   return (
     <aside className={`droite ${plein ? `plein-${plein}` : ''} ${construction ? 'construit' : ''}`} aria-label="Écran">
@@ -23,32 +24,36 @@ export function PanneauEcran() {
           <button className="carre discret" aria-label="Écran seul en plein écran" title="Écran seul en plein écran" onClick={() => app.passerEnPlein('ecran')}><Icone nom="plein" trait={2} /></button>
         </div>
       )}
-      <Scene scene={scene} glisse={glisse} setGlisse={setGlisse} />
+      <div className="plateau">
+        {construction && <Regles />}
+        <Scene scene={scene} cliquer={app.cliquer} fond={!construction && scene.length === 0 && <SceneVide />} zone={zone}>
+          {construction && <Prises scene={scene} zone={zone} glisse={glisse} setGlisse={setGlisse} />}
+        </Scene>
+      </div>
       {construction ? <Atelier scene={scene} /> : plein !== 'ecran' && <ObjetsPresents />}
     </aside>
   )
 }
 
 /** L'écran mesure toujours 640 sur 480, puis il est agrandi pour remplir la place. */
-function Scene({ scene, glisse, setGlisse }: { scene: Dessin[]; glisse: Glisse | null; setGlisse: (g: Glisse | null) => void }) {
-  const construction = useEtat((e) => e.construction)
-  const cadre = useRef<HTMLDivElement>(null)
+export function Scene({ scene, cliquer, fond, zone, children }: { scene: Dessin[]; cliquer: (objet: number) => void; fond?: ReactNode; zone?: RefObject<HTMLDivElement | null>; children?: ReactNode }) {
+  const propre = useRef<HTMLDivElement>(null)
+  const cadre = zone ?? propre
   const [echelle, setEchelle] = useState(1)
   useEffect(() => {
     const mesure = new ResizeObserver(([entree]) => entree && setEchelle(entree.contentRect.width / LARGEUR_ECRAN))
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
-  }, [])
-  const ecran = (
+  }, [cadre])
+  return (
     <div ref={cadre} className="scene" data-testid="scene">
-      {scene.length === 0 && !construction && <SceneVide />}
+      {fond}
       <div className="scene-objets" style={{ width: LARGEUR_ECRAN, height: HAUTEUR_ECRAN, transform: `scale(${echelle})` }}>
-        {scene.map((d) => <ObjetDessine key={d.id} dessin={d} />)}
+        {scene.map((d) => <ObjetDessine key={d.id} dessin={d} cliquer={cliquer} />)}
       </div>
-      {construction && <Prises scene={scene} zone={cadre} glisse={glisse} setGlisse={setGlisse} />}
+      {children}
     </div>
   )
-  return <div className="plateau">{construction && <Regles />}{ecran}</div>
 }
 
 function SceneVide() {
@@ -60,14 +65,13 @@ function SceneVide() {
   )
 }
 
-function ObjetDessine({ dessin: d }: { dessin: Dessin }) {
-  const app = useApplication()
+function ObjetDessine({ dessin: d, cliquer }: { dessin: Dessin; cliquer: (objet: number) => void }) {
   const place: CSSProperties = { width: d.largeur, height: d.hauteur, transform: `translate(${d.x}px, ${d.y}px)` }
   if (d.genre === 'personnage') return <Personnage d={d} place={place} />
   if (d.genre === 'cadre') return <div className="objet cadre" data-nom={d.nom} style={{ ...place, background: d.couleur ?? undefined }} />
-  if (d.genre === 'texte') return <div className="objet texte" data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => app.cliquer(d.id)}>{d.texte}</div>
+  if (d.genre === 'texte') return <div className="objet texte" data-nom={d.nom} style={{ ...place, fontSize: d.tailleTexte, color: d.couleur }} onClick={() => cliquer(d.id)}>{d.texte}</div>
   return (
-    <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={() => app.cliquer(d.id)}>
+    <button className="objet bouton" data-nom={d.nom} disabled={!d.actif} style={{ ...place, fontSize: d.tailleTexte, ...(d.couleur ? { background: d.couleur, color: encreSur(d.couleur) } : {}) }} onClick={() => cliquer(d.id)}>
       {d.texte}
     </button>
   )

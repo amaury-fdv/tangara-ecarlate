@@ -1,8 +1,10 @@
-import { analyser, ErreurTangara } from '../../langage'
+import { suggerer } from '../../aide/suggestions'
+import { analyser, ErreurTangara, sansAccents } from '../../langage'
 import type { Application, Editeur, Modification, Programme } from '../application'
 import { LANGAGE, monaco } from './monaco'
 
 const ATTENTE_SOULIGNAGE_MS = 600
+const ATTENTE_SUGGESTIONS_MS = 250
 
 interface Page {
   modele: monaco.editor.ITextModel
@@ -17,6 +19,7 @@ export class EditeurMonaco implements Editeur {
   private readonly pages = new Map<number, Page>()
   private courant: number | null = null
   private soulignage: ReturnType<typeof setTimeout> | undefined
+  private rappel: ReturnType<typeof setTimeout> | undefined
   private readonly desabonner: () => void
 
   constructor(element: HTMLElement, app: Application) {
@@ -29,7 +32,11 @@ export class EditeurMonaco implements Editeur {
       overviewRulerLanes: 0, hideCursorInOverviewRuler: true, scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, alwaysConsumeMouseWheel: false }, ariaLabel: 'Code du programme', links: false,
     })
     this.marques = this.vue.createDecorationsCollection()
-    this.vue.onDidChangeModelContent(() => this.frappe())
+    this.vue.onDidChangeModelContent((e) => {
+      this.frappe()
+      this.verifierSuggestions(e)
+    })
+    this.vue.onKeyDown((e) => e.keyCode === monaco.KeyCode.Escape && clearTimeout(this.rappel))
     this.desabonner = app.abonner(() => this.suivre())
     app.editeur = this
     this.suivre()
@@ -38,6 +45,8 @@ export class EditeurMonaco implements Editeur {
 
   fermer() {
     this.desabonner()
+    clearTimeout(this.rappel)
+    clearTimeout(this.soulignage)
     this.app.editeur = null
     clearTimeout(this.soulignage)
     this.vue.dispose()
@@ -157,6 +166,26 @@ export class EditeurMonaco implements Editeur {
     if (!modele || !programmeActif || this.pages.get(programmeActif.id)?.modele !== modele) return
     this.app.modifie(programmeActif.chemin, modele.getValue())
     this.prevoirSoulignage()
+  }
+
+  /**
+   * Sous Windows, il arrive que Monaco n'ouvre pas la liste de lui-même après un point, puis plus du tout.
+   * Si elle n'est pas là un instant après la frappe, on l'ouvre comme le ferait Ctrl+Espace.
+   */
+  private verifierSuggestions(e: monaco.editor.IModelContentChangedEvent) {
+    clearTimeout(this.rappel)
+    if (e.isFlush || e.isUndoing || e.isRedoing || !this.app.etat.reglages.aide || !/^[\p{L}_.]$/u.test(e.changes[0]?.text ?? '')) return
+    this.rappel = setTimeout(() => {
+      const modele = this.vue.getModel()
+      const place = this.vue.getPosition()
+      if (!modele || !place || !this.vue.hasTextFocus() || this.vue.getContainerDomNode().querySelector('.suggest-widget.visible')) return
+      const avant = modele.getLineContent(place.lineNumber).slice(0, place.column - 1)
+      const debut = /\.\s*([\p{L}\d_]*)$/u.exec(avant)?.[1]
+      if (debut === undefined) return
+      const cle = sansAccents(debut.toLowerCase())
+      const possibles = suggerer(modele.getValue(), modele.getOffsetAt(place)).filter((s) => sansAccents(s.nom.toLowerCase()).startsWith(cle) && s.nom !== debut)
+      if (possibles.length > 0) this.vue.trigger('rappel', 'editor.action.triggerSuggest', { auto: true })
+    }, ATTENTE_SUGGESTIONS_MS)
   }
 
   /** Souligne une faute d'écriture quand l'élève s'arrête, sans rien exécuter. */

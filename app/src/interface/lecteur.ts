@@ -27,6 +27,12 @@ export class Lecteur {
     this.minuterie = setTimeout(() => this.remplacer(), DELAI_ARRET_MS)
   }
 
+  fermer() {
+    clearTimeout(this.minuterie)
+    this.fil.onmessage = this.fil.onerror = null
+    this.fil.terminate()
+  }
+
   private creer(): Worker {
     const fil = new Travailleur()
     fil.onmessage = ({ data }: MessageEvent<Annonce>) => {

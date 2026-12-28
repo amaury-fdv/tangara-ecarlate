@@ -1,10 +1,14 @@
-import { analyser } from '../langage'
+import { ficheParNom, type PageAide } from '../aide/fiches'
+import { analyser, sansAccents } from '../langage'
 import { versErreurAffichee } from '../moteur/moteur'
 import type { Dessin, ErreurAffichee, EtatMoteur, MessageConsole, Annonce, Demande } from '../moteur/protocole'
+import { Demo } from './demo'
 import { ecrirePlacement, placements, planifier } from './placement'
 import { estImage, REGLAGES_DEPART, type Dossier, type Fiche, type Fichier, type Image, type Pont, type Reglages, type Session } from '../principal/pont'
 
 export const BIENVENUE = 'Bienvenue'
+/** Une fiche s'ouvre dans un onglet dont l'adresse est ce mot suivi de son nom. */
+export const FICHE = 'fiche:'
 const ATTENTE_ENREGISTREMENT_MS = 700
 const ATTENTE_MAXIMUM_MS = 3000
 const ATTENTE_NOUVEL_ESSAI_MS = 5000
@@ -104,7 +108,9 @@ export interface Editeur {
 export interface Moteur {
   demander(demande: Demande): void
   arreter(): void
+  fermer(): void
 }
+export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: () => void) => Moteur
 
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', plein: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
@@ -127,6 +133,10 @@ export class Application {
   private creation = false
   private programmeLance = 0
   private cheminLance: string | null = null
+  /** Le programme dont l'écran montre les objets, même pendant qu'on lit une fiche ou qu'on regarde une image. */
+  private ecranDe: string | null = null
+  /** Démos modifiées par l'élève, gardées tant que leur onglet est ouvert. */
+  private readonly demos = new Map<string, string>()
   private messagesPourCommandes = false
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
@@ -137,9 +147,11 @@ export class Application {
   private silencieux = false
   private readonly pont: Pont
   private readonly moteur: Moteur
+  private readonly creerMoteur: CreerMoteur
 
-  constructor(pont: Pont, creerMoteur: (recevoir: (annonce: Annonce) => void, perdu: () => void) => Moteur) {
+  constructor(pont: Pont, creerMoteur: CreerMoteur) {
     this.pont = pont
+    this.creerMoteur = creerMoteur
     this.moteur = creerMoteur((annonce) => this.recevoir(annonce), () => this.moteurPerdu())
   }
 
@@ -162,6 +174,15 @@ export class Application {
 
   get programmeActif(): Programme | null {
     return (this.etat.actif && this.etat.programmes[this.etat.actif]) || null
+  }
+
+  get ficheActive(): PageAide | null {
+    return ficheDe(this.etat.actif) ?? null
+  }
+
+  /** Le nom écrit sur un onglet. */
+  nomDe(chemin: string): string {
+    return (this.etat.programmes[chemin] ?? this.etat.images[chemin] ?? ficheDe(chemin))?.nom ?? BIENVENUE
   }
 
   // ----- Démarrage et fermeture -----
@@ -270,7 +291,7 @@ export class Application {
     if (!(await this.pont.choisirDossier())) return
     await this.toutEnregistrer()
     const programmes = Object.fromEntries(Object.entries(this.etat.programmes).filter(([, p]) => p.enregistrement === 'echec'))
-    const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || programmes[o])
+    const onglets = this.etat.onglets.filter((o) => o === BIENVENUE || programmes[o] || ficheDe(o))
     this.viderEcran()
     this.changer({ programmes, images: {}, onglets, actif: onglets[0] ?? null, reprise: null, panneau: 'programmes', deplies: [], cible: null, saisie: null })
     await this.actualiserListe()
@@ -388,13 +409,21 @@ export class Application {
       erreur: this.etat.erreur && { ...this.etat.erreur, chemin: suivre(this.etat.erreur.chemin) },
     })
     if (this.cheminLance === avant) this.cheminLance = apres.chemin
+    if (this.ecranDe === avant) this.ecranDe = apres.chemin
   }
 
   // ----- Programmes ouverts -----
 
   private montrer(chemin: string, changement: Partial<Etat> = {}) {
-    const change = chemin !== this.etat.actif
-    if (change) this.viderEcran()
+    if (chemin !== this.etat.actif) {
+      this.quitterConstruction()
+      if (this.programmeActif) this.ecranDe = this.programmeActif.chemin
+      // Lire une fiche ne dérange pas le programme : seul un autre programme a besoin de l'écran.
+      if (this.etat.programmes[chemin]) {
+        if (chemin !== this.ecranDe) this.viderEcran()
+        this.ecranDe = chemin
+      } else if (this.etat.plein === 'ecran') this.changer({ plein: 'code' })
+    }
     const recents = !this.etat.programmes[chemin] ? this.etat.recents : [chemin, ...this.etat.recents.filter((r) => r !== chemin)].slice(0, 10)
     this.changer({ ...changement, actif: chemin, recents, recherche: null, cible: null, saisie: null, onglets: this.etat.onglets.includes(chemin) ? this.etat.onglets : [...this.etat.onglets, chemin] })
     const programme = this.programmeActif
@@ -409,7 +438,7 @@ export class Application {
   }
 
   async ouvrir(chemin: string) {
-    if (chemin === BIENVENUE || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
+    if (chemin === BIENVENUE || ficheDe(chemin) || this.etat.programmes[chemin] || this.etat.images[chemin]) return this.montrer(chemin)
     if (estImage(chemin)) return this.ouvrirImage(chemin)
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
@@ -417,6 +446,24 @@ export class Application {
       this.changer({ avis: lu.message, recents: this.etat.recents.filter((r) => r !== chemin) })
       await this.actualiserListe()
     }
+  }
+
+  ouvrirFiche(nom: string) {
+    if (ficheParNom(nom)) this.montrer(FICHE + nom)
+  }
+
+  montrerAide() {
+    if (this.etat.plein) this.passerEnPlein(null)
+    this.changer({ panneau: 'aide' })
+  }
+
+  creerDemo(fiche: PageAide): Demo {
+    return new Demo(this.demos.get(fiche.nom) ?? fiche.code, this.creerMoteur, (code) => this.demos.set(fiche.nom, code))
+  }
+
+  /** Copie une démo dans un nouveau programme, que l'élève peut garder. */
+  ouvrirDemo(fiche: PageAide, code: string) {
+    return this.nouveau(`${code.trimEnd()}\n`, `${sansAccents(fiche.nom.toLowerCase()).replace(/[^a-z0-9]+/g, '-')}.tgr`)
   }
 
   private async ouvrirImage(chemin: string) {
@@ -460,6 +507,11 @@ export class Application {
     }
     const place = this.etat.onglets.indexOf(chemin)
     if (place < 0) return
+    if (chemin === this.ecranDe || (chemin === this.etat.actif && this.programmeActif)) {
+      this.viderEcran()
+      this.ecranDe = null
+    }
+    this.demos.delete(chemin.slice(FICHE.length))
     const onglets = this.etat.onglets.filter((o) => o !== chemin)
     const { [chemin]: _, ...programmes } = this.etat.programmes
     const { [chemin]: __, ...images } = this.etat.images
@@ -467,10 +519,7 @@ export class Application {
     if (this.etat.actif === chemin) {
       const suivant = onglets[Math.min(place, onglets.length - 1)]
       if (suivant) this.montrer(suivant)
-      else {
-        this.viderEcran()
-        this.changer({ actif: null })
-      }
+      else this.changer({ actif: null })
     }
     this.prevoirSession()
   }
@@ -662,9 +711,7 @@ export class Application {
   private ligneActuelle = (ligne: number) => this.retouches.reduce((l, r) => (l > r.ligne ? l + r.lignes : l), ligne)
   private positionActuelle = (position: number) => this.retouches.reduce((p, r) => (p >= r.fin ? p + r.longueur - (r.fin - r.debut) : p), position)
 
-  cliquer(objet: number) {
-    this.moteur.demander({ genre: 'clic', objet })
-  }
+  cliquer = (objet: number) => this.moteur.demander({ genre: 'clic', objet })
 
   private recevoir(annonce: Annonce) {
     if (annonce.genre === 'image') {
@@ -725,6 +772,11 @@ export class Application {
   /** Ajoute une commande à la fin du programme. */
   async inserer(commande: string) {
     const ligne = /[;}]\s*$/.test(commande) ? commande : `${commande};`
+    // Depuis une fiche ou une image, la commande va dans le dernier programme utilisé.
+    if (!this.programmeActif) {
+      const dernier = this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o])
+      if (dernier) this.montrer(dernier)
+    }
     const programme = this.programmeActif
     if (!programme) return this.nouveau(`${ligne}\n`)
     const fin = programme.contenu.trimEnd().length
@@ -780,3 +832,5 @@ export function cheminVers(racine: Dossier, dossier: string): string[] | null {
   }
   return null
 }
+
+const ficheDe = (chemin: string | null) => (chemin?.startsWith(FICHE) ? ficheParNom(chemin.slice(FICHE.length)) : undefined)

@@ -26,6 +26,8 @@ export interface ErreurAffichee {
   debut: number
   fin: number
   correctif: Correctif | null
+  /** Le modèle d'objet mal utilisé, pour proposer sa fiche. */
+  objet: string | null
 }
 
 export interface MessageConsole {

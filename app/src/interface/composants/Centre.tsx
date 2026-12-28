@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { ficheParNom } from '../../aide/fiches'
 import type { Image } from '../../principal/pont'
-import { BIENVENUE } from '../application'
+import { BIENVENUE, FICHE } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
 import { Accueil } from './Accueil'
 import { Code, useApplication, useEtat } from './commun'
+import { PageFiche } from './Documentation'
 import { Marche } from './Entete'
 import { IconeFichier } from './IconeFichier'
 
@@ -12,6 +14,7 @@ export function Centre() {
   const plein = useEtat((e) => e.plein)
   const actif = useEtat((e) => e.actif)
   const surProgramme = useEtat(() => app.programmeActif !== null)
+  const fiche = useEtat(() => app.ficheActive)
   const image = useEtat((e) => (e.actif ? e.images[e.actif] : undefined))
   return (
     <main className="centre" hidden={plein === 'ecran'}>
@@ -19,6 +22,7 @@ export function Centre() {
       {actif === BIENVENUE && <Accueil />}
       {!actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
       {image && <Apercu key={image.chemin} image={image} />}
+      {fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
       {surProgramme && <Reprise />}
       <ZoneDeCode visible={surProgramme} />
       {surProgramme && <BarreErreur />}
@@ -43,7 +47,6 @@ function Onglets() {
   const onglets = useEtat((e) => e.onglets)
   const actif = useEtat((e) => e.actif)
   const programmes = useEtat((e) => e.programmes)
-  const images = useEtat((e) => e.images)
   const surProgramme = useEtat(() => app.programmeActif !== null)
   const barre = useRef<HTMLDivElement>(null)
   useEffect(() => void barre.current?.querySelector('.actif')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [actif])
@@ -51,10 +54,10 @@ function Onglets() {
     <div className="onglets">
       <div ref={barre} className="onglets-liste">
         {onglets.map((chemin) => {
-          const nom = (programmes[chemin] ?? images[chemin])?.nom ?? BIENVENUE
+          const nom = app.nomDe(chemin)
           return (
             <div key={chemin} className={`onglet ${chemin === actif ? 'actif' : ''}`} onAuxClick={(e) => e.button === 1 && app.fermer(chemin)}>
-              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}><IconeFichier nom={nom === BIENVENUE ? 'tgr' : nom} />{nom}</button>
+              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}><IconeFichier nom={nom === BIENVENUE ? 'tgr' : chemin.startsWith(FICHE) ? 'fiche' : nom} />{nom}</button>
               <button className="fermer" aria-label={`Fermer ${nom}`} onClick={() => app.fermer(chemin)}>×</button>
             </div>
           )
@@ -98,6 +101,7 @@ function BarreErreur() {
   return (
     <div role="alert" className="barre-erreur">
       <div><strong>Ligne {erreur.ligne} : {erreur.titre}</strong><span>{erreur.aide}</span></div>
+      {ficheParNom(erreur.objet) && <button className="voir-fiche" onClick={() => app.ouvrirFiche(erreur.objet!)}>Voir la fiche {erreur.objet}</button>}
       {correctif && <button onClick={() => app.corriger()}>{correctif.texte ? <>{ajout ? 'Ajouter' : 'Écrire'} <code>{correctif.texte}</code></> : 'Effacer'}</button>}
     </div>
   )

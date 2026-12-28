@@ -34,7 +34,8 @@ export class Tangara {
   /** Coupure de courant : rien n'est prévenu. */
   async couper() {
     const fini = new Promise((suite) => this.app.process().once('exit', suite))
-    this.app.process().kill('SIGKILL')
+    // Sous Windows, le processus lancé par Playwright n'est que le parent de Tangara : l'arrêter ne coupe rien.
+    process.kill(await this.app.evaluate(() => process.pid), 'SIGKILL')
     await fini
   }
 

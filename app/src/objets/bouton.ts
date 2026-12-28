@@ -134,13 +134,14 @@ export const CLASSE_BOUTON: Classe = {
       exemple: 'définirHauteur(60)',
       executer: (b: Bouton, [hauteur]) => b.dimensionner(null, hauteur),
     },
-    {
-      nom: 'définirCouleur',
+    // « colorier » est le nom de l'ancien Tangara, « définirCouleur » celui de tous les autres objets.
+    ...['colorier', 'définirCouleur'].map((nom) => ({
+      nom,
       description: 'Change la couleur du bouton.',
-      parametres: [{ nom: 'couleur', type: 'texte' }],
-      exemple: 'définirCouleur("rouge")',
-      executer: (b: Bouton, [couleur]) => b.modifier({ couleur: lireCouleur(couleur) }),
-    },
+      parametres: [{ nom: 'couleur', type: 'texte' as const }],
+      exemple: `${nom}("rouge")`,
+      executer: (b: Bouton, [couleur]: any[]) => b.modifier({ couleur: lireCouleur(couleur) }),
+    })),
     simple('activer', 'Permet de cliquer sur le bouton.', (b) => b.modifier({ actif: true })),
     simple('désactiver', 'Empêche de cliquer sur le bouton.', (b) => b.modifier({ actif: false })),
     simple('montrer', 'Fait apparaître le bouton.', (b) => b.modifier({ visible: true })),

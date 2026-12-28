@@ -6,25 +6,29 @@ Une seule base de code en TypeScript, avec Electron et Monaco (l'éditeur de VS 
 
 ## Commandes
 
-Il faut Node (développé et testé avec la version 26), puis `npm install`.
+Il faut Node (développé et testé avec la version 26), puis `npm ci` (qui, contrairement à `npm install`, ne réécrit pas `package-lock.json`). Pour `npm run verifier` et pour changer l'export, il faut aussi un JDK 11 ou plus récent.
 
 | Commande | Effet |
 | --- | --- |
 | `npm run demarrer` | Construit et lance Tangara |
 | `npm run verifier` | Types, tests rapides, puis tests de l'application entière. **À lancer avant chaque livraison.** |
 | `npm test` | Tests rapides seulement (moins d'une seconde) |
+| `npm run test:jar` | Compare Tangara et ses programmes exportés sur des milliers de programmes, puis ouvre leur vraie fenêtre |
+| `node compiler-java.mjs` | Refait `src/export/lecteur.jar`. **À lancer après chaque changement dans `src/export/java`.** |
 | `npm run installateur` | Fabrique l'installateur du système utilisé, dans `installateurs/` |
 
 ## Où se trouve quoi
 
 ```
 src/langage/     Lit et exécute le pseudo-Java. Ne connaît rien du reste.
-src/objets/      Personnage, Texte, Bouton, tangara, écran, outils.
+src/objets/      Personnage, Texte, Bouton, Cadre, tangara, écran, outils.
 src/moteur/      Fait vivre le programme : tranches de temps, attentes, clics, animations.
-src/aide/        Suggestions et explications pendant l'écriture.
+src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.ts.
+src/export/      Le programme exporté en .jar : le même moteur, et une petite fenêtre en Java.
 src/interface/   La fenêtre (React). Toute la logique est dans application.ts.
 src/principal/   Fichiers, fenêtre du système, reprise après une panne (Electron).
 tests/unites/        Tests rapides, sans fenêtre.
+tests/export/        Tests des programmes exportés (il faut Java).
 tests/application/   Tests de la vraie application, au clavier et à la souris.
 ```
 
@@ -35,6 +39,14 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 3. L'interprète avance par tranches de 8 ms (ce sont des générateurs JavaScript). Entre deux tranches, le moteur reçoit les clics, la pause et l'arrêt.
 4. Le moteur envoie une image de l'écran à la fois et attend qu'elle soit affichée. Un programme trop bavard ne peut donc pas noyer l'interface.
 5. **Arrêter** interrompt le programme. S'il ne répond pas en une demi-seconde, `lecteur.ts` supprime son fil et en crée un autre.
+
+## Exporter en .jar
+
+Le `.jar` contient le moteur de Tangara, le même code TypeScript, exécuté par Rhino. Java dessine l'écran et transmet les clics, rien de plus : un programme ne peut donc pas se comporter autrement une fois exporté. Il faut Java 11 ou plus récent pour l'ouvrir. Les très longs calculs y sont environ dix fois plus lents. La fenêtre a la taille du plus grand `Cadre`, ou de l'écran entier s'il n'y en a pas.
+
+## Mode construction
+
+En plein écran, l'élève déplace les objets pendant que le programme attend (demande `construire` au moteur). `placement.ts` écrit leur place dans son code, en remplaçant les commandes qui existent déjà.
 
 ## Règles à respecter
 
@@ -51,6 +63,8 @@ tests/application/   Tests de la vraie application, au clavier et à la souris.
 1. Écrire `src/objets/monobjet.ts` sur le modèle de `texte.ts` : une classe qui sait se dessiner, et sa description (`Classe`) avec, pour chaque commande, un nom, une explication et un exemple.
 2. L'ajouter à la liste `OBJETS` dans `src/objets/index.ts`.
 3. Si son dessin est d'un genre nouveau : l'ajouter à `Dessin` dans `src/moteur/protocole.ts`, et à `ObjetDessine` dans `src/interface/composants/Ecran.tsx`.
+
+4. Écrire sa fiche dans `src/aide/fiches.ts`. Un test exécute sa démo et chacune de ses commandes.
 
 L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seuls. Le test « chaque exemple de l'aide fonctionne vraiment » essaie chacune de ses commandes.
 

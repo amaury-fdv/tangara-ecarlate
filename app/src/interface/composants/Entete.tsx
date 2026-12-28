@@ -51,9 +51,11 @@ export function Entete() {
       ['Réglages', '', () => app.changer({ panneau: 'reglages' })],
     ],
     Aide: [
-      ['Page de démarrage', '', () => app.montrerBienvenue()],
-      ['Faire bouger un personnage', '', () => app.changer({ panneau: 'aide' })],
+      ['Documentation', 'F1', () => app.montrerAide()],
+      ['Premières commandes', '', () => app.ouvrirFiche('Premières commandes')],
+      ['Se placer sur l\'écran', '', () => app.ouvrirFiche('Se placer sur l\'écran')],
       ['Tous les objets', '', () => app.changer({ panneau: 'objets' })],
+      ['Page de démarrage', '', () => app.montrerBienvenue()],
     ],
   }
 
@@ -95,10 +97,11 @@ export function EntetePlein() {
   const app = useApplication()
   const plein = useEtat((e) => e.plein)
   const programme = useEtat(() => app.programmeActif)
+  const fiche = useEtat(() => app.ficheActive)
   const construction = useEtat((e) => e.construction)
   return (
     <header className="entete-plein">
-      <strong className="titre">{programme?.nom ?? 'Tangara'}</strong>
+      <strong className="titre">{programme?.nom ?? fiche?.nom ?? 'Tangara'}</strong>
       {programme && (
         <div role="group" aria-label="Affichage" className="choix">
           <button aria-pressed={plein === 'code'} onClick={() => app.passerEnPlein('code')}>Code et écran</button>

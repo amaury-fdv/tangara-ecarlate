@@ -87,7 +87,7 @@ const lancer = async () => {
   demandes = []
   const app = new Application(pont as unknown as Pont, (recevoir) => {
     annoncer = recevoir
-    return { demander: (d) => void demandes.push(d), arreter: () => void demandes.push({ genre: 'arreter' }) }
+    return { demander: (d) => void demandes.push(d), arreter: () => void demandes.push({ genre: 'arreter' }), fermer: () => undefined }
   })
   await app.demarrer()
   return app
@@ -287,7 +287,7 @@ describe('exécution', () => {
     await vi.advanceTimersByTimeAsync(1000)
     app.executer()
     const numero = (demandes.at(-1) as Extract<Demande, { genre: 'executer' }>).numero
-    annoncer({ genre: 'finProgramme', numero, erreur: { titre: 't', aide: 'a', ligne: 1, debut: 0, fin: 1, correctif: null } })
+    annoncer({ genre: 'finProgramme', numero, erreur: { titre: 't', aide: 'a', ligne: 1, debut: 0, fin: 1, correctif: null, objet: null } })
     const fini = app.renommer(app.etat.actif!, 'jeu')
     await vi.advanceTimersByTimeAsync(50)
     await fini
@@ -344,7 +344,7 @@ describe('mode construction', () => {
     expect(app.etat.ligne).toBe(4)
     app.quitterConstruction()
     const debut = source.indexOf('avancé')
-    recevoir({ genre: 'finProgramme', numero, erreur: { titre: '', aide: '', ligne: 4, debut, fin: debut + 6, correctif: { debut, fin: debut + 6, texte: 'avancer' } } })
+    recevoir({ genre: 'finProgramme', numero, erreur: { titre: '', aide: '', ligne: 4, debut, fin: debut + 6, correctif: { debut, fin: debut + 6, texte: 'avancer' }, objet: null } })
     app.corriger()
     expect(app.programmeActif!.contenu).toBe('t = new Texte("a");\nt.définirPosition(100, 20);\n// rien\ntangara.attendre(100);\nt.avancer(3);')
   })
@@ -353,5 +353,51 @@ describe('mode construction', () => {
     app.passerEnPlein(null)
     expect(app.etat.construction).toBe(false)
     expect(demandes.at(-1)).toEqual({ genre: 'construire', actif: false })
+  })
+})
+
+describe('documentation', () => {
+  /** L'enregistrement attend le disque : il faut faire avancer l'horloge simulée. */
+  const finir = async (suite: Promise<unknown>) => {
+    await vi.advanceTimersByTimeAsync(1000)
+    await suite
+  }
+  test('lire une fiche ne dérange pas le programme qui tourne', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    const chemin = app.etat.actif!
+    app.executer()
+    const avant = demandes.length
+    app.ouvrirFiche('Personnage')
+    expect(app.programmeActif).toBeNull()
+    await app.ouvrir(chemin)
+    expect(demandes.length).toBe(avant)
+    expect(app.etat.marche).toBe('encours')
+
+    // Fermer le programme pendant qu'on lit la fiche vide bien l'écran.
+    app.ouvrirFiche('Texte')
+    await finir(app.fermer(chemin))
+    expect(demandes.at(-1)).toMatchObject({ genre: 'executer', source: '' })
+  })
+  test('un autre programme a toujours un écran vide', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    const premier = app.etat.actif!
+    app.ouvrirFiche('Personnage')
+    await app.nouveau('y = 1;')
+    const second = app.etat.actif!
+    const compter = () => demandes.filter((d) => d.genre === 'executer').length
+    const n = compter()
+    await finir(app.fermer(second))
+    await app.ouvrir(premier)
+    expect(compter()).toBeGreaterThan(n)
+  })
+  test('une fiche ouverte ne casse pas la session', async () => {
+    const app = await lancer()
+    await app.nouveau('x = 1;')
+    app.ouvrirFiche('Personnage')
+    await finir(app.toutEnregistrer())
+    expect(pont.session.ouverts).toHaveLength(1)
+    expect((await lancer()).programmeActif?.contenu).toBe('x = 1;')
   })
 })

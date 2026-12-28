@@ -25,6 +25,7 @@ const ICONES: Record<string, Morceau[]> = {
   ],
   bmp: [['M3 3h6v6H3zM15 3h6v6h-6zM9 9h6v6H9zM3 15h6v6H3zM15 15h6v6h-6z', 'bmp'], ['M9 3h6v6H9zM3 9h6v6H3zM15 9h6v6h-6zM9 15h6v6H9z', 'bmp2']],
   webp: [['M4 4h11l7 7v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4.5 6.5v11h15V12H14V6.5z', 'webp'], ['M6 16.5l3.8-5 3.2 3.5 1.5-1.5 3 3z', 'webp']],
+  fiche: [['M3 4.5C6 3.3 9 3.5 11.3 5v15C9 18.6 6 18.4 3 19.5zM21 4.5c-3-1.2-6-1-8.3.5v15c2.3-1.4 5.3-1.6 8.3-.5z', 'fiche']],
   dossier: [[DOSSIER, 'dossier']],
   dossierOuvert: [['M2.5 5.5A1.5 1.5 0 0 1 4 4h5.2l2.3 2.5H19A1.5 1.5 0 0 1 20.5 8v1.5H7L3.8 19.8A1.5 1.5 0 0 1 2.5 18.5z', 'dossier'], ['M8 11h15l-3 9H5z', 'dossier']],
   dossierImages: [[`${DOSSIER}M7 17.5h11l-3.7-4.8-2.3 2.5-1.7-1.7zM16.5 9a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z`, 'png']],

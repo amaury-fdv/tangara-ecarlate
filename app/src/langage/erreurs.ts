@@ -17,6 +17,8 @@ export class ErreurTangara extends Error {
   readonly titre: string
   readonly aide: string
   zone: Zone | null
+  /** Le modèle d'objet mal utilisé, pour proposer sa fiche. */
+  objet: string | null = null
   readonly correctif: Correctif | null
 
   constructor(titre: string, aide: string, zone: Zone | null = null, correctif: Correctif | null = null) {

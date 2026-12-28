@@ -3,6 +3,9 @@ import { signature } from '../../aide/suggestions'
 import { sansAccents, type Classe } from '../../langage'
 import { FOURNIS, OBJETS } from '../../objets'
 import type { Panneau } from '../application'
+import { ficheParNom } from '../../aide/fiches'
+import { ListeFiches } from './Documentation'
+import { IconeFichier } from './IconeFichier'
 import { Case, Code, Icone, useApplication, useEtat } from './commun'
 import { Explorateur, OutilsExplorateur } from './Explorateur'
 
@@ -23,7 +26,7 @@ export function BarreActivites() {
   )
 }
 
-const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: Lecons, reglages: Reglages }
+const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: ListeFiches, reglages: Reglages }
 
 export function PanneauLateral() {
   const panneau = useEtat((e) => e.panneau)
@@ -54,10 +57,13 @@ function Objets() {
           <h3>{titre}</h3>
           {objets.map(({ classe, creer }) => (
             <div key={classe.nom}>
+              <div className="objet-ligne">
               <button className="objet-aide" aria-expanded={ouvert === classe.nom} onClick={() => setOuvert(ouvert === classe.nom ? null : classe.nom)}>
                 <span className="mono c-objet fort">{classe.nom}</span>
                 <span className="discret petit">{classe.description}</span>
               </button>
+              {ficheParNom(classe.nom) && <button className="carre" aria-label={`Fiche ${classe.nom}`} title="Voir la fiche" onClick={() => app.ouvrirFiche(classe.nom)}><IconeFichier nom="fiche" /></button>}
+              </div>
               {ouvert === classe.nom && (
                 <div className="commandes-aide">
                   {creer && <button className="borde" onClick={() => app.inserer(creer)}>Ajouter au programme</button>}
@@ -83,34 +89,6 @@ function Historique() {
   return (
     <div className="liste">
       {reussies.map((c) => <button key={c.numero} className="mono petit" title="Copier dans le programme" onClick={() => app.inserer(c.texte)}><Code>{c.texte}</Code></button>)}
-    </div>
-  )
-}
-
-const LECONS = [
-  ['Crée un chat et donne-lui un nom.', 'felix = new Personnage("chat");'],
-  ['Place-le sur le sol : 200 vers la droite, 270 vers le bas.', 'felix.définirPosition(200, 270);'],
-  ['Fais-le avancer.', 'felix.avancer(80);'],
-  ['Lève son bras.', 'felix.leverBrasDroit(60);'],
-] as const
-
-function Lecons() {
-  const app = useApplication()
-  return (
-    <div className="lecons">
-      <p>Faire bouger un personnage, en quatre commandes. Clique sur un exemple pour l'essayer tout de suite.</p>
-      {LECONS.map(([texte, source]) => (
-        <div key={source}>
-          <span>{texte}</span>
-          <button
-            className="mono exemple"
-            onClick={async () => {
-              if (!app.programmeActif) await app.nouveau()
-              app.essayer(source)
-            }}
-          ><Code>{source}</Code></button>
-        </div>
-      ))}
     </div>
   )
 }
