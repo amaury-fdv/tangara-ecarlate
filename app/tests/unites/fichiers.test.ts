@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { creerDossier, creerFichier, decoder, ecrireSession, ecrireSurement, encoder, enregistrerProgramme, explorerDossier, lireProgramme, lireSession, messagePourEleve, nomLibre, renommerProgramme, sessionVide, vraiChemin } from '../../src/principal/fichiers'
-import { chercherReglages, REGLAGES, REGLAGES_DEPART, verifierReglages } from '../../src/principal/reglages'
+import { chercherReglages, REGLAGES, REGLAGES_DEPART, verifierReglages, ZOOMS, zoomVoisin } from '../../src/principal/reglages'
 
 let dossier: string
 beforeEach(async () => void (dossier = await fs.mkdtemp(join(tmpdir(), 'tangara-'))))
@@ -122,11 +122,17 @@ test('une session abîmée ne bloque pas le démarrage', async () => {
 test('réglages : les mots courants les trouvent', () => {
   const cles = (texte: string) => [...chercherReglages(texte)!].map((r) => r.cle)
   for (const [mot, cle] of [
-    ['enregistrer', 'enregistrer'], ['Enregistre', 'enregistrer'], ['sauvegarde', 'enregistrer'], ['indenter', 'retraitAuto'], ['tabulation', 'retrait'], ['agrandir', 'taille'], ['zoom', 'taille'], ['colorer', 'theme'],
+    ['enregistrer', 'enregistrer'], ['Enregistre', 'enregistrer'], ['sauvegarde', 'enregistrer'], ['indenter', 'retraitAuto'], ['tabulation', 'retrait'], ['agrandir', 'taille'], ['zoom', 'taille'], ['zoom', 'zoom'], ['agrandir', 'zoom'], ['colorer', 'theme'],
     ['couleur', 'theme'], ['silence', 'volume'], ['correction', 'fautes'], ['ouvrir', 'rouvrir'], ['heure', 'heures'], ['numéro', 'numeros'], ['compléter', 'aide'], ['demarrer', 'depart'],
   ] as const) expect(cles(mot), mot).toContain(cle)
   expect(chercherReglages('  ')).toBeNull()
   expect(cles('kangourou')).toEqual([])
+})
+
+test('le zoom avance d\'un cran, et s\'arrête aux deux bouts', () => {
+  expect([zoomVoisin(100, 1), zoomVoisin(100, -1), zoomVoisin(ZOOMS.at(-1)!, 1), zoomVoisin(ZOOMS[0]!, -1)]).toEqual([110, 90, 150, 70])
+  expect(ZOOMS).toContain(REGLAGES_DEPART.zoom)
+  expect(verifierReglages({ zoom: 0 }).zoom).toBe(100)
 })
 
 test('réglages : une valeur abîmée reprend sa valeur d\'origine, les autres restent', () => {

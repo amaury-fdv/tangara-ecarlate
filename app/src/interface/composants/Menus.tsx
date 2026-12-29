@@ -4,7 +4,7 @@ import { actions, agir } from '../actions'
 import { useApplication } from './commun'
 
 const QUITTER = [null, { cle: 'quitter', nom: 'Quitter Tangara Écarlate', touche: undefined }]
-const direTouche = (touche: string) => touche.replace('CmdOrCtrl', 'Ctrl').replace('Shift', 'Maj').replace('Enter', 'Entrée').replaceAll('+', ' ')
+const direTouche = (touche: string) => touche.replace('CmdOrCtrl', 'Ctrl').replace('Shift', 'Maj').replace('Enter', 'Entrée').replaceAll('+', ' ').replace('Plus', '+')
 const estLigne = (e: Element | null) => e?.getAttribute('role') === 'menuitem'
 
 /**

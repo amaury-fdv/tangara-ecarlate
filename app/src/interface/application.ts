@@ -333,9 +333,9 @@ export class Application {
     this.pont.surMenu(suite)
   }
 
-  /** Les boutons de la fenêtre viennent de l'ordinateur : ils doivent connaître le thème. */
-  habiller(theme: Reglages['theme']) {
-    this.pont.habiller(theme)
+  /** Les boutons de la fenêtre viennent de l'ordinateur : ils doivent connaître le thème et le zoom. */
+  habiller(theme: Reglages['theme'], zoom: Reglages['zoom']) {
+    this.pont.habiller(theme, zoom)
   }
 
   /** Appelé quand tout est affiché. */

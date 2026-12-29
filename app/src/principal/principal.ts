@@ -16,6 +16,7 @@ import { contenuDuJar } from './jar'
 import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, programmeDemande, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 import { enregistrerSon, sonsDuDossier, sonsLaisses, sonsPourJar } from './sons'
+import { REGLAGES_DEPART, ZOOMS } from './reglages'
 import type { Wav } from './wav'
 
 const ADRESSE = 'tangara://app/'
@@ -23,6 +24,9 @@ const INTERFACE = join(__dirname, '..', 'interface')
 const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; connect-src 'self'"
 /** La barre de titre est dessinée par la page. Seuls les boutons de la fenêtre viennent de l'ordinateur. Couleurs de style.css. */
 const HAUTEUR_TITRE = 38
+/** Sans zoom. */
+const PLUS_PETITE = { width: 800, height: 420 }
+const BOUTONS_MAC = { x: 13, y: 12 }
 const COULEURS = { sombre: { color: '#191B1D', symbolColor: '#C6CBCF' }, clair: { color: '#EFF2F4', symbolColor: '#2E3438' } }
 const ATTENTE_FERMETURE_MS = 3000
 const DELAI_BLOCAGE_MS = 10_000
@@ -91,8 +95,8 @@ function placeDeDepart(): Electron.Rectangle {
 
 function creerFenetre() {
   const nouvelle = new BrowserWindow({
-    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara Écarlate', backgroundColor: COULEURS.sombre.color,
-    titleBarStyle: 'hidden', titleBarOverlay: { ...COULEURS.sombre, height: HAUTEUR_TITRE }, ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 13, y: 12 } } : {}),
+    ...placeDeDepart(), minWidth: PLUS_PETITE.width, minHeight: PLUS_PETITE.height, show: false, title: 'Tangara Écarlate', backgroundColor: COULEURS.sombre.color,
+    titleBarStyle: 'hidden', titleBarOverlay: { ...COULEURS.sombre, height: HAUTEUR_TITRE }, ...(process.platform === 'darwin' ? { trafficLightPosition: BOUTONS_MAC } : {}),
     ...(process.platform === 'linux' ? { icon: join(INTERFACE, 'tangara.png') } : {}),
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
@@ -153,11 +157,22 @@ function relancer(cible: BrowserWindow) {
   void cible.loadURL(ADRESSE + 'index.html')
 }
 
-/** Les boutons de la fenêtre suivent le thème choisi dans Tangara, pas celui de l'ordinateur. */
-function habiller(theme: keyof typeof COULEURS) {
+/** Les boutons de la fenêtre suivent le thème et le zoom choisis dans Tangara, pas ceux de l'ordinateur. */
+function habiller(theme: keyof typeof COULEURS, zoom: number) {
   nativeTheme.themeSource = theme === 'clair' ? 'light' : 'dark'
   fenetre?.setBackgroundColor(COULEURS[theme].color)
-  if (process.platform !== 'darwin') fenetre?.setTitleBarOverlay({ ...COULEURS[theme], height: HAUTEUR_TITRE })
+  if (process.platform !== 'darwin') fenetre?.setTitleBarOverlay({ ...COULEURS[theme], height: Math.round(HAUTEUR_TITRE * zoom) })
+  // Les boutons du Mac gardent leur taille : ils restent au milieu de la barre.
+  else fenetre?.setWindowButtonPosition({ ...BOUTONS_MAC, y: BOUTONS_MAC.y + Math.round((HAUTEUR_TITRE * (zoom - 1)) / 2) })
+  zoomer(zoom)
+}
+
+/** La fenêtre la plus petite grandit avec la page, sans dépasser l'écran. */
+function zoomer(zoom: number) {
+  if (!fenetre) return
+  fenetre.webContents.setZoomFactor(zoom)
+  const { workArea } = screen.getDisplayMatching(fenetre.getBounds())
+  fenetre.setMinimumSize(Math.min(workArea.width, Math.round(PLUS_PETITE.width * zoom)), Math.min(workArea.height, Math.round(PLUS_PETITE.height * zoom)))
 }
 
 function ouvrirDepuisLOrdinateur(chemin: string | undefined) {
@@ -229,6 +244,9 @@ function installerDemandes() {
     // Un même fichier ouvert deux fois : on garde celui qui a du texte non enregistré.
     const uniques = lus.filter((f, n) => !lus.some((g, m) => g.chemin === f.chemin && (g.modifie === f.modifie ? m < n : g.modifie)))
     if (session.actif) session.actif = await vraiChemin(session.actif)
+    // Avant le premier dessin, pour que la page ne change pas de taille sous les yeux de l'élève. Toujours, même à 100 % :
+    // Chromium garde le dernier zoom de son côté, et rendrait celui d'une ancienne version de Tangara.
+    zoomer(session.reglages.zoom / 100)
     const reponse = { session, fichiers: uniques, demande, mac: process.platform === 'darwin', dossierPerdu, apresPanne }
     demande = null
     apresPanne = false
@@ -304,7 +322,7 @@ function installerDemandes() {
     await shell.openPath(dossierOuvert())
   })
   repondre('garderSession', (session: unknown) => ecrireSession(cheminSession(), session))
-  repondre('habiller', (theme: unknown) => habiller(theme === 'clair' ? 'clair' : 'sombre'))
+  repondre('habiller', (theme: unknown, zoom: unknown) => habiller(theme === 'clair' ? 'clair' : 'sombre', (ZOOMS.find((z) => z === zoom) ?? REGLAGES_DEPART.zoom) / 100))
   repondre('pret', () => montrerFenetre())
   repondre('quitter', () => fenetre?.close())
   repondre('fermeturePrete', () => fenetre?.destroy())

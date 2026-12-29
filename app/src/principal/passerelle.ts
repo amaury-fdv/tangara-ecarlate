@@ -32,7 +32,7 @@ const pont: Pont = {
   copier: demander('copier'),
   montrerDossier: demander('montrerDossier'),
   garderSession: demander('garderSession'),
-  habiller: (theme) => void ipcRenderer.invoke('habiller', theme),
+  habiller: (theme, zoom) => void ipcRenderer.invoke('habiller', theme, zoom),
   pret: () => void ipcRenderer.invoke('pret'),
   quitter: () => void ipcRenderer.invoke('quitter'),
   surMenu: (suite) => void ipcRenderer.on('menu', (_, cle) => suite(cle)),

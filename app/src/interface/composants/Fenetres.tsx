@@ -41,7 +41,7 @@ interface Resultat {
 
 const ICONES_ACTIONS: Record<string, NomIcone> = {
   executer: 'joue', arreter: 'stop', effacerEcran: 'gomme', forme: 'forme', exporter: 'exporter', enregistrerSous: 'nouveau', renommer: 'crayon', nouveau: 'nouveau', nouveauDossier: 'nouveauDossier', ouvrirDossier: 'ouvrir',
-  simplifie: 'ecran', avance: 'programmes', colonne: 'colonne', panneau: 'panneau', ecran: 'colonneEcran', theme: 'soleil', reglages: 'reglages', aide: 'aide', bienvenue: 'info',
+  simplifie: 'ecran', avance: 'programmes', colonne: 'colonne', panneau: 'panneau', ecran: 'colonneEcran', theme: 'soleil', zoomPlus: 'plus', zoomMoins: 'moins', zoomNormal: 'retour', reglages: 'reglages', aide: 'aide', bienvenue: 'info',
 }
 const net = (s: string) => sansAccents(s.toLowerCase())
 
@@ -57,14 +57,14 @@ function Palette({ programmes: seulementProgrammes, fermer }: { programmes: bool
   const lignes = MENUS.flatMap((m) => m.lignes).filter((l) => l !== null)
   const agir = (cles: string[]): Resultat[] => cles.filter((cle) => !possibles[cle]!.inactif).map((cle) => {
     const ligne = lignes.find((l) => l.cle === cle)!
-    return { nom: noms[cle] ?? ligne.nom, genre: 'Action', icone: <Icone nom={ICONES_ACTIONS[cle]!} />, touche: ligne.touche?.startsWith('CmdOrCtrl') ? touche(ligne.touche.slice(10).replace('Enter', 'Entrée')) : ligne.touche?.replace('Shift+Alt+', 'Maj Alt '), faire: possibles[cle]!.faire }
+    return { nom: noms[cle] ?? ligne.nom, genre: 'Action', icone: <Icone nom={ICONES_ACTIONS[cle]!} />, touche: ligne.touche?.startsWith('CmdOrCtrl') ? touche(ligne.touche.slice(10).replace('Enter', 'Entrée').replace('Plus', '+')) : ligne.touche?.replace('Shift+Alt+', 'Maj Alt '), faire: possibles[cle]!.faire }
   })
   const fichiers = [...liste, ...Object.values(programmes).filter((p) => !liste.some((f) => f.chemin === p.chemin))]
     .filter((f) => !seulementProgrammes || /\.tgr$/i.test(f.nom))
     .map((f): Resultat => ({ nom: f.nom, genre: f.dossier === racine?.chemin ? 'Fichier' : `Fichier dans ${f.dossier.split(/[\\/]/).at(-1)}`, icone: <IconeFichier nom={f.nom} taille={16} />, faire: () => app.ouvrir(f.chemin) }))
   const dessin = (nom: string) => <DessinFiche dessin={ficheParNom(nom)?.icone ?? ''} taille={16} />
   const tout: Resultat[] = seulementProgrammes ? [...fichiers, ...agir(['nouveau', 'ouvrirDossier'])] : [
-    ...agir(['executer', 'arreter', 'effacerEcran', 'forme', 'exporter', 'nouveau', 'nouveauDossier', 'ouvrirDossier', 'theme', 'simplifie', 'avance', 'reglages', 'bienvenue', 'renommer', 'enregistrerSous', 'colonne', 'panneau', 'ecran']),
+    ...agir(['executer', 'arreter', 'effacerEcran', 'forme', 'exporter', 'nouveau', 'nouveauDossier', 'ouvrirDossier', 'theme', 'zoomPlus', 'zoomMoins', 'zoomNormal', 'simplifie', 'avance', 'reglages', 'bienvenue', 'renommer', 'enregistrerSous', 'colonne', 'panneau', 'ecran']),
     ...fichiers,
     ...OBJETS.map(({ classe }): Resultat => ({ nom: classe.nom, genre: 'Objet à ajouter', icone: dessin(classe.nom), faire: () => app.inserer(`${classe.nom.toLowerCase()} = ${classe.constructeurs[0]!.exemple}`) })),
     ...FICHES.map((f): Resultat => ({ nom: f.nom, genre: 'Documentation', icone: dessin(f.nom), faire: () => app.ouvrirFiche(f.nom) })),

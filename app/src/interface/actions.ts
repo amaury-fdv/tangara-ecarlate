@@ -1,10 +1,13 @@
 import type { Application } from './application'
+import { REGLAGES_DEPART, zoomVoisin } from '../principal/reglages'
 import { changerTheme } from './mouvement'
 
 /** Ce que fait chaque ligne des menus. `inactif` : la ligne ne servirait à rien en ce moment. */
 export function actions(app: Application): Record<string, { faire: () => unknown; inactif?: boolean }> {
   const { actif, marche, mode, ecranRange, tailleBas } = app.etat
   const sansProgramme = app.programmeActif === null
+  const { zoom } = app.etat.reglages
+  const zoomer = (vers: number) => ({ faire: () => app.regler({ zoom: vers }), inactif: vers === zoom })
   const simple = mode === 'simplifie'
   const repos = marche === 'repos'
   return {
@@ -29,6 +32,9 @@ export function actions(app: Application): Record<string, { faire: () => unknown
     panneau: { faire: () => app.changer({ tailleBas: tailleBas === 'replie' ? 'normal' : 'replie' }), inactif: sansProgramme && !simple },
     ecran: { faire: () => app.rangerEcran(!ecranRange), inactif: sansProgramme || simple },
     rechercher: { faire: () => app.changer({ recherche: 'tout' }) },
+    zoomPlus: zoomer(zoomVoisin(zoom, 1)),
+    zoomMoins: zoomer(zoomVoisin(zoom, -1)),
+    zoomNormal: zoomer(REGLAGES_DEPART.zoom),
     theme: { faire: () => changerTheme(app) },
     reglages: { faire: () => app.montrerReglages() },
     aide: { faire: () => app.montrerAide() },

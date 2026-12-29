@@ -12,6 +12,9 @@
 ; electron-builder écrit « Open with » en anglais.
 !macro customInstall
   WriteRegStr HKCU "Software\Classes\Programme Tangara\shell\open" "" "Ouvrir avec Tangara Écarlate"
+  ; electron-builder garde une copie de l'installateur (116 Mo) pour des mises à jour automatiques que Tangara n'a pas.
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\tangara-updater"
 !macroend
 
 ; Lors d'une mise à jour, l'ancienne version est désinstallée puis la nouvelle s'installe : il ne faut rien rendre.

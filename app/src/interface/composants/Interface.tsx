@@ -20,7 +20,7 @@ export function Interface({ app }: { app: Application }) {
 function Fenetre() {
   const app = useApplication()
   const pret = useEtat((e) => e.pret)
-  const { theme, heures, tailleConsole } = useEtat((e) => e.reglages)
+  const { theme, zoom, heures, tailleConsole } = useEtat((e) => e.reglages)
   const simple = useEtat((e) => e.mode === 'simplifie')
   const enCours = useEtat((e) => e.marche === 'encours')
   const surProgramme = useEtat(() => app.programmeActif !== null)
@@ -28,8 +28,8 @@ function Fenetre() {
   useRaccourcis(app)
   useEffect(() => app.ecouterMenus((cle) => agir(app, cle)), [app])
   useLayoutEffect(() => {
-    if (pret) app.habiller(theme)
-  }, [app, pret, theme])
+    if (pret) app.habiller(theme, zoom)
+  }, [app, pret, theme, zoom])
   // Sans programme, ou en arrivant en mode simplifié, il n'y a qu'un endroit où écrire.
   useEffect(() => {
     if (pret && simple && !app.etat.clavier) viserCommande()
@@ -117,7 +117,11 @@ function ecrireCommande(app: Application, e: KeyboardEvent) {
 /** La ligne de menu qui a cette touche. */
 function raccourci(app: Application, e: KeyboardEvent): string | null {
   if (e.key === 'F1') return 'aide'
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null
+  // Selon le clavier, + est seul ou avec Maj, et 0 est sous le à. Sans Maj, la touche du + donne souvent =.
+  if (e.key === '+' || e.key === '=') return 'zoomPlus'
+  if (e.key === '0' || (e.code === 'Digit0' && !e.shiftKey)) return 'zoomNormal'
+  if (e.shiftKey) return null
   switch (e.key.toLowerCase()) {
     // Dans une fiche, cette touche lance la démo.
     case 'enter': return app.programmeActif && 'executer'
@@ -126,6 +130,7 @@ function raccourci(app: Application, e: KeyboardEvent): string | null {
     case 'o': return 'ouvrirDossier'
     case ',': return 'reglages'
     case 'p': return 'rechercher'
+    case '-': return 'zoomMoins'
     default: return null
   }
 }

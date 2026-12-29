@@ -10,6 +10,8 @@ export interface Reglages {
   explications: boolean
   fautes: boolean
   theme: 'sombre' | 'clair'
+  /** En pour cent. */
+  zoom: number
   taille: number
   numeros: boolean
   guides: boolean
@@ -30,9 +32,15 @@ export type Reglage = { cle: keyof Reglages; nom: string; aide: string; /** Autr
 
 export const REGLAGES_DEPART: Reglages = {
   retraitAuto: true, retrait: 4, fermer: true, aide: true, explications: true, fautes: true,
-  theme: 'sombre', taille: 14, numeros: true, guides: true, repli: false, apercu: true,
+  theme: 'sombre', zoom: 100, taille: 14, numeros: true, guides: true, repli: false, apercu: true,
   tailleConsole: 12, heures: true, volume: 100, depart: 'dernier', rouvrir: true, enregistrer: true,
 }
+
+/** Au-delà de 150 %, les cartes n'ont plus leur place sur un petit écran. */
+export const ZOOMS = [70, 80, 90, 100, 110, 125, 150]
+
+/** Le zoom d'à côté. Au bout de la liste, il ne change plus. */
+export const zoomVoisin = (zoom: number, sens: 1 | -1) => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + sens))]!
 
 export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
   {
@@ -48,6 +56,7 @@ export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
   {
     nom: 'Affichage', reglages: [
       { cle: 'theme', nom: 'Thème', aide: 'Les couleurs de Tangara. Le thème clair se lit mieux au tableau.', choix: [['sombre', 'Sombre'], ['clair', 'Clair']], mots: 'couleurs colorer noir blanc sombre clair nuit jour apparence' },
+      { cle: 'zoom', nom: 'Zoom de l\'interface', aide: 'Agrandit ou réduit tout Tangara : le texte, les menus, les boutons et l\'écran.', choix: ZOOMS.map((z) => [z, `${z} %`] as const), mots: 'taille texte police lettres grand gros petit agrandir réduire échelle loupe' },
       { cle: 'taille', nom: 'Taille du code', aide: 'La taille des lettres dans l\'éditeur.', min: 10, max: 40, pas: 1, unite: 'pixels', mots: 'texte police lettres caractères zoom grand petit agrandir' },
       { cle: 'numeros', nom: 'Afficher les numéros de ligne', aide: 'Les erreurs de la console donnent le numéro de la ligne.', mots: 'numéroter compter' },
       { cle: 'guides', nom: 'Traits d\'indentation', aide: 'De fins traits verticaux montrent où commence et où finit chaque bloc.', mots: 'retrait lignes indenter' },

@@ -26,7 +26,7 @@ test('les réglages s\'ouvrent dans un onglet, se cherchent et se remettent comm
   await t.page.keyboard.press('ControlOrMeta+,')
   await expect(page(t).getByRole('heading', { level: 1 })).toHaveText('Réglages')
   await expect(t.page.locator('.onglet.actif')).toContainText('Réglages')
-  await expect(page(t).locator('.reglage')).toHaveCount(18)
+  await expect(page(t).locator('.reglage')).toHaveCount(19)
   if (capture('reglages')) await t.page.screenshot({ path: capture('reglages') as string })
   // Une catégorie amène ses réglages, sans cacher les autres.
   await expect(page(t).getByRole('heading', { name: 'Démarrage' })).not.toBeInViewport()
@@ -54,6 +54,49 @@ test('les réglages s\'ouvrent dans un onglet, se cherchent et se remettent comm
   await t.bouton('Tout remettre comme au départ').click()
   await expect(page(t).locator('.reglage.change')).toHaveCount(0)
   await expect(t.bouton('Tout remettre comme au départ')).toHaveCount(0)
+})
+
+test('le zoom agrandit toute la page, au clavier, dans les menus et dans les réglages', async ({ tangara: t }) => {
+  // La largeur de la page, dans son unité : plus elle est agrandie, moins il y en a.
+  const largeur = () => t.page.evaluate(() => innerWidth)
+  const plein = await largeur()
+  const a = (zoom: number) => expect.poll(async () => Math.abs((await largeur()) - plein / zoom)).toBeLessThanOrEqual(1)
+  await nouveau(t, 'x = 1;')
+  await t.page.keyboard.press('ControlOrMeta+-')
+  await a(0.9)
+  await t.page.keyboard.press('ControlOrMeta+0')
+  await a(1)
+  await t.page.keyboard.press('ControlOrMeta+=')
+  await a(1.1)
+  await t.menu('Affichage', 'Agrandir l\'interface')
+  await a(1.25)
+  await t.page.keyboard.press('ControlOrMeta+,')
+  await page(t).getByLabel('Zoom de l\'interface', { exact: true }).selectOption('150 %')
+  await a(1.5)
+  // Au plus grand, il n'y a rien après.
+  await t.page.keyboard.press('ControlOrMeta+=')
+  await expect(page(t).getByLabel('Zoom de l\'interface', { exact: true })).toHaveValue('150')
+  // Fenêtre au plus petit : tout tient encore, et la souris tombe toujours juste.
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(400, 300))
+  await expect.poll(largeur).toBeLessThan(plein / 1.5 - 1)
+  // Sous Windows, les bords de la fenêtre prennent un peu de place.
+  expect(await largeur()).toBeGreaterThanOrEqual(780)
+  await montrer(t, 'sans-titre.tgr')
+  await t.bouton('Exécuter').click()
+  await expect(t.page.locator('.pied')).toBeInViewport()
+  await t.fermer()
+  await t.lancer()
+  expect(await t.page.evaluate(() => outerWidth / innerWidth)).toBeCloseTo(1.5, 1)
+})
+
+test('un zoom resté dans les données de Chromium ne compte pas', async ({ tangara: t }) => {
+  const largeur = () => t.page.evaluate(() => innerWidth)
+  const plein = await largeur()
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.6))
+  await expect.poll(largeur).toBeLessThan(plein / 1.5)
+  await t.fermer()
+  await t.lancer()
+  expect(Math.abs((await largeur()) - plein)).toBeLessThanOrEqual(1)
 })
 
 test('retrait automatique : à la frappe, au collage, et sur demande', async ({ tangara: t }) => {

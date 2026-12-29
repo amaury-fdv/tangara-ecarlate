@@ -48,8 +48,8 @@ export interface Pont {
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>
-  /** Donne aux boutons de la fenêtre les couleurs du thème. */
-  habiller(theme: Reglages['theme']): void
+  /** Agrandit la page, et donne aux boutons de la fenêtre les couleurs du thème et la hauteur de la barre. */
+  habiller(theme: Reglages['theme'], zoom: Reglages['zoom']): void
   /** L'interface est affichée et prend les touches : la fenêtre peut apparaître. */
   pret(): void
   quitter(): void
