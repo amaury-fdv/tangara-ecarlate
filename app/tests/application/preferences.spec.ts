@@ -107,7 +107,7 @@ test('une ligne fausse empêche la remise en forme, et Tangara dit laquelle', as
   await nouveau(t, 'if (a) {\nx = "abc;\n}')
   await t.page.keyboard.press('Shift+Alt+f')
   await expect(t.page.getByText('Corrige d\'abord la ligne 2')).toBeVisible()
-  expect(await t.code()).toBe('if (a) {\nx = "abc;\n}')
+  await expect.poll(t.code).toBe('if (a) {\nx = "abc;\n}')
 })
 
 test('chaque réglage de l\'éditeur et de la console se voit', async ({ tangara: t }) => {

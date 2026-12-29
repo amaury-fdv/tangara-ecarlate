@@ -35,12 +35,25 @@ Le premier Tangara, de l'association Colombbus, avait déjà les bonnes idées :
 | **Anciennes commandes** | Les 116 commandes citées par 10 des anciennes fiches sont réessayées à chaque version |
 | **Aide** | 56 fiches, dont 55 avec une démo à lancer et à modifier dans la fiche |
 | **Essais automatiques** | 1420 avant chaque version : 1338 sur le code et les `.jar`, 82 dans la vraie fenêtre. Toutes les démos y passent |
-| **Systèmes** | Un seul code pour Windows, macOS et Linux, essayé sur les trois |
+| **Systèmes** | Un seul code pour Windows, macOS et Linux, essayé sur les trois ([détails](#limites-connues)) |
 | **Java** | Pas besoin de Java pour programmer, seulement pour ouvrir un `.jar` |
 
 Et ce qui ne se compte pas : le programme s'enregistre tout seul, une erreur est expliquée avec sa ligne, une boucle sans fin s'arrête d'un clic, et les anciens fichiers `.tgr` s'ouvrent toujours.
 
-**Ce que l'ancien Tangara a en plus** : 17 objets pour la 3D, 6 pour le réseau, 1 pour les cartes Arduino (`Description`), et des traductions en anglais et en espagnol.
+### Mesuré sur le même ordinateur
+
+| | Ancien Tangara 1.6.8, avec Java 8 | Tangara Écarlate 2.0.0-beta.2 |
+| --- | --- | --- |
+| **Ouverture**, jusqu'à la fenêtre utilisable | 1,23 s | **0,82 s** en simplifié, **0,88 s** en avancé |
+| **Mémoire propre au logiciel** | 232 Mo | **134 Mo** en simplifié, **141 Mo** en avancé |
+| **Mémoire en comptant les parties partagées** | **282 Mo** | 373 Mo en simplifié, 388 Mo en avancé |
+| **Place sur le disque** | **13,7 Mo**, ou 264,9 Mo avec Java, à installer à part | 332,6 Mo, rien d'autre à installer |
+
+Tangara Écarlate s'ouvre donc plus vite, mais il prend plus de place. Chaque nombre est la valeur du milieu de trois mesures, sous Windows 11, sur un ordinateur récent et très rapide. Sur un ordinateur d'école, l'ouverture sera plus longue et l'écart peut être différent.
+
+### Ce que l'ancien Tangara a en plus
+
+Il a 17 objets pour la 3D, 6 pour le réseau, 1 pour les cartes Arduino (`Description`), et des traductions en anglais et en espagnol.
 
 ## Un premier programme
 
@@ -85,7 +98,7 @@ Prends d'abord le fichier de ton système dans [Télécharger](#télécharger).
 | Linux Debian ou Ubuntu | `…-linux-amd64.deb` | `sudo apt install ./le-fichier.deb` |
 | Autres Linux | `…-linux-x86_64.AppImage` | Rends-le exécutable, puis ouvre-le. Si rien ne se passe, installe `libfuse2`. |
 
-**Sous Linux, prends le `.deb` si tu peux** : il met Tangara dans le menu et ouvre les fichiers `.tgr` d'un double-clic. L'AppImage a besoin d'une bibliothèque que beaucoup de Linux n'ont plus, et sans elle rien ne s'affiche. Elle s'appelle `libfuse2t64` sur Ubuntu 24.04 ou plus récent, et `libfuse2` ailleurs.
+**Sous Linux, prends le `.deb` si tu peux** : il met Tangara dans le menu et ouvre les fichiers `.tgr` d'un double-clic. L'AppImage a besoin d'une bibliothèque que beaucoup de Linux n'ont plus, et sans elle rien ne s'affiche. Sur Ubuntu 24.04 ou plus récent : `sudo apt install libfuse2t64 fuse3`. Ailleurs, elle s'appelle souvent `libfuse2`.
 
 ### L'avertissement à la première ouverture
 
@@ -106,7 +119,9 @@ Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depu
 
 Cette version est une bêta. Elle est essayée sur Mac (puce Apple), sous Windows 11 et sous Ubuntu 24.04.
 
-- L'installateur pour les Mac Intel est fabriqué, mais pas encore essayé. Les autres Linux qu'Ubuntu non plus.
+- Sous Linux, l'essai s'est fait sous Ubuntu 24.04 dans un conteneur, pas encore sur un vrai bureau GNOME ou KDE, ni sur un autre Linux.
+- L'installateur pour les Mac Intel est fabriqué, mais pas encore essayé.
+- Sous Windows, l'installateur laisse une copie de lui-même (116 Mo) dans `%LOCALAPPDATA%\tangara-updater`, même après la désinstallation. Tu peux supprimer ce dossier.
 - Les objets du réseau et de la 3D de l'ancien Tangara ne sont pas repris.
 - Les arbres `.nod` enregistrés par l'ancien Tangara ne se relisent pas.
 - Dans un `.jar`, toutes les vidéos ensemble durent 2 minutes au plus, et les longs calculs sont plus lents.
