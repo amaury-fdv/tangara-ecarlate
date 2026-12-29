@@ -57,8 +57,6 @@ export interface Etat {
   reglages: Reglages
   panneau: Panneau | null
   mode: Mode
-  /** La fenêtre cache le reste de l'ordinateur. Ne change rien à la disposition. */
-  plein: boolean
   /** Largeurs choisies en tirant le bord d'une colonne, en pixels. */
   largeurCote: number | null
   largeurEcran: number | null
@@ -122,11 +120,22 @@ export interface Etat {
   renommage: string | null
   /** L'élève veut exporter un programme qui n'a pas de Cadre. */
   cadreManquant: boolean
-  avis: string | null
+  avis: Avis | null
+  /** Ligne et colonne du curseur dans le programme affiché. */
+  curseur: [ligne: number, colonne: number]
   /** Un son dure depuis un moment, même si le programme est fini. */
   joue: boolean
   micro: boolean
   etapesFaites: number[]
+}
+
+/** Un message en bas à droite. Il reste jusqu'à ce que l'élève le ferme, ou qu'un autre le remplace. */
+export interface Avis {
+  genre: 'info' | 'fait' | 'attention'
+  titre: string
+  texte: string
+  /** De 0 à 1, pour un travail qui dure. */
+  avance?: number
 }
 
 export interface Modification {
@@ -157,9 +166,9 @@ export interface Moteur {
 export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: boolean) => void) => Moteur
 
 const DEPART: Etat = {
-  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', plein: false, largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
+  pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
   reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
-  recherche: null, renommage: null, cadreManquant: false, avis: null, joue: false, micro: false, etapesFaites: [],
+  recherche: null, renommage: null, cadreManquant: false, avis: null, curseur: [1, 1], joue: false, micro: false, etapesFaites: [],
 }
 
 /** Un nom facile à lire pour l'objet qui montre ce fichier, et pas encore utilisé. */
@@ -234,6 +243,7 @@ export class Application {
   /** Le programme que la première commande est en train de créer. */
   private premier: Promise<void> | null = null
   private enRetouche = false
+  private dernierPanneau: Panneau = 'programmes'
   /** Nom de l'objet à choisir dès qu'il apparaît à l'écran. */
   private aChoisir: string | null = null
   private dernierPlacement = 0
@@ -293,8 +303,6 @@ export class Application {
 
   async demarrer() {
     const { session, fichiers, demande, mac, dossierPerdu, apresPanne } = await this.pont.demarrer()
-    // La fenêtre peut aussi changer toute seule, par exemple avec le bouton vert de macOS.
-    this.pont.surPleinEcran((plein) => this.changer({ plein }))
     this.pont.surFichier((chemin) => void this.ouvrir(chemin))
     this.pont.surFermeture(() => this.quitterFenetre())
 
@@ -309,15 +317,25 @@ export class Application {
     this.changer({
       pret: true, mac, mode, reglages: session.reglages, largeurCote: session.disposition.cote, largeurEcran: session.disposition.ecran, ecranRange: session.disposition.range, programmes, onglets: onglets.length ? onglets : [BIENVENUE], actif, recents: session.recents, etapesFaites: session.etapesFaites,
       reprise: onglets.length && !demande && mode === 'avance' ? actif : null, deplies: session.deplies,
-      avis: apresPanne ? 'Tangara a eu un problème et s\'est relancé. Ton travail est là.' : dossierPerdu ? 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' : null,
+      avis: apresPanne ? { genre: 'attention', titre: 'Tangara s\'est relancé', texte: 'Il a eu un problème. Ton travail est là.' }
+        : dossierPerdu ? { genre: 'attention', titre: 'Dossier introuvable', texte: 'Le dossier de la dernière fois n\'est plus là. Tangara a ouvert ton dossier habituel.' } : null,
     })
-    if (mode === 'simplifie' && session.reglages.plein) this.passerEnPlein(true)
     for (const f of rouverts) if (f.modifie) this.prevoirEnregistrement(f.chemin)
     await this.actualiserListe()
     if (this.programmeActif) this.reveler(this.programmeActif.dossier)
     if (demande) await this.ouvrir(demande)
     // Note aussi la date : le mode choisi est oublié quand Tangara n'a pas servi pendant longtemps.
     this.prevoirSession()
+  }
+
+  /** Sur Mac, les menus sont en haut de l'écran : voir actions.ts. */
+  ecouterMenus(suite: (cle: string) => void) {
+    this.pont.surMenu(suite)
+  }
+
+  /** Les boutons de la fenêtre viennent de l'ordinateur : ils doivent connaître le thème. */
+  habiller(theme: Reglages['theme']) {
+    this.pont.habiller(theme)
   }
 
   /** Appelé quand tout est affiché. */
@@ -580,7 +598,7 @@ export class Application {
     const lu = await this.pont.lire(chemin)
     if (lu.ok) this.ajouterProgramme(lu.valeur, true)
     else {
-      this.changer({ avis: lu.message, recents: this.etat.recents.filter((r) => r !== chemin) })
+      this.changer({ avis: attention(REFUS, lu.message), recents: this.etat.recents.filter((r) => r !== chemin) })
       await this.actualiserListe()
     }
   }
@@ -594,8 +612,12 @@ export class Application {
   }
 
   montrerAide() {
+    this.montrerPanneau('aide')
+  }
+
+  montrerPanneau(panneau: Panneau) {
     this.passerEnAvance()
-    this.changer({ panneau: 'aide' })
+    this.changer({ panneau })
   }
 
   creerDemo(fiche: PageAide): Demo {
@@ -626,7 +648,7 @@ export class Application {
     }, (seul) => {
       preparer()
       perdu(seul)
-    }, (avis) => this.changer({ avis }))
+    }, (texte) => this.changer({ avis: attention('Problème de son', texte) }))
     preparer()
     return moteur
   }
@@ -641,23 +663,28 @@ export class Application {
     ]
     for (const copier of copies) {
       const copie = await copier(await this.endroit())
-      if (!copie.ok) this.changer({ avis: copie.message })
+      if (!copie.ok) this.changer({ avis: attention('Copie impossible', copie.message) })
     }
     return this.nouveau(`${code.trimEnd()}\n`, `${sansAccents(fiche.nom.toLowerCase()).replace(/[^a-z0-9]+/g, '-')}.tgr`)
   }
 
   private async ouvrirMedia(chemin: string) {
     const lue = await this.pont.lireMedia(chemin)
-    if (!lue.ok) return this.changer({ avis: lue.message })
+    if (!lue.ok) return this.changer({ avis: attention(REFUS, lue.message) })
     this.changer({ images: { ...this.etat.images, [lue.valeur.chemin]: lue.valeur } })
-    this.montrer(lue.valeur.chemin, { reprise: null })
+    this.montrer(lue.valeur.chemin, { reprise: null, ...this.oublierRefus() })
   }
 
   private ajouterProgramme(fichier: Fichier, surDisque: boolean, enregistrement: Enregistrement = 'enregistre') {
     if (!this.etat.programmes[fichier.chemin]) {
       this.changer({ programmes: { ...this.etat.programmes, [fichier.chemin]: this.programmeOuvert(fichier, surDisque, enregistrement) } })
     }
-    this.montrer(fichier.chemin, { reprise: null })
+    this.montrer(fichier.chemin, { reprise: null, ...this.oublierRefus() })
+  }
+
+  /** Un fichier s'ouvre : le message sur celui qui ne s'ouvrait pas ne sert plus. */
+  private oublierRefus() {
+    return this.etat.avis?.titre === REFUS ? { avis: null } : {}
   }
 
   async nouveau(contenu = '', nom = 'sans-titre.tgr') {
@@ -705,7 +732,7 @@ export class Application {
     if (this.etat.programmes[chemin]) {
       await this.enregistrer(chemin)
       if (this.etat.programmes[chemin]?.enregistrement === 'echec') {
-        return this.changer({ avis: `Ce programme n'est pas encore enregistré. ${this.etat.programmes[chemin].message} Enregistre-le ailleurs avec Fichier, Enregistrer sous.` })
+        return this.changer({ avis: attention('Ce programme n\'est pas encore enregistré', `${this.etat.programmes[chemin].message} Enregistre-le ailleurs avec Fichier, Enregistrer sous.`) })
       }
     }
     const place = this.etat.onglets.indexOf(chemin)
@@ -732,7 +759,7 @@ export class Application {
     if (!programme) return
     const reponse = await this.pont.enregistrerSous(programme.nom, programme.contenu)
     if (!reponse) return
-    if (!reponse.ok) return this.changer({ avis: reponse.message })
+    if (!reponse.ok) return this.changer({ avis: attention('Enregistrement impossible', reponse.message) })
     if (reponse.valeur.chemin !== programme.chemin) {
       const { [reponse.valeur.chemin]: _, ...programmes } = this.etat.programmes
       this.changer({ programmes, onglets: this.etat.onglets.filter((o) => o !== reponse.valeur.chemin) })
@@ -753,21 +780,21 @@ export class Application {
       const affichee = versErreurAffichee(erreur, programme.contenu)
       const entree = creerEntree(++this.compteur, { genre: 'erreur', texte: affichee.titre, aide: affichee.aide, ligne: affichee.ligne, erreur: affichee, dans: 'programme' }, { chemin: programme.chemin })
       this.montrerConsole({ console: ajouter(this.etat.console, [entree]) })
-      return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.' })
+      return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: attention('Il y a une erreur dans ton programme', 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.') })
     }
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
     // Les programmes lancés dans une Fenêtre sont lus sur le disque.
     if (/fen[êe]tre/i.test(programme.contenu)) await this.toutEnregistrer()
     const choix = await this.pont.choisirJar(programme.nom)
     if (!choix) return
-    if (!choix.ok) return this.changer({ avis: choix.message })
+    if (!choix.ok) return this.changer({ avis: attention('Export impossible', choix.message) })
     const { videos, laissees } = await this.preparerVideos(programme.dossier, programme.contenu)
     const reponse = await this.pont.exporter(programme.contenu, programme.dossier, videos, laissees)
-    if (!reponse.ok) return this.changer({ avis: reponse.message })
+    if (!reponse.ok) return this.changer({ avis: attention('Export impossible', reponse.message) })
     const { nom, laisses } = reponse.valeur
     const manque = laisses.length > 0 ? ` Attention, il n'a pas ${laisses.join(', ')} : au-delà de ${SON_MAX_MO} Mo, un son est trop gros.` : ''
     const film = laissees.length > 0 ? ` Attention, il n'a pas ${laissees.join(', ')} : toutes les vidéos ensemble doivent durer moins de ${FILM_MAX_S / 60} minutes.` : ''
-    this.changer({ avis: `${nom} est prêt.${manque}${film} Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.` })
+    this.changer({ avis: { genre: manque || film ? 'attention' : 'fait', titre: `${nom} est prêt`, texte: `Double-clique dessus pour lancer ton programme. L'ordinateur doit avoir Java 11 ou plus récent.${manque}${film}` } })
   }
 
   /** Java ne lit pas les vidéos : Tangara les lui prépare. */
@@ -777,7 +804,7 @@ export class Application {
     let reste = FILM_MAX_S
     for (const { nom, source } of demandees) {
       // Une vidéo abîmée n'empêche pas d'exporter le reste.
-      const video = await convertirVideo(nom, source, reste, (part) => this.changer({ avis: `Préparation de ${nom} pour le .jar : ${Math.round(part * 100)} %` })).catch(() => undefined)
+      const video = await convertirVideo(nom, source, reste, (part) => this.changer({ avis: { genre: 'info', titre: 'Préparation du .jar', texte: `Conversion de ${nom} : ${Math.round(part * 100)} %`, avance: part } })).catch(() => undefined)
       if (video) {
         videos.push(video)
         reste -= video.duree / 1000
@@ -805,7 +832,7 @@ export class Application {
       this.changer({ dit: retraits.length > 0 ? 'Programme remis en forme' : 'Le programme est déjà en forme' })
     } catch (erreur) {
       const { titre, ligne } = versErreurAffichee(erreur, programme.contenu)
-      this.changer({ avis: `Corrige d'abord la ligne ${ligne} : ${titre}.` })
+      this.changer({ avis: attention('Remise en forme impossible', `Corrige d'abord la ligne ${ligne} : ${titre}.`) })
     }
   }
 
@@ -1037,7 +1064,7 @@ export class Application {
     this.contenuLance = programme.contenu
     this.silencieux = false
     this.retouches = []
-    this.changer({ construction: false, point: null, marche: 'encours', erreur: null, ligne: null, reprise: null, dit: 'Exécution en cours' })
+    this.changer({ ...this.sortieConstruction(), marche: 'encours', erreur: null, ligne: null, reprise: null, dit: 'Exécution en cours' })
     this.montrerConsole({ console: [creerEntree(++this.compteur, { genre: 'info', texte: `Exécution de ${programme.nom}` })], plis: {} })
     const { commandes } = this.etat
     if (commandes.length && commandes.at(-1)!.genre !== 'info') this.changer({ commandes: ajouter(commandes, [creerEntree(++this.compteur, { genre: 'info', texte: 'Écran remis à zéro : le programme recommence.' })]) })
@@ -1050,7 +1077,7 @@ export class Application {
 
   arreter() {
     this.moteur.arreter()
-    this.changer({ construction: false, point: null, marche: 'repos', ligne: null, dit: 'Programme arrêté' })
+    this.changer({ ...this.sortieConstruction(), marche: 'repos', ligne: null, dit: 'Programme arrêté' })
   }
 
   basculerPause() {
@@ -1092,7 +1119,7 @@ export class Application {
     this.cheminLance = null
     this.silencieux = true
     this.moteur.demander({ genre: 'executer', source: '', numero: this.programmeLance })
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, erreur, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Prêt' })
+    this.changer({ ...this.sortieConstruction(), choisi: null, marche: 'repos', ligne: null, erreur, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Prêt' })
   }
 
   // ----- Mode construction -----
@@ -1111,7 +1138,12 @@ export class Application {
   quitterConstruction() {
     if (!this.etat.construction) return
     this.moteur.demander({ genre: 'construire', actif: false })
-    this.changer({ construction: false, tailleBas: this.tailleAvant, point: null, dit: 'Prêt' })
+    this.changer({ ...this.sortieConstruction(), dit: 'Prêt' })
+  }
+
+  /** Le panneau du bas, replié pendant la construction, reprend sa taille. */
+  private sortieConstruction(): Partial<Etat> {
+    return { construction: false, point: null, ...(this.etat.construction ? { tailleBas: this.tailleAvant } : {}) }
   }
 
   choisir(id: number) {
@@ -1335,7 +1367,7 @@ export class Application {
   /** `seul` : le programme s'est arrêté de lui-même, sans que l'élève l'ait demandé. */
   private moteurPerdu(seul: boolean) {
     this.dernierPlacement = 0
-    this.changer({ construction: false, choisi: null, point: null, marche: 'repos', ligne: null, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
+    this.changer({ ...this.sortieConstruction(), choisi: null, marche: 'repos', ligne: null, scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, dit: 'Programme arrêté' })
     if (seul) {
       this.noter([{ genre: 'erreur', texte: 'ce programme a demandé trop de mémoire : Tangara l\'a arrêté', aide: 'Vérifie que tes boucles et tes fonctions s\'arrêtent bien.' }])
       this.montrerBas('console')
@@ -1351,7 +1383,7 @@ export class Application {
     const dossier = programme?.dossier ?? this.etat.racine?.chemin
     const suite = dossier && media.chemin.startsWith(dossier) ? media.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
     // Un programme ne voit que les fichiers de son dossier, et des dossiers juste à côté de lui.
-    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: `Range ${media.nom} dans le même dossier que ton programme pour pouvoir l'utiliser.` })
+    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: attention(`${media.nom} est trop loin`, 'Range ce fichier dans le même dossier que ton programme pour pouvoir l\'utiliser.') })
     await this.inserer(`${nomDeVariable(media.nom, programme?.contenu ?? '')} = new ${estSon(media.nom) ? 'Son' : estVideo(media.nom) ? 'Projecteur' : 'Image'}(${JSON.stringify(suite)});`)
   }
 
@@ -1398,7 +1430,6 @@ export class Application {
     }
     this.editeur?.nePlusViser()
     this.changer({ mode, recherche: null, reprise: null })
-    if (this.etat.reglages.plein) this.passerEnPlein(true)
     this.prevoirSession()
   }
 
@@ -1406,19 +1437,12 @@ export class Application {
     if (this.etat.mode === 'avance') return
     this.quitterConstruction()
     this.changer({ mode: 'avance', recherche: null })
-    this.passerEnPlein(false)
     this.prevoirSession()
   }
 
   /** En mode simplifié, le programme n'est pas affiché : le clavier reste où il est. */
   private viser() {
     if (this.programmeActif && this.etat.mode === 'avance') this.editeur?.viser()
-  }
-
-  passerEnPlein(plein: boolean) {
-    if (plein === this.etat.plein) return
-    this.changer({ plein })
-    this.pont.pleinEcran(plein)
   }
 
   /** Null : la largeur de départ. */
@@ -1428,8 +1452,15 @@ export class Application {
   }
 
   fermerColonne(colonne: Colonne) {
-    if (colonne === 'cote') this.changer({ panneau: null })
+    if (colonne === 'cote') this.basculerPanneau(this.etat.panneau)
     else this.rangerEcran(true)
+  }
+
+  /** Un clic sur le panneau déjà ouvert ferme la colonne. Sans nom, elle se rouvre sur le dernier. */
+  basculerPanneau(panneau: Panneau | null = this.etat.panneau) {
+    const ouvert = this.etat.panneau
+    if (ouvert) this.dernierPanneau = ouvert
+    this.changer({ panneau: ouvert && ouvert === panneau ? null : (panneau ?? this.dernierPanneau) })
   }
 
   rangerEcran(ecranRange: boolean) {
@@ -1437,6 +1468,9 @@ export class Application {
     this.prevoirSession()
   }
 }
+
+const REFUS = 'Ouverture impossible'
+const attention = (titre: string, texte: string): Avis => ({ genre: 'attention', titre, texte })
 
 function heureActuelle(): string {
   return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })

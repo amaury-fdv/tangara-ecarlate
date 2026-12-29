@@ -1,24 +1,22 @@
 import { join } from 'node:path'
 import { expect, test } from './aide'
 
-test('plein écran avec F11, puis Échap', async ({ tangara: t }) => {
-  const natif = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen())
-  await t.nouveau('x = 1;')
-  await t.page.keyboard.press('F11')
-  await expect(t.bouton('Quitter le plein écran')).toBeVisible()
-  await expect.poll(natif).toBe(true)
-  // La disposition ne change pas.
-  await expect(t.bouton('Avancé')).toHaveAttribute('aria-pressed', 'true')
-  await expect(t.page.getByTestId('editeur')).toBeVisible()
-  await t.page.keyboard.press('Escape')
-  await expect(t.bouton('Plein écran')).toBeVisible()
-  await expect.poll(natif, { timeout: 10_000 }).toBe(false)
-})
-
 test('menus, recherche et thème au clavier', async ({ tangara: t }) => {
-  await t.bouton('Affichage').click()
-  await t.page.keyboard.press('Escape')
-  await expect(t.page.getByRole('menu')).toBeHidden()
+  if (process.platform !== 'darwin') {
+    await t.bouton('Affichage').click()
+    await expect(t.page.getByRole('menu')).toBeVisible()
+    await t.page.keyboard.press('Escape')
+    await expect(t.page.getByRole('menu')).toBeHidden()
+  }
+  await t.menu('Affichage', 'Mode simplifié')
+  await expect(t.bouton('Simplifié')).toHaveAttribute('aria-pressed', 'true')
+  await t.menu('Affichage', 'Mode avancé')
+  await expect(t.bouton('Avancé')).toHaveAttribute('aria-pressed', 'true')
+  // Les mêmes choix ont un bouton en haut à droite.
+  await t.menu('Affichage', 'Colonne de gauche')
+  await expect(t.bouton('Colonne de gauche')).toHaveAttribute('aria-pressed', 'false')
+  await t.bouton('Colonne de gauche').click()
+  await expect(t.page.getByRole('tree')).toBeVisible()
   await t.page.keyboard.press('ControlOrMeta+p')
   await t.page.keyboard.type('thème clair')
   await t.page.keyboard.press('Enter')

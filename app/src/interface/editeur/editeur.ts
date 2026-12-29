@@ -2,11 +2,13 @@ import { suggerer } from '../../aide/suggestions'
 import { analyser, ErreurTangara, sansAccents } from '../../langage'
 import { remettreEnRetrait } from '../../langage/retrait'
 import type { Application, Editeur, Modification, Programme } from '../application'
-import { LANGAGE, monaco } from './monaco'
+import { calme } from '../mouvement'
+import { COULEURS, LANGAGE, monaco } from './monaco'
 
 const ATTENTE_SOULIGNAGE_MS = 600
 const ATTENTE_SUGGESTIONS_MS = 250
 const ESSAIS_CLAVIER = 300
+const LARGEUR_APERCU = 440
 
 interface Page {
   modele: monaco.editor.ITextModel
@@ -27,17 +29,29 @@ export class EditeurMonaco implements Editeur {
   constructor(element: HTMLElement, app: Application) {
     this.app = app
     this.vue = monaco.editor.create(element, {
-      model: null, language: LANGAGE, automaticLayout: true, fontFamily: '"Atkinson Hyperlegible Mono", Consolas, monospace', fontLigatures: false,
-      minimap: { enabled: false }, scrollBeyondLastLine: false, padding: { top: 12, bottom: 40 }, lineNumbersMinChars: 3, renderLineHighlight: 'line',
+      model: null, language: LANGAGE, automaticLayout: true, fontFamily: 'ui-monospace, Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace', fontLigatures: false,
+      minimap: { enabled: false }, scrollBeyondLastLine: false, padding: { top: 6, bottom: 48 }, lineNumbersMinChars: 3, renderLineHighlight: 'line', glyphMargin: true, smoothScrolling: !calme(), cursorBlinking: 'smooth',
       detectIndentation: false, wordBasedSuggestions: 'off', fixedOverflowWidgets: true, stickyScroll: { enabled: false }, unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
       suggest: { showWords: false, showStatusBar: false, preview: false, localityBonus: false }, acceptSuggestionOnCommitCharacter: false, bracketPairColorization: { enabled: false },
       overviewRulerLanes: 0, hideCursorInOverviewRuler: true, scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, alwaysConsumeMouseWheel: false }, ariaLabel: 'Code du programme', links: false,
     })
     this.marques = this.vue.createDecorationsCollection()
+    this.vue.onDidLayoutChange(() => {
+      const large = this.vue.getLayoutInfo().width >= LARGEUR_APERCU
+      if (large === this.large) return
+      this.large = large
+      this.suivre()
+    })
     this.vue.onDidChangeModelContent((e) => {
       this.frappe()
       this.rangerFrappe(e)
       this.verifierSuggestions(e)
+    })
+    this.vue.onDidChangeCursorPosition(({ position }) => app.changer({ curseur: [position.lineNumber, position.column] }))
+    // L'ampoule, dans la marge, corrige la faute d'un clic.
+    this.vue.onMouseDown(({ target }) => {
+      const faute = this.faute()
+      if (faute && target.element?.classList.contains('corrige')) void app.corriger(faute)
     })
     this.vue.onDidPaste(({ range }) => this.ranger(range.startLineNumber, range.endLineNumber))
     this.vue.addAction({ id: 'tangara.forme', label: 'Remettre en forme', keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF], contextMenuGroupId: '1_modification', run: () => app.mettreEnForme() })
@@ -45,7 +59,6 @@ export class EditeurMonaco implements Editeur {
     this.desabonner = app.abonner(() => this.suivre())
     app.editeur = this
     this.suivre()
-    void document.fonts.load('16px "Atkinson Hyperlegible Mono"').then(() => monaco.editor.remeasureFonts())
   }
 
   fermer() {
@@ -154,7 +167,7 @@ export class EditeurMonaco implements Editeur {
     const r = etat.reglages
     const oui = (reglage: boolean) => (reglage ? 'on' : 'off')
     this.regler({
-      fontSize: r.taille, lineHeight: Math.round(r.taille * 1.65), lineNumbers: oui(r.numeros), wordWrap: oui(r.repli), minimap: { enabled: r.apercu, renderCharacters: false }, guides: { indentation: r.guides },
+      fontSize: r.taille, lineHeight: Math.round(r.taille * 1.55), lineNumbers: oui(r.numeros), wordWrap: oui(r.repli), minimap: { enabled: r.apercu && this.large, renderCharacters: false }, guides: { indentation: r.guides },
       quickSuggestions: r.aide, suggestOnTriggerCharacters: r.aide, hover: { enabled: oui(r.explications) },
       autoIndent: r.retraitAuto ? 'brackets' : 'none', autoClosingBrackets: r.fermer ? 'languageDefined' : 'never', autoClosingQuotes: r.fermer ? 'languageDefined' : 'never', autoSurround: r.fermer ? 'languageDefined' : 'never',
     })
@@ -166,6 +179,8 @@ export class EditeurMonaco implements Editeur {
   }
 
   private soulignait = true
+  /** Dans un éditeur étroit, la vue d'ensemble prendrait la place du code. */
+  private large = true
   private derniersReglages = ''
   private regler(options: monaco.editor.IEditorOptions) {
     const cle = JSON.stringify(options)
@@ -198,21 +213,41 @@ export class EditeurMonaco implements Editeur {
     }
     this.vue.setModel(page.modele)
     if (page.vue) this.vue.restoreViewState(page.vue)
+    const place = this.vue.getPosition()
+    // Hors de cet appel : l'application est en train de prévenir ceux qui la suivent.
+    if (place) queueMicrotask(() => this.app.changer({ curseur: [place.lineNumber, place.column] }))
     this.prevoirSoulignage()
+  }
+
+  /** Dans la console, le message qui parle de la faute montrée ici. */
+  private faute() {
+    const { erreur, actif, console: messages } = this.app.etat
+    return erreur && erreur.chemin === actif ? messages.findLast((e) => e.genre === 'erreur' && !e.passee && e.chemin === actif && e.erreur?.titre === erreur.titre && this.app.peutCorriger(e)) : undefined
   }
 
   private derniereMarque = ''
   /** Montre la ligne fausse, ou celle où le programme attend. */
   private marquer() {
-    const { erreur, ligne, actif } = this.app.etat
+    const { erreur, ligne, actif, reglages: { theme } } = this.app.etat
     const faute = erreur && erreur.chemin === actif ? erreur : null
-    const cle = JSON.stringify([actif, faute?.debut, faute?.titre, ligne])
+    const cle = JSON.stringify([actif, faute?.debut, faute?.titre, ligne, theme, faute && !!this.faute()])
     if (cle === this.derniereMarque) return
     this.derniereMarque = cle
     const modele = this.vue.getModel()
     if (!modele) return
-    const uneLigne = (n: number, classe: string) => ({ range: new monaco.Range(n, 1, n, 1), options: { isWholeLine: true, className: classe, marginClassName: classe } })
-    this.marques.set(faute ? [uneLigne(faute.ligne, 'ligne-erreur')] : ligne ? [uneLigne(ligne, 'ligne-attente')] : [])
+    const uneLigne = (n: number, genre: 'erreur' | 'attente', signe = '') => ({
+      range: new monaco.Range(n, 1, n, 1),
+      options: { isWholeLine: true, className: `ligne-${genre}`, marginClassName: `ligne-${genre}`, glyphMarginClassName: `signe-${genre} ${signe}`, minimap: { color: COULEURS[theme][genre], position: monaco.editor.MinimapPosition.Inline } },
+    })
+    if (faute) {
+      const [corrige, fin] = [!!this.faute(), modele.getLineMaxColumn(Math.min(faute.ligne, modele.getLineCount()))]
+      this.vue.getContainerDomNode().style.setProperty('--dit-erreur', JSON.stringify(faute.titre))
+      const signe = uneLigne(faute.ligne, 'erreur', corrige ? 'corrige' : '')
+      this.marques.set([
+        { ...signe, options: { ...signe.options, glyphMarginHoverMessage: corrige ? { value: 'Corriger' } : null } },
+        { range: new monaco.Range(faute.ligne, fin, faute.ligne, fin), options: { afterContentClassName: 'dit-erreur' } },
+      ])
+    } else this.marques.set(ligne ? [uneLigne(ligne, 'attente')] : [])
     monaco.editor.setModelMarkers(modele, 'execution', faute ? [marqueur(modele, faute.debut, faute.fin, faute.titre, faute.aide)] : [])
     if (faute) {
       monaco.editor.setModelMarkers(modele, 'syntaxe', [])

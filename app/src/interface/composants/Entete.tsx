@@ -1,19 +1,43 @@
-import { useEffect, useState } from 'react'
-import { Icone, Logo, touche, useApplication, useEtat } from './commun'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { MENUS } from '../../principal/menus'
+import { actions, agir } from '../actions'
+import { changerTheme } from '../mouvement'
+import { estMac, Icone, Logo, touche, useApplication, useEtat } from './commun'
+import { IconeFichier } from './IconeFichier'
 
-type Ligne = [nom: string, touche: string, action: () => void, inactif?: boolean]
-
+/** La barre de titre. L'ordinateur y ajoute les boutons de la fenêtre, à gauche sur Mac et à droite ailleurs. */
 export function Entete() {
   const app = useApplication()
-  const [ouvert, setOuvert] = useState<string | null>(null)
-  const theme = useEtat((e) => e.reglages.theme)
-  const marche = useEtat((e) => e.marche)
-  const actif = useEtat((e) => e.actif)
-  const sansProgramme = useEtat(() => app.programmeActif === null)
-  const plein = useEtat((e) => e.plein)
-  const range = useEtat((e) => e.ecranRange)
-  const changerTheme = () => app.regler({ theme: theme === 'clair' ? 'sombre' : 'clair' })
+  const simple = useEtat((e) => e.mode === 'simplifie')
+  const programme = useEtat(() => app.programmeActif)
+  const direRecherche = simple ? 'Choisir un programme' : 'Rechercher'
+  return (
+    <header className="titre">
+      <div className="titre-gauche">
+        {!estMac && <><Logo largeur={24} /><Menus /></>}
+        <Modes />
+      </div>
+      <button className="titre-recherche" aria-label={simple && programme ? `${programme.nom}. ${direRecherche}` : direRecherche} data-bulle={simple ? 'Choisir un autre programme' : 'Un fichier, un objet, une fiche ou une action'} onClick={() => app.changer({ recherche: simple ? 'programmes' : 'tout' })}>
+        {simple && programme ? <IconeFichier nom="tgr" taille={15} /> : <Icone nom="recherche" taille={14} trait={1.9} />}
+        <span>{simple && programme ? programme.nom : direRecherche}</span>
+        {!simple && <kbd>{touche('P')}</kbd>}
+      </button>
+      <div className="titre-droite">
+        <Bruits />
+        {simple && programme && <BoutonConstruction />}
+        {(!simple || programme) && <Marche inactif={!programme} />}
+        {simple ? <BoutonTheme /> : <Colonnes />}
+      </div>
+      <i className="fil" aria-hidden="true" />
+    </header>
+  )
+}
 
+/** Seulement ailleurs que sur Mac, où ils sont en haut de l'écran. */
+function Menus() {
+  const app = useApplication()
+  const [ouvert, setOuvert] = useState<string | null>(null)
+  const zone = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!ouvert) return
     const fermer = (e: KeyboardEvent) => {
@@ -24,95 +48,55 @@ export function Entete() {
     window.addEventListener('keydown', fermer, true)
     return () => window.removeEventListener('keydown', fermer, true)
   }, [ouvert])
-
-  const menus: Record<string, Ligne[]> = {
-    Fichier: [
-      ['Nouveau fichier', touche('N'), () => app.nouveau()],
-      ['Nouveau dossier', '', () => app.nommer('dossier')],
-      ['Ouvrir un dossier', touche('O'), () => app.ouvrirDossier()],
-      ['Enregistrer', touche('S'), () => app.toutEnregistrer(), sansProgramme],
-      ['Enregistrer sous', '', () => app.enregistrerSous(), sansProgramme],
-      ['Exporter en .jar', '', () => app.exporter(), sansProgramme],
-      ['Renommer', '', () => app.changer({ renommage: actif }), sansProgramme],
-      ['Voir ce dossier sur l\'ordinateur', '', () => app.montrerDossier()],
-      ['Fermer l\'onglet', '', () => actif && app.fermer(actif), !actif],
-      ['Quitter Tangara Écarlate', '', () => app.quitter()],
-    ],
-    Programme: [
-      ['Exécuter', touche('Entrée'), () => app.executer(), sansProgramme],
-      ['Arrêter', '', () => app.arreter(), marche === 'repos'],
-      [marche === 'pause' ? 'Reprendre' : 'Mettre en pause', '', () => app.basculerPause(), marche === 'repos'],
-      ['Effacer l\'écran', '', () => app.effacerEcran(), sansProgramme],
-      ['Remettre en forme', 'Maj Alt F', () => app.mettreEnForme(), sansProgramme],
-    ],
-    Affichage: [
-      ['Mode simplifié', '', () => app.changerMode('simplifie')],
-      [plein ? 'Quitter le plein écran' : 'Plein écran', 'F11', () => app.passerEnPlein(!plein)],
-      [range ? 'Rouvrir l\'écran' : 'Ranger l\'écran à droite', '', () => app.rangerEcran(!range), sansProgramme],
-      ['Rechercher', touche('P'), () => app.changer({ recherche: 'tout' })],
-      ['Changer de thème', '', changerTheme],
-      ['Réglages', touche(','), () => app.montrerReglages()],
-    ],
-    Aide: [
-      ['Documentation', 'F1', () => app.montrerAide()],
-      ['Premières commandes', '', () => app.ouvrirFiche('Premières commandes')],
-      ['Se placer sur l\'écran', '', () => app.ouvrirFiche('Se placer sur l\'écran')],
-      ['Tous les objets', '', () => app.changer({ panneau: 'objets' })],
-      ['Page de démarrage', '', () => app.montrerBienvenue()],
-    ],
+  /** Les flèches passent d'une ligne à l'autre, et d'un menu à l'autre. */
+  const deplacer = (e: ReactKeyboardEvent) => {
+    const sens = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    if (!sens) return
+    e.preventDefault()
+    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
+    const tous = [...zone.current!.querySelectorAll<HTMLElement>(vertical ? '[role=menu] button:not(:disabled)' : '.menu > button')]
+    const ici = vertical ? tous.indexOf(document.activeElement as HTMLElement) : MENUS.findIndex(({ nom }) => nom === (ouvert ?? (document.activeElement as HTMLElement).textContent))
+    const vers = tous[ici < 0 ? (sens > 0 ? 0 : tous.length - 1) : (ici + sens + tous.length) % tous.length]
+    vers?.focus()
+    if (!vertical && ouvert) setOuvert(vers?.textContent ?? null)
   }
-
+  const faisables = ouvert ? actions(app) : {}
   return (
-    <header className="entete">
-      <Logo largeur={44} />
-      <strong className="nom-logiciel">Tangara Écarlate</strong>
-      <nav aria-label="Menus" className="menus">
-        {Object.entries(menus).map(([nom, lignes]) => (
+    <>
+      <nav ref={zone} aria-label="Menus" className="menus" onKeyDown={deplacer}>
+        {MENUS.map(({ nom, lignes }) => (
           <div key={nom} className="menu">
             <button aria-expanded={ouvert === nom} aria-haspopup="menu" onClick={() => setOuvert(ouvert === nom ? null : nom)} onMouseEnter={() => ouvert && setOuvert(nom)}>{nom}</button>
             {ouvert === nom && (
-              <div role="menu" className="menu-liste">
-                {lignes.map(([titre, raccourci, action, inactif]) => (
-                  <button key={titre} role="menuitem" disabled={inactif} onClick={() => { setOuvert(null); void action() }}>
-                    <span>{titre}</span>
-                    <span className="discret">{raccourci}</span>
-                  </button>
-                ))}
+              <div role="menu" aria-label={nom} className="menu-liste">
+                {[...lignes, ...(nom === 'Fichier' ? [null, { cle: 'quitter', nom: 'Quitter Tangara Écarlate', touche: undefined }] : [])].map((l, n) => l ? (
+                  <button key={l.cle} role="menuitem" disabled={faisables[l.cle]?.inactif} onClick={() => { setOuvert(null); agir(app, l.cle) }}><span>{l.nom}</span><kbd>{l.touche && direTouche(l.touche)}</kbd></button>
+                ) : <hr key={n} />)}
               </div>
             )}
           </div>
         ))}
       </nav>
-      {ouvert && <div className="voile-menu" onClick={() => setOuvert(null)} />}
-      <button className="bouton-recherche" onClick={() => app.changer({ recherche: 'tout' })}>
-        <Icone nom="recherche" taille={16} trait={2} />
-        <span>Rechercher un fichier, un objet, une action</span>
-      </button>
-      <Bruits />
-      <BoutonsFenetre />
-    </header>
+      {ouvert && <div className="rideau" onClick={() => setOuvert(null)} />}
+    </>
   )
 }
 
-/** Le mode simplifié n'a pas de menus : seulement de quoi lancer le programme et placer ses objets. */
-export function EnteteSimple() {
+const direTouche = (touche: string) => touche.replace('CmdOrCtrl', 'Ctrl').replace('Shift', 'Maj').replace('Enter', 'Entrée').replaceAll('+', ' ')
+
+const MODES = [
+  ['simplifie', 'Simplifié', 'L\'écran en grand, la console et les commandes'],
+  ['avance', 'Avancé', 'Toutes les fonctions : fichiers, programme, objets, documentation'],
+] as const
+
+function Modes() {
   const app = useApplication()
-  const programme = useEtat(() => app.programmeActif)
-  const construction = useEtat((e) => e.construction)
+  const mode = useEtat((e) => e.mode)
   return (
-    <header className="entete simple">
-      <div className="entete-nom">
-        <Logo largeur={44} />
-        <strong className="nom-logiciel">Tangara Écarlate</strong>
-        <span className="discret nom">{programme?.nom}</span>
-      </div>
-      {programme && <Marche />}
-      {programme && <button className="borde bouton-construction" aria-pressed={construction} title="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
-        <Icone nom="construction" trait={2} />
-        <span>Mode construction</span>
-      </button>}
-      <div className="entete-droite"><Bruits /><BoutonsFenetre /></div>
-    </header>
+    <div role="group" aria-label="Mode de Tangara" className="modes">
+      <span className="modes-fond" aria-hidden="true" />
+      {MODES.map(([cle, nom, aide]) => <button key={cle} aria-pressed={mode === cle} data-bulle={aide} onClick={() => app.changerMode(cle)}>{nom}</button>)}
+    </div>
   )
 }
 
@@ -123,51 +107,59 @@ function Bruits() {
   const micro = useEtat((e) => e.micro)
   return (
     <>
-      <span role="status">{micro && <button className="borde micro-ouvert" title="Fermer le micro" onClick={() => app.fermerMicro()}><span>Micro ouvert</span><Icone nom="fermer" trait={2} /></button>}</span>
-      {joue && <button className="borde couper-son" onClick={() => app.couperSons()}><Icone nom="muet" trait={2} /><span>Couper le son</span></button>}
+      <span role="status">{micro && <button className="btn micro-ouvert" data-bulle="Fermer le micro" onClick={() => app.fermerMicro()}><span>Micro ouvert</span><Icone nom="fermer" taille={13} trait={2} /></button>}</span>
+      {joue && <button className="btn couper-son" aria-label="Couper le son" onClick={() => app.couperSons()}><Icone nom="muet" taille={15} /><span>Couper le son</span></button>}
     </>
   )
 }
 
-const MODES = [
-  ['simplifie', 'Simplifié', 'L\'écran en grand, la console et les commandes', 'M3 4h18v16H3zM3 15h18'],
-  ['avance', 'Avancé', 'Toutes les fonctions : fichiers, programme, objets, documentation', 'M3 4h18v16H3zM8 4v16M16 4v16M8 14h8'],
-] as const
-
-/** Au même endroit dans les deux modes. */
-function BoutonsFenetre() {
+function BoutonConstruction() {
   const app = useApplication()
-  const mode = useEtat((e) => e.mode)
-  const theme = useEtat((e) => e.reglages.theme)
-  const plein = useEtat((e) => e.plein)
-  const direPlein = plein ? 'Quitter le plein écran' : 'Plein écran'
+  const construction = useEtat((e) => e.construction)
   return (
-    <>
-      <div role="group" aria-label="Mode de Tangara" className="modes">
-        {MODES.map(([cle, nom, titre, trait]) => (
-          <button key={cle} aria-pressed={mode === cle} title={titre} onClick={() => app.changerMode(cle)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={trait} /></svg>
-            <span>{nom}</span>
-          </button>
-        ))}
-      </div>
-      <button className="carre" aria-label="Changer de thème" title="Changer de thème" onClick={() => app.regler({ theme: theme === 'clair' ? 'sombre' : 'clair' })}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></svg>
-      </button>
-      <button className="carre" aria-label={direPlein} title={`${direPlein} (F11)`} onClick={() => app.passerEnPlein(!plein)}><Icone nom={plein ? 'quitterPlein' : 'plein'} trait={2} /></button>
-    </>
-  )
-}
-
-/** Exécuter, ou Arrêter pendant que le programme tourne. */
-export function Marche() {
-  const app = useApplication()
-  const repos = useEtat((e) => e.marche === 'repos')
-  if (!repos) return <button className="borde fort" onClick={() => app.arreter()}>Arrêter</button>
-  return (
-    <button className="principal" title={touche('Entrée')} onClick={() => app.executer()}>
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 1l11 6-11 6z" /></svg>
-      <span>Exécuter</span>
+    <button className="btn bouton-construction" aria-label="Mode construction" aria-pressed={construction} data-bulle="Déplacer les objets à la souris et lire leurs coordonnées" onClick={() => (construction ? app.quitterConstruction() : app.construire())}>
+      <Icone nom="construction" taille={15} trait={1.8} /><span>Construction</span>
     </button>
+  )
+}
+
+export function BoutonTheme({ classe = 'ico', taille = 17 }: { classe?: string; taille?: number }) {
+  const app = useApplication()
+  const sombre = useEtat((e) => e.reglages.theme === 'sombre')
+  return <button className={classe} aria-label="Changer de thème" data-bulle={sombre ? 'Passer au thème clair' : 'Passer au thème sombre'} onClick={() => changerTheme(app)}><Icone nom={sombre ? 'soleil' : 'lune'} taille={taille} trait={1.6} /></button>
+}
+
+/** Ouvrir et fermer chaque colonne, comme dans VS Code. */
+function Colonnes() {
+  const app = useApplication()
+  const cote = useEtat((e) => e.panneau !== null)
+  const replie = useEtat((e) => e.tailleBas === 'replie')
+  const range = useEtat((e) => e.ecranRange)
+  const sansProgramme = useEtat(() => app.programmeActif === null)
+  return (
+    <div className="colonnes" role="group" aria-label="Colonnes">
+      <button className="ico" aria-label="Colonne de gauche" aria-pressed={cote} data-bulle={cote ? 'Fermer la colonne de gauche' : 'Ouvrir la colonne de gauche'} onClick={() => agir(app, 'colonne')}><Icone nom="colonne" taille={17} trait={1.6} /></button>
+      <button className="ico" aria-label="Panneau du bas" aria-pressed={!replie && !sansProgramme} disabled={sansProgramme} data-bulle={replie ? 'Rouvrir la console' : 'Réduire la console'} onClick={() => agir(app, 'panneau')}><Icone nom="panneau" taille={17} trait={1.6} /></button>
+      <button className="ico" aria-label="Colonne de l'écran" aria-pressed={!range && !sansProgramme} disabled={sansProgramme} data-bulle={range ? 'Rouvrir l\'écran' : 'Ranger l\'écran'} onClick={() => agir(app, 'ecran')}><Icone nom="colonneEcran" taille={17} trait={1.6} /></button>
+    </div>
+  )
+}
+
+/** Exécuter. Pendant que le programme tourne, il se partage en deux : Pause et Arrêter. */
+export function Marche({ inactif = false }: { inactif?: boolean }) {
+  const app = useApplication()
+  const marche = useEtat((e) => e.marche)
+  const construction = useEtat((e) => e.construction)
+  if (marche === 'repos') return (
+    <button className="btn fort lancer" disabled={inactif} data-bulle={touche('Entrée')} onClick={() => app.executer()}>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z" /></svg><span>Exécuter</span>
+    </button>
+  )
+  const direPause = marche === 'pause' ? 'Reprendre' : 'Mettre en pause'
+  return (
+    <div className="course">
+      {!construction && <button className="btn pause" aria-label={direPause} data-bulle={direPause} onClick={() => app.basculerPause()}><Icone nom={marche === 'pause' ? 'joue' : 'pause'} taille={15} trait={2.2} /></button>}
+      <button className="btn arreter" onClick={() => app.arreter()}><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1 1h8v8H1z" /></svg><span>Arrêter</span></button>
+    </div>
   )
 }

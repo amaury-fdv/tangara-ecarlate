@@ -50,7 +50,7 @@ test('exporter prépare la vidéo pour Java', async ({ tangara: t }) => {
   await t.page.keyboard.press('ControlOrMeta+p')
   await t.page.getByLabel('Rechercher', { exact: true }).last().fill('Exporter')
   await t.page.keyboard.press('Enter')
-  await expect(t.page.locator('.tangara')).toContainText('film.jar est prêt.', { timeout: 40_000 })
+  await expect(t.page.locator('.tangara')).toContainText('film.jar est prêt', { timeout: 40_000 })
   const contenu = (await readFile(jar)).toString('latin1')
   expect(contenu).toContain('videos/0.wav')
   if (process.env.TANGARA_CAPTURES) await cp(jar, join(process.env.TANGARA_CAPTURES, 'film.jar'))

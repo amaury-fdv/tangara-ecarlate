@@ -123,7 +123,7 @@ test('réglages : les mots courants les trouvent', () => {
   const cles = (texte: string) => [...chercherReglages(texte)!].map((r) => r.cle)
   for (const [mot, cle] of [
     ['enregistrer', 'enregistrer'], ['Enregistre', 'enregistrer'], ['sauvegarde', 'enregistrer'], ['indenter', 'retraitAuto'], ['tabulation', 'retrait'], ['agrandir', 'taille'], ['zoom', 'taille'], ['colorer', 'theme'],
-    ['couleur', 'theme'], ['silence', 'volume'], ['correction', 'fautes'], ['ouvrir', 'rouvrir'], ['heure', 'heures'], ['numéro', 'numeros'], ['plein écran', 'plein'], ['compléter', 'aide'], ['demarrer', 'depart'],
+    ['couleur', 'theme'], ['silence', 'volume'], ['correction', 'fautes'], ['ouvrir', 'rouvrir'], ['heure', 'heures'], ['numéro', 'numeros'], ['compléter', 'aide'], ['demarrer', 'depart'],
   ] as const) expect(cles(mot), mot).toContain(cle)
   expect(chercherReglages('  ')).toBeNull()
   expect(cles('kangourou')).toEqual([])

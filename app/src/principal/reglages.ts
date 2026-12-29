@@ -19,7 +19,6 @@ export interface Reglages {
   heures: boolean
   volume: number
   depart: 'dernier' | 'simplifie' | 'avance'
-  plein: boolean
   rouvrir: boolean
   enregistrer: boolean
 }
@@ -31,8 +30,8 @@ export type Reglage = { cle: keyof Reglages; nom: string; aide: string; /** Autr
 
 export const REGLAGES_DEPART: Reglages = {
   retraitAuto: true, retrait: 4, fermer: true, aide: true, explications: true, fautes: true,
-  theme: 'sombre', taille: 16, numeros: true, guides: true, repli: false, apercu: false,
-  tailleConsole: 14, heures: true, volume: 100, depart: 'dernier', plein: true, rouvrir: true, enregistrer: true,
+  theme: 'sombre', taille: 14, numeros: true, guides: true, repli: false, apercu: true,
+  tailleConsole: 12, heures: true, volume: 100, depart: 'dernier', rouvrir: true, enregistrer: true,
 }
 
 export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
@@ -66,8 +65,7 @@ export const CATEGORIES: { nom: string; reglages: Reglage[] }[] = [
   {
     nom: 'Démarrage et fichiers', reglages: [
       { cle: 'depart', nom: 'Mode au démarrage', aide: 'Après 60 jours sans être utilisé, Tangara revient au mode simplifié.', choix: [['dernier', 'Le dernier utilisé'], ['simplifie', 'Simplifié'], ['avance', 'Avancé']], mots: 'ouvrir ouverture lancer commencer débutant' },
-      { cle: 'plein', nom: 'Mode simplifié en plein écran', aide: 'Le mode simplifié prend tout l\'écran dès qu\'il s\'ouvre. Échap en sort.', mots: 'fenêtre agrandir taille plein-écran' },
-      { cle: 'rouvrir', nom: 'Rouvrir mon dernier programme au démarrage', aide: 'Sinon, Tangara s\'ouvre sur la page de démarrage.', mots: 'ouvrir ouverture lancer reprendre récent session fichier' },
+      { cle: 'rouvrir', nom: 'Rouvrir mon dernier programme au démarrage', aide: 'Sinon, Tangara s\'ouvre sur la page Bienvenue.', mots: 'ouvrir ouverture lancer reprendre récent session fichier' },
       { cle: 'enregistrer', nom: 'Enregistrement automatique', aide: 'Tes programmes s\'enregistrent tout seuls pendant que tu écris. Sinon, ils s\'enregistrent quand tu les exécutes, quand tu les fermes, ou avec Ctrl S.', mots: 'enregistrer sauvegarder sauvegarde garder fichier' },
     ],
   },
@@ -96,6 +94,13 @@ function convient(r: Reglage, valeur: unknown): valeur is Valeur {
 }
 
 /** Une valeur abîmée, ou d'une autre version, reprend sa valeur d'origine. */
+/** Les valeurs de départ de l'ancienne interface. Celles que l'élève n'a jamais changées prennent les nouvelles. */
+const DEPART_1: Partial<Reglages> = { taille: 16, apercu: false, tailleConsole: 14 }
+export function rajeunir(reglages: Reglages): Reglages {
+  const anciens = (Object.keys(DEPART_1) as (keyof Reglages)[]).filter((cle) => reglages[cle] === DEPART_1[cle])
+  return { ...reglages, ...Object.fromEntries(anciens.map((cle) => [cle, REGLAGES_DEPART[cle]])) }
+}
+
 export function verifierReglages(brut: unknown): Reglages {
   const b = (typeof brut === 'object' && brut !== null ? brut : {}) as Record<string, unknown>
   // Avant, un seul réglage décidait des suggestions, des explications et des fautes.

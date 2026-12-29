@@ -6,7 +6,7 @@ test('tout est enregistré sans rien faire, et rouvert au démarrage', async ({ 
   expect(await t.lire('sans-titre.tgr')).toBe('//<tangara version="1.0" encoding="UTF-8">//\nint été = 1;')
   await t.fermer()
   await t.lancer()
-  await expect(t.page.getByText('Ton travail est là.')).toBeVisible()
+  await expect(t.page.getByRole('status').getByText('Ton travail est là')).toBeVisible()
   await expect.poll(t.code).toBe('int été = 1;')
   await t.bouton('Réglages').click()
   await t.page.getByLabel('Rouvrir mon dernier programme au démarrage', { exact: true }).uncheck()
@@ -57,8 +57,7 @@ test('ouvrir un ancien programme depuis l\'ordinateur, sans le modifier', async 
 test('renommer', async ({ tangara: t }) => {
   await t.nouveau('x = 1;')
   await expect(t.page.getByTestId('enregistrement')).toContainText('Enregistré à')
-  await t.bouton('Fichier').click()
-  await t.page.getByRole('menuitem', { name: 'Renommer' }).click()
+  await t.menu('Fichier', 'Renommer')
   await t.page.getByLabel('Nouveau nom').fill('a/b')
   await t.page.keyboard.press('Enter')
   await expect(t.page.getByRole('dialog').getByRole('alert')).toContainText('ne peut pas contenir')

@@ -4,13 +4,21 @@ import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from '../dessins'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
 import { suivre } from '../video'
 import { SQUELETTES } from '../../objets/personnage'
-import { Icone, Oiseau, useApplication, useEtat } from './commun'
-import { Atelier, Prises, Regles, type Glisse, type Vue } from './Construction'
+import { HAUTEUR_TETE, type Disposition, type Place } from '../geometrie'
+import { calme } from '../mouvement'
+import { Bord } from './Colonnes'
+import { Carte, Icone, Logo, useApplication, useEtat } from './commun'
+import { Atelier, LigneObjet, Prises, Quadrillage, Regles, type Glisse, type Vue } from './Construction'
 
-export function PanneauEcran() {
+/** Les règles graduées, à gauche et en haut de l'écran en mode construction. */
+const REGLE = { largeur: 44, hauteur: 24 }
+/** Ce que la liste des objets garde sous l'écran. */
+const LISTE_MIN = 118
+const ECRAN_MIN = 120
+
+export function PanneauEcran({ place }: { place: Disposition }) {
   const app = useApplication()
   const simple = useEtat((e) => e.mode === 'simplifie')
-  const largeur = useEtat((e) => e.largeurEcran)
   const ferme = useEtat((e) => e.ferme === 'ecran')
   const construction = useEtat((e) => e.construction)
   const reelle = useEtat((e) => e.scene)
@@ -19,43 +27,69 @@ export function PanneauEcran() {
   const clavier = useEtat((e) => e.clavier)
   const [glisse, setGlisse] = useState<Glisse | null>(null)
   const zone = useRef<HTMLDivElement>(null)
-  const [vue, setVue] = useState<Vue>({ largeur: LARGEUR_ECRAN, hauteur: HAUTEUR_ECRAN })
-  useEffect(() => app.montrerVue(Math.floor(vue.largeur), Math.floor(vue.hauteur)), [app, vue])
-  // L'écran rangé, ou le mode avancé, ne montre rien de plus que l'écran.
-  useEffect(() => () => app.montrerVue(0, 0), [app])
+  const montre = useMontre(!place.ecran.cachee)
+
+  const tete = simple ? 0 : HAUTEUR_TETE
+  const [gauche, haut] = construction ? [REGLE.largeur, REGLE.hauteur] : [0, 0]
+  const largeur = place.ecran.l - 2 - gauche
+  const libre = place.ecran.h - 2 - tete - haut
+  // Celui qu'on fait glisser ne compte pas : rien ne doit changer de taille sous la souris.
+  const ecran = besoin(reelle, construction)
+  const echelle = Math.min(1, largeur / ecran.largeur, (simple ? libre : Math.max(ECRAN_MIN, libre - LISTE_MIN)) / ecran.hauteur)
+  // La scène remplit toute la largeur : on voit aussi ce qui est à côté de l'écran.
+  const hauteur = simple ? libre : Math.ceil(ecran.hauteur * echelle)
+  const vue = { largeur: largeur / echelle, hauteur: hauteur / echelle }
+  const [vueL, vueH] = place.ecran.cachee ? [0, 0] : [entier(vue.largeur), entier(vue.hauteur)]
+  useEffect(() => app.montrerVue(vueL, vueH), [app, vueL, vueH])
+
   const scene = construction && glisse ? reelle.map((d) => (d.id === glisse.id ? { ...d, ...glisse.place } : d)) : reelle
   return (
-    <aside className={`droite ${ferme ? 'pale' : ''} ${construction ? 'construit' : ''}`} style={!simple && largeur ? { flexBasis: largeur } : undefined} aria-label="Écran">
-      {!simple && (
-        <div className="titre-ecran">
+    <>
+      <Carte balise="aside" place={place.ecran} classe={`ecran ${ferme ? 'pale' : ''} ${construction ? 'construit' : ''} ${glisse ? 'glisse' : ''}`} nom="Écran" libre>
+        <header className="tete" style={{ height: tete }} aria-hidden={simple || undefined}>
           <h2 className="nom">{titre ?? 'Écran'}</h2>
-          <button className="discret" onClick={() => app.effacerEcran()}>Effacer l'écran</button>
-          <button className="carre discret" aria-label="Ranger l'écran à droite" title="Ranger l'écran à droite" onClick={() => app.rangerEcran(true)}><Icone nom="ranger" trait={2} /></button>
-        </div>
-      )}
-      <div className="plateau">
-        {construction && <Regles vue={vue} />}
-        <Scene scene={scene} agir={app.agir} dialogue={construction ? null : dialogue} clavier={clavier && !construction} jouer fond={!construction && scene.length === 0 && <SceneVide />} zone={zone} plan={simple ? { objets: reelle, tous: construction } : undefined} surVue={setVue}>
-          {construction && <Prises scene={scene} zone={zone} vue={vue} glisse={glisse} setGlisse={setGlisse} />}
-        </Scene>
-      </div>
-      {construction ? <Atelier scene={scene} /> : !simple && <ObjetsPresents />}
-    </aside>
+          <span className="dimensions">{ecran.largeur} × {ecran.hauteur}</span>
+          <button className="ico petit" aria-label="Effacer l'écran" data-bulle="Effacer l'écran" onClick={() => app.effacerEcran()}><Icone nom="gomme" trait={1.6} /></button>
+          <button className="ico petit" aria-label="Ranger l'écran à droite" data-bulle="Ranger l'écran" onClick={() => app.rangerEcran(true)}><Icone nom="ranger" trait={1.6} /></button>
+        </header>
+        {montre && (
+          <Scene scene={scene} agir={app.agir} dialogue={construction ? null : dialogue} clavier={clavier && !construction} jouer fond={!construction && scene.length === 0 && <SceneVide />} zone={zone} pose={{ gauche, haut: tete + haut, largeur, hauteur, echelle }}>
+            {construction && <><Quadrillage echelle={echelle} /><Prises scene={scene} zone={zone} vue={vue} glisse={glisse} setGlisse={setGlisse} /></>}
+          </Scene>
+        )}
+        {construction && <Regles scene={scene} vue={vue} echelle={echelle} />}
+        {!simple && montre && <ObjetsPresents haut={tete + hauteur} />}
+        {!simple && !place.ecran.cachee && <Bord colonne="ecran" largeur={place.ecran.l} max={place.max.ecran} />}
+      </Carte>
+      <Atelier place={place.atelier} scene={scene} vue={vue} />
+    </>
   )
 }
 
-/** L'écran fermé laisse son logo à droite. Un point dit que le programme tourne. */
-export function EcranRange() {
+/** 640 calculé à travers une échelle peut donner 639,9999. */
+const entier = (n: number) => Math.floor(n + 0.01)
+
+/** Vrai tant que l'écran se voit, et encore pendant qu'il s'en va. */
+function useMontre(visible: boolean) {
+  const [montre, setMontre] = useState(visible)
+  useEffect(() => {
+    if (visible) return setMontre(true)
+    const minuterie = setTimeout(() => setMontre(false), calme() ? 0 : 400)
+    return () => clearTimeout(minuterie)
+  }, [visible])
+  return montre || visible
+}
+
+/** L'écran rangé laisse son logo à droite. Un point dit que le programme tourne. */
+export function EcranRange({ place }: { place: Place }) {
   const app = useApplication()
   const tourne = useEtat((e) => e.marche !== 'repos')
   return (
-    <nav className="rail" aria-label="Écran rangé">
-      <button aria-label={`Rouvrir l'écran${tourne ? '. Le programme tourne.' : ''}`} title="Rouvrir l'écran" onClick={() => app.rangerEcran(false)}>
-        <Icone nom="ecran" taille={24} />
-        <span>Écran</span>
-        {tourne && <span className="rail-point" />}
-      </button>
-    </nav>
+    <button className={`carte rail ${place.cachee ? 'cachee' : ''}`} style={{ left: place.x, top: place.y, width: place.l, height: place.h }} aria-label={`Rouvrir l'écran${tourne ? '. Le programme tourne.' : ''}`} data-bulle="Rouvrir l'écran" onClick={() => app.rangerEcran(false)}>
+      <Icone nom="ecran" taille={19} trait={1.5} />
+      <span>Écran</span>
+      {tourne && <i />}
+    </button>
   )
 }
 
@@ -70,10 +104,9 @@ function besoin(objets: Dessin[], tous: boolean): Vue {
 }
 
 /**
- * Les objets ont leur taille normale. Ils rapetissent seulement si l'écran ne tient pas dans la place.
- * Avec `plan`, la scène remplit toute la place : on voit aussi ce qui est à côté de l'écran. Le point 0, 0 reste en haut à gauche.
+ * Les objets ont leur taille normale. Ils rapetissent seulement si l'écran ne tient pas dans la place. Le point 0, 0 est en haut à gauche.
  */
-export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, plan, surVue, children }: {
+export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, pose, children }: {
   scene: Dessin[]
   agir: (geste: Geste) => void
   dialogue: Dialogue | null
@@ -82,24 +115,23 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, plan,
   jouer?: boolean
   fond?: ReactNode
   zone?: RefObject<HTMLDivElement | null>
-  /** `objets` : là où ils sont vraiment, sans celui qu'on fait glisser, pour que rien ne change de taille sous la souris. */
-  plan?: { objets: Dessin[]; tous: boolean }
-  surVue?: (vue: Vue) => void
+  /** La place exacte de la scène, déjà calculée. Sans elle, la scène mesure sa largeur et garde la forme de l'écran. */
+  pose?: { gauche: number; haut: number; largeur: number; hauteur: number; echelle: number }
   children?: ReactNode
 }) {
   const propre = useRef<HTMLDivElement>(null)
   const cadre = zone ?? propre
-  const [place, setPlace] = useState<Vue>({ largeur: LARGEUR_ECRAN, hauteur: HAUTEUR_ECRAN })
+  const [place, setPlace] = useState(LARGEUR_ECRAN)
+  const mesurer = !pose
   useEffect(() => {
-    const mesure = new ResizeObserver(([entree]) => entree && entree.contentRect.width > 0 && entree.contentRect.height > 0 && setPlace({ largeur: entree.contentRect.width, hauteur: entree.contentRect.height }))
+    if (!mesurer) return
+    const mesure = new ResizeObserver(([entree]) => entree && entree.contentRect.width > 0 && setPlace(entree.contentRect.width))
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
-  }, [cadre])
-  const ecran = besoin(plan?.objets ?? scene, plan?.tous ?? false)
-  const echelle = Math.min(1, place.largeur / ecran.largeur, plan ? place.hauteur / ecran.hauteur : 1)
-  const [largeur, hauteur] = plan ? [place.largeur / echelle, place.hauteur / echelle] : [ecran.largeur, ecran.hauteur]
-  useEffect(() => surVue?.({ largeur, hauteur }), [surVue, largeur, hauteur])
-  const taille = plan ? {} : { aspectRatio: `${ecran.largeur} / ${ecran.hauteur}`, maxWidth: ecran.largeur }
+  }, [cadre, mesurer])
+  const ecran = besoin(scene, false)
+  const echelle = pose?.echelle ?? Math.min(1, place / ecran.largeur)
+  const taille = pose ? { left: pose.gauche, top: pose.haut, width: pose.largeur, height: pose.hauteur } : { aspectRatio: `${ecran.largeur} / ${ecran.hauteur}`, maxWidth: ecran.largeur }
   const touches = useRef(new Set<string>())
   const relacher = () => {
     for (const touche of touches.current) agir({ genre: 'touche', touche, appuyee: false })
@@ -120,9 +152,10 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, plan,
   }
   return (
     <div
-      ref={cadre} className="scene" data-testid="scene" data-echelle={echelle} style={{ ...taille, ['--horizon' as string]: `${HORIZON * echelle}px` }} tabIndex={clavier ? 0 : undefined} aria-label={clavier ? 'Écran du programme, qui écoute le clavier' : undefined} role={clavier ? 'application' : undefined}
+      ref={cadre} className={`scene ${pose ? 'posee' : ''}`} data-testid="scene" data-echelle={echelle} style={taille} tabIndex={clavier ? 0 : undefined} aria-label={clavier ? 'Écran du programme, qui écoute le clavier' : undefined} role={clavier ? 'application' : undefined}
       onKeyDown={(e) => taper(e, true)} onKeyUp={(e) => taper(e, false)} onBlur={relacher}
     >
+      <div className="sol" aria-hidden="true" style={{ transform: `translateY(${HORIZON * echelle}px)` }} />
       {fond}
       <div className="scene-objets" style={{ width: LARGEUR_ECRAN, height: HAUTEUR_ECRAN, transform: `scale(${echelle})` }}>
         {scene.map((d) => <ObjetDessine key={d.id} dessin={d} agir={agir} />)}
@@ -191,7 +224,7 @@ function FenetreFlottante({ f, rang, etage, place, dialogue, agir, jouer }: { f:
         onPointerUp={() => void (prise.current = null)} onPointerCancel={() => void (prise.current = null)}
       >
         <h2 className="nom">{f.titre}</h2>
-        <button className="carre discret" aria-label={`Fermer la fenêtre ${f.titre}`} title="Fermer la fenêtre" onClick={() => agir({ genre: 'fermerFenetre', fenetre: f.id })}><Icone nom="fermer" trait={2} /></button>
+        <button className="ico petit" aria-label={`Fermer la fenêtre ${f.titre}`} data-bulle="Fermer la fenêtre" onClick={() => agir({ genre: 'fermerFenetre', fenetre: f.id })}><Icone nom="fermer" trait={1.8} /></button>
       </header>
       <div className="fenetre-dedans">
         <div style={{ width: largeur, height: hauteur }}>
@@ -222,7 +255,7 @@ function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Gest
   }, [])
   return (
     <div className="reponse" onKeyDown={(e) => {
-      // Une touche ne va ni au programme, ni au plein écran.
+      // Une touche tapée ici ne va pas au programme.
       e.stopPropagation()
       if (e.key !== 'Escape') return
       e.preventDefault()
@@ -231,7 +264,7 @@ function Reponse({ dialogue: d, agir }: { dialogue: Dialogue; agir: (geste: Gest
     }}>
       <div role="alertdialog" aria-modal="true" aria-label={d.texte}>
         <p>{d.texte}</p>
-        <div>{d.boutons.map((texte, n) => <button key={texte} ref={n === 0 ? premier : null} className={n === 0 ? 'principal' : 'borde'} onClick={() => repondre(n)}>{texte}</button>)}</div>
+        <div>{d.boutons.map((texte, n) => <button key={texte} ref={n === 0 ? premier : null} className={n === 0 ? 'btn fort' : 'btn'} onClick={() => repondre(n)}>{texte}</button>)}</div>
       </div>
     </div>
   )
@@ -241,12 +274,12 @@ function SceneVide() {
   const app = useApplication()
   const surProgramme = useEtat(() => app.programmeActif !== null)
   const tourne = useEtat((e) => e.marche !== 'repos')
-  if (tourne) return <p className="scene-note">Ton programme n'a encore rien mis à l'écran.</p>
+  if (tourne) return <div className="scene-vide"><p>Ton programme n'a encore rien mis à l'écran.</p></div>
   return (
-    <>
-      <svg className="scene-oiseau" viewBox="40 30 840 640" aria-hidden="true"><Oiseau /></svg>
-      <p className="scene-note">{surProgramme ? 'L\'écran est vide. Appuie sur Exécuter, ou crée un personnage dans Commandes.' : 'Bienvenue ! Écris ta première commande en bas.'}</p>
-    </>
+    <div className="scene-vide">
+      <Logo largeur={120} />
+      <p>{surProgramme ? 'L\'écran est vide. Appuie sur Exécuter, ou crée un personnage dans Commandes.' : 'Bienvenue ! Écris ta première commande en bas.'}</p>
+    </div>
   )
 }
 
@@ -514,7 +547,7 @@ function Couleurs({ d, place, agir }: { d: Extract<Dessin, { genre: 'couleurs' }
         <ul
           ref={liste} popover="auto" role="listbox" aria-label="Couleurs" className="liste-couleurs" onToggle={(e) => { if (e.newState === 'closed') setOuverte(false) }}
           onKeyDown={(e) => {
-            // Une touche ne va ni au programme, ni au plein écran.
+            // Une touche tapée ici ne va pas au programme.
             e.stopPropagation()
             const choix = [...e.currentTarget.children] as HTMLElement[]
             const n = choix.indexOf(document.activeElement as HTMLElement)
@@ -588,22 +621,18 @@ function Personnage({ d, place }: { d: Extract<Dessin, { genre: 'personnage' }>;
   )
 }
 
-function ObjetsPresents() {
+const LIGNES_MONTREES = 50
+
+function ObjetsPresents({ haut }: { haut: number }) {
   const app = useApplication()
   const scene = useEtat((e) => e.scene)
   return (
-    <div className="objets-presents">
+    <section className="objets-presents" style={{ top: haut }} aria-label="Objets à l'écran">
       <h3>Objets à l'écran</h3>
-      {scene.length === 0 && <p className="note">Aucun pour l'instant.</p>}
-      <div className="liste">
-        {scene.slice(0, 50).map((d) => (
-          <button key={d.id} disabled={!d.nom} title="Écrire une commande pour cet objet" onClick={() => app.preparer(`${d.nom}.`)}>
-            <span className="mono fort nom">{d.nom ?? 'sans nom'}</span>
-            <span className="discret genre">{d.classe}</span>
-            <span className="mono discret position">{d.x}, {d.y}</span>
-          </button>
-        ))}
+      <div className="defile">
+        {scene.length === 0 && <p className="rien">Aucun objet pour le moment.</p>}
+        {scene.slice(0, LIGNES_MONTREES).map((d) => <LigneObjet key={d.id} d={d} genre agir={() => app.preparer(`${d.nom}.`)} aide="Écrire une commande pour cet objet" />)}
       </div>
-    </div>
+    </section>
   )
 }

@@ -3,7 +3,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:pa
 import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
 import { estImage, estSon, estVideo, IMAGES, DISPOSITION_DEPART, type Dossier, type Fiche, type Session } from './pont'
-import { REGLAGES_DEPART, verifierReglages } from './reglages'
+import { rajeunir, REGLAGES_DEPART, verifierReglages } from './reglages'
 
 const EXTENSION = '.tgr'
 const TAILLE_MAX = 5_000_000
@@ -316,10 +316,14 @@ export function verifierSession(brut: unknown): Session {
 const MODE_GARDE_MS = 60 * 24 * 3600 * 1000
 
 /** `utilise` : la dernière fois que Tangara a servi. Une date absente ou dans le futur ne fait rien oublier. */
+/** Change quand les valeurs de départ des réglages changent. */
+const INTERFACE = 2
+
 export async function lireSession(chemin: string, maintenant = Date.now()): Promise<Session> {
   try {
-    const brut = JSON.parse(await fs.readFile(chemin, 'utf8')) as { utilise?: unknown }
+    const brut = JSON.parse(await fs.readFile(chemin, 'utf8')) as { utilise?: unknown; interface?: unknown }
     const session = verifierSession(brut)
+    if (brut.interface !== INTERFACE) session.reglages = rajeunir(session.reglages)
     if (typeof brut.utilise === 'number' && maintenant - brut.utilise > MODE_GARDE_MS) {
       session.disposition.mode = DISPOSITION_DEPART.mode
       session.reglages.depart = REGLAGES_DEPART.depart
@@ -331,7 +335,7 @@ export async function lireSession(chemin: string, maintenant = Date.now()): Prom
 }
 
 export const ecrireSession = (chemin: string, session: unknown, maintenant = Date.now()) =>
-  ecrireSurement(chemin, Buffer.from(JSON.stringify({ ...verifierSession(session), utilise: maintenant })))
+  ecrireSurement(chemin, Buffer.from(JSON.stringify({ ...verifierSession(session), utilise: maintenant, interface: INTERFACE })))
 
 export function messagePourEleve(erreur: unknown): string {
   switch ((erreur as NodeJS.ErrnoException).code) {

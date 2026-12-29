@@ -47,13 +47,9 @@ test('un son du dossier : l\'écouter, le mettre dans le programme, le couper', 
   await expect(t.bouton('Couper le son')).toBeVisible()
   await photo(t, 'son-joue')
   // En pause, le silence. Puis il continue.
-  const menu = async (action: RegExp) => {
-    await t.bouton('Programme').click()
-    await t.page.getByRole('menuitem', { name: action }).click()
-  }
-  await menu(/^Mettre en pause/)
+  await t.menu('Programme', 'Mettre en pause ou reprendre')
   await expect.poll(bruit(t)).toBe(false)
-  await menu(/^Reprendre/)
+  await t.menu('Programme', 'Mettre en pause ou reprendre')
   await expect.poll(bruit(t)).toBe(true)
   await t.bouton('Couper le son').click()
   await expect(t.bouton('Couper le son')).toBeHidden()

@@ -48,11 +48,13 @@ export interface Pont {
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>
+  /** Donne aux boutons de la fenêtre les couleurs du thème. */
+  habiller(theme: Reglages['theme']): void
   /** L'interface est affichée et prend les touches : la fenêtre peut apparaître. */
   pret(): void
-  pleinEcran(actif: boolean): void
   quitter(): void
-  surPleinEcran(suite: (actif: boolean) => void): void
+  /** L'élève a choisi une ligne dans les menus du Mac. */
+  surMenu(suite: (cle: string) => void): void
   surFichier(suite: (chemin: string) => void): void
   /** Tangara va se fermer : l'interface enregistre tout, puis la promesse se termine. */
   surFermeture(suite: () => Promise<void>): void

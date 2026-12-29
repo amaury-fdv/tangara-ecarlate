@@ -12,6 +12,7 @@ export class Tangara {
   page!: Page
   readonly dossier: string
   readonly erreurs: string[] = []
+  calme = true
 
   constructor(dossier: string) {
     this.dossier = dossier
@@ -24,6 +25,8 @@ export class Tangara {
     this.page = await this.app.firstWindow()
     this.page.on('pageerror', (e) => this.erreurs.push(String(e)))
     this.page.on('console', (m) => m.type() === 'error' && this.erreurs.push(m.text()))
+    // Les mouvements ont leur propre test : ailleurs, chaque chose est tout de suite à sa place.
+    if (this.calme) await this.page.emulateMedia({ reducedMotion: 'reduce' })
     await this.page.locator('.tangara').waitFor()
     return this
   }
@@ -45,6 +48,17 @@ export class Tangara {
 
   /** « Console » ou « Commandes ». */
   onglet = (nom: string) => this.page.getByRole('tab', { name: nom })
+
+  /** Un choix dans les menus : en haut de l'écran sur Mac, dans la barre de titre ailleurs. */
+  async menu(nom: string, choix: string) {
+    if (process.platform !== 'darwin') {
+      await this.bouton(nom).click()
+      return this.page.getByRole('menuitem', { name: choix }).click()
+    }
+    await this.app.evaluate(({ Menu }, [nom, choix]) => {
+      Menu.getApplicationMenu()!.items.find((m) => m.label === nom)!.submenu!.items.find((l) => l.label === choix)!.click()
+    }, [nom, choix])
+  }
 
   /** Une ligne de l'explorateur. */
   fichier = (nom: string) => this.page.getByRole('treeitem', { name: nom })
@@ -81,7 +95,7 @@ export const test = base.extend<{ tangara: Tangara; premier: boolean }>({
   tangara: async ({ premier }, use) => {
     const dossier = await mkdtemp(join(tmpdir(), 'tangara-app-'))
     const tangara = new Tangara(dossier)
-    // Au premier lancement, Tangara est en mode simplifié, en plein écran : presque tous les tests veulent l'éditeur.
+    // Au premier lancement, Tangara est en mode simplifié : presque tous les tests veulent l'éditeur.
     if (!premier) {
       await mkdir(join(dossier, 'donnees'))
       await writeFile(join(dossier, 'donnees/session.json'), '{"disposition":{"mode":"avance"}}')

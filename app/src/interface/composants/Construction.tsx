@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { ficheParNom } from '../../aide/fiches'
 import type { Dessin } from '../../moteur/protocole'
 import { TAILLE_MIN_CADRE } from '../../objets/cadre'
 import type { Place } from '../application'
+import type { Place as PlaceCarte } from '../geometrie'
+import { calme } from '../mouvement'
 import { ecrirePlacement, placements, planifier } from '../placement'
-import { Code, useApplication, useEtat } from './commun'
+import { Carte, Code, Icone, useApplication, useEtat } from './commun'
+import { DessinFiche } from './Documentation'
 
 /** Ce qu'on voit du plan de travail, en pixels de l'écran de Tangara. */
 export interface Vue {
@@ -47,6 +51,14 @@ export interface Glisse {
 }
 
 const pour100 = (valeur: number, total: number) => `${(valeur / total) * 100}%`
+
+/** Le point qu'on a cliqué, ou le coin de l'objet choisi. */
+function useRepere(scene: Dessin[]) {
+  const choisi = useEtat((e) => e.choisi)
+  const point = useEtat((e) => e.point)
+  const vise = scene.find((d) => d.id === choisi)
+  return point ?? (vise && { x: vise.x, y: vise.y })
+}
 
 /** Ce qui se pose sur l'écran en mode construction : les prises des objets, et le repère du point choisi. */
 export function Prises({ scene, zone, vue, glisse, setGlisse }: { scene: Dessin[]; zone: RefObject<HTMLDivElement | null>; vue: Vue; glisse: Glisse | null; setGlisse: (g: Glisse | null) => void }) {
@@ -92,8 +104,7 @@ export function Prises({ scene, zone, vue, glisse, setGlisse }: { scene: Dessin[
     onFocus: () => prise.current || app.choisir(dessin.id),
   })
 
-  const vise = scene.find((d) => d.id === choisi)
-  const repere = point ?? (vise && { x: vise.x, y: vise.y })
+  const repere = useRepere(scene)
   return (
     <div className="prises" data-testid="prises" onPointerDown={(e) => { if (!e.button) { const p = lieu(e); app.viserPoint(p.x, p.y) } }}>
       {scene.map((d) => {
@@ -121,8 +132,8 @@ function Repere({ x, y, vue }: { x: number; y: number; vue: Vue }) {
   const [px, py] = [entre(0, (x / vue.largeur) * 100, 100), entre(0, (y / vue.hauteur) * 100, 100)]
   return (
     <>
-      <span className="repere-ligne" style={{ left: 0, top: `${py}%`, width: `${px}%`, borderTopWidth: 2, marginTop: -1 }} />
-      <span className="repere-ligne" style={{ top: 0, left: `${px}%`, height: `${py}%`, borderLeftWidth: 2, marginLeft: -1 }} />
+      <span className="repere-ligne" style={{ left: 0, top: `${py}%`, width: `${px}%`, borderTopWidth: 1 }} />
+      <span className="repere-ligne" style={{ top: 0, left: `${px}%`, height: `${py}%`, borderLeftWidth: 1 }} />
       <span className="repere-point" style={{ left: `${px}%`, top: `${py}%` }} />
       <span className="repere-nom mono" style={{ left: `${px}%`, top: `${py}%`, transform: `translate(${px > 72 ? 'calc(-100% - 8px)' : '8px'}, ${py < 8 ? '8px' : 'calc(-100% - 8px)'})` }}>{Math.round(x)}, {Math.round(y)}</span>
     </>
@@ -133,66 +144,148 @@ const graduer = (total: number, trait: (position: number, genre: 0 | 1 | 2) => s
   Array.from({ length: Math.ceil(total / 10) }, (_, i) => trait(i * 10, i % 10 === 0 ? 0 : i % 5 === 0 ? 1 : 2)).join('')
 const centaines = (total: number) => Array.from({ length: Math.ceil(total / 100) }, (_, i) => i * 100)
 
-/** Les deux règles graduées, en haut et à gauche de l'écran. */
-export function Regles({ vue }: { vue: Vue }) {
-  const traitsX = useMemo(() => graduer(vue.largeur, (p, genre) => `M${p} 28V${[0, 18, 22][genre]}`), [vue.largeur])
-  const traitsY = useMemo(() => graduer(vue.hauteur, (p, genre) => `M40 ${p}H${[0, 30, 34][genre]}`), [vue.hauteur])
+/** Un point tous les 10 pixels et un trait tous les 100, pour lire les places. */
+export function Quadrillage({ echelle }: { echelle: number }) {
+  const [cent, dix] = [`${100 * echelle}px`, `${10 * echelle}px`]
+  return <div className="quadrillage" aria-hidden="true" style={{ backgroundSize: `${cent} ${cent}, ${cent} ${cent}, ${dix} ${dix}` }} />
+}
+
+/** Les deux règles graduées, en haut et à gauche de l'écran. Un trait rouge y montre le point choisi. */
+export function Regles({ scene, vue, echelle }: { scene: Dessin[]; vue: Vue; echelle: number }) {
+  const traitsX = useMemo(() => graduer(vue.largeur, (p, genre) => `M${p} 24V${[0, 14, 18][genre]}`), [vue.largeur])
+  const traitsY = useMemo(() => graduer(vue.hauteur, (p, genre) => `M44 ${p}H${[0, 26, 34][genre]}`), [vue.hauteur])
+  const repere = useRepere(scene)
   return (
     <>
-      <div aria-hidden="true" className="regle regle-x">
-        <svg viewBox={`0 0 ${vue.largeur} 28`} preserveAspectRatio="none"><path d={traitsX} vectorEffect="non-scaling-stroke" /></svg>
-        {centaines(vue.largeur).map((n) => <span key={n} className="mono" style={{ left: pour100(n, vue.largeur) }}>{n}</span>)}
+      <div aria-hidden="true" className="regle regle-x mono">
+        <svg viewBox={`0 0 ${vue.largeur} 24`} preserveAspectRatio="none"><path d={traitsX} vectorEffect="non-scaling-stroke" /></svg>
+        {centaines(vue.largeur).map((n) => <span key={n} style={{ left: n * echelle }}>{n}</span>)}
+        {repere && <i style={{ transform: `translateX(${repere.x * echelle}px)` }} />}
       </div>
-      <div aria-hidden="true" className="regle regle-y">
-        <svg viewBox={`0 0 40 ${vue.hauteur}`} preserveAspectRatio="none"><path d={traitsY} vectorEffect="non-scaling-stroke" /></svg>
-        {centaines(vue.hauteur).map((n) => <span key={n} className="mono" style={{ top: pour100(n, vue.hauteur) }}>{n}</span>)}
+      <div aria-hidden="true" className="regle regle-y mono">
+        <svg viewBox={`0 0 44 ${vue.hauteur}`} preserveAspectRatio="none"><path d={traitsY} vectorEffect="non-scaling-stroke" /></svg>
+        {centaines(vue.hauteur).map((n) => <span key={n} style={{ top: n * echelle }}>{n}</span>)}
+        {repere && <i style={{ transform: `translateY(${repere.y * echelle}px)` }} />}
       </div>
+      <div aria-hidden="true" className="regle regle-coin" />
     </>
   )
 }
 
+/** Un objet de l'écran, avec sa place, dans une liste. */
+export function LigneObjet({ d, genre, choisi, agir, aide }: { d: Dessin; genre?: boolean; choisi?: boolean; agir: () => void; aide?: string }) {
+  const fiche = ficheParNom(d.classe)
+  return (
+    <button className="objet-present" disabled={genre && !d.nom} title={aide} aria-pressed={choisi} onClick={agir}>
+      {fiche ? <DessinFiche dessin={fiche.icone} taille={15} /> : <Icone nom="objets" taille={15} />}
+      <span className="mono nom">{d.nom ?? 'sans nom'}</span>
+      <span className="genre">{d.classe}</span>
+      <Position texte={`${Math.round(d.x)}, ${Math.round(d.y)}`} />
+    </button>
+  )
+}
+
+const ECLAIR_MS = 620
+
+/** Une place qui vient de changer s'allume, puis s'éteint. */
+function Position({ texte }: { texte: string }) {
+  const element = useRef<HTMLSpanElement>(null)
+  const avant = useRef(texte)
+  useEffect(() => {
+    if (avant.current === texte) return
+    avant.current = texte
+    if (!calme()) element.current?.animate([{ backgroundColor: 'var(--eclat)' }, { backgroundColor: 'transparent' }], { duration: ECLAIR_MS, easing: 'ease-out' })
+  }, [texte])
+  return <span ref={element} className="mono position">{texte}</span>
+}
+
 /** La colonne du mode construction : les objets, la commande qui donne leur place, et le retour au programme. */
-export function Atelier({ scene }: { scene: Dessin[] }) {
+export function Atelier({ place, scene, vue }: { place: PlaceCarte; scene: Dessin[]; vue: Vue }) {
   const app = useApplication()
+  const construction = useEtat((e) => e.construction)
   const choisi = useEtat((e) => e.choisi)
   const point = useEtat((e) => e.point)
   const enPause = useEtat((e) => e.marche === 'pause')
   const ligne = useEtat((e) => e.ligne)
+  const dessin = scene.find((d) => d.id === choisi)
   return (
-    <section className="atelier" aria-label="Mode construction">
-      <div className="atelier-contenu">
-        <div className="atelier-titre">
-          <h2>Mode construction</h2>
-          <p>Fais glisser un objet, ou utilise les flèches du clavier. Clique à côté pour lire un point.</p>
-        </div>
-        <div className="liste atelier-objets">
-          {scene.map((d) => (
-            <button key={d.id} aria-pressed={!point && d.id === choisi} onClick={() => app.choisir(d.id)}>
-              <span className="mono fort nom">{d.nom ?? 'sans nom'}</span>
-              <span className="discret genre">{d.classe}</span>
-              <span className="mono position">{Math.round(d.x)}, {Math.round(d.y)}</span>
-            </button>
-          ))}
-        </div>
-        <FichePlace dessin={scene.find((d) => d.id === choisi)} />
-        {!scene.some((d) => d.genre === 'cadre') && (
-          <div className="atelier-cadre">
-            <p>Un Cadre choisit ce que montrera le programme exporté. Il en faut un pour exporter.</p>
-            <button className="borde" onClick={() => app.ajouterCadre()}>Ajouter un Cadre</button>
+    <Carte balise="section" place={place} classe="atelier" nom="Mode construction">
+      <header className="tete"><h2>Construction</h2><button className="ico petit" aria-label="Quitter le mode construction" data-bulle="Quitter" onClick={() => app.quitterConstruction()}><Icone nom="fermer" taille={15} trait={1.8} /></button></header>
+      {construction && (
+        <>
+          <div className="atelier-contenu defile">
+            <section>
+              <h3>Objets</h3>
+              {scene.map((d) => <LigneObjet key={d.id} d={d} choisi={!point && d.id === choisi} agir={() => app.choisir(d.id)} />)}
+              {scene.length === 0 && <p className="note">Aucun objet pour le moment.</p>}
+            </section>
+            {dessin && !point && <Champs key={dessin.id} d={dessin} vue={vue} />}
+            <FichePlace dessin={dessin} />
+            {!scene.some((d) => d.genre === 'cadre') && (
+              <section>
+                <h3>Cadre</h3>
+                <p className="note">Le Cadre choisit ce que montrera ton programme exporté. Il en faut un pour exporter.</p>
+                <button className="btn" onClick={() => app.ajouterCadre()}>Ajouter un Cadre</button>
+              </section>
+            )}
+            <p className="note">Fais glisser un objet, ou utilise les flèches : 1 pixel, 10 avec Maj. Clique à côté pour lire un point.</p>
           </div>
-        )}
-      </div>
-      <div className="atelier-pied">
-        {enPause ? (
-          <>
-            <p>Le programme est en pause{ligne ? ` à la ligne ${ligne}` : ''}. Il continuera avec les objets là où tu les as mis.</p>
-            <button className="principal centre-texte" onClick={() => app.quitterConstruction()}>Tester d'ici</button>
-          </>
-        ) : (
-          <p>Pour tester à partir d'un point, exécute le programme et reviens ici pendant qu'il tourne.</p>
-        )}
+          <footer>
+            {enPause ? (
+              <>
+                <p className="note">Programme en pause{ligne ? ` à la ligne ${ligne}` : ''}. Il continuera avec les objets là où tu les as mis.</p>
+                <button className="btn large" onClick={() => app.quitterConstruction()}><Icone nom="joue" taille={14} trait={2} /><span>Tester d'ici</span></button>
+              </>
+            ) : <p className="note">Pour tester à partir d'un point, exécute le programme et reviens ici pendant qu'il tourne.</p>}
+          </footer>
+        </>
+      )}
+    </Carte>
+  )
+}
+
+/** La place de l'objet choisi, à écrire au clavier. */
+function Champs({ d, vue }: { d: Dessin; vue: Vue }) {
+  const app = useApplication()
+  const p = placeDe(d)
+  const placer = (place: Place) => app.placer(d.id, place, true)
+  return (
+    <section>
+      <h3>{d.nom ?? 'sans nom'} <small>{d.classe}</small></h3>
+      <div className="champs">
+        <Champ nom="X" valeur={p.x} changer={(x) => placer(tirer(p, null, x - p.x, 0, vue))} />
+        <Champ nom="Y" valeur={p.y} changer={(y) => placer(tirer(p, null, 0, y - p.y, vue))} />
+        {d.genre === 'cadre' && <Champ nom="Largeur" min={TAILLE_MIN_CADRE} valeur={p.largeur} changer={(largeur) => placer({ ...p, largeur })} />}
+        {d.genre === 'cadre' && <Champ nom="Hauteur" min={TAILLE_MIN_CADRE} valeur={p.hauteur} changer={(hauteur) => placer({ ...p, hauteur })} />}
       </div>
     </section>
+  )
+}
+
+const CHAMP_MAX = 9999
+
+function Champ({ nom, valeur, min = -CHAMP_MAX, changer }: { nom: string; valeur: number; min?: number; changer: (valeur: number) => void }) {
+  /** Ce qui est en train d'être écrit, tant que l'élève est dans le champ. */
+  const [ecrit, setEcrit] = useState<string | null>(null)
+  const essayer = (texte: string) => {
+    const nombre = Number(texte)
+    if (/^-?\d+$/.test(texte) && nombre >= min && nombre <= CHAMP_MAX && nombre !== valeur) changer(nombre)
+  }
+  return (
+    <label>
+      <span>{nom}</span>
+      <input
+        className="mono" inputMode="numeric" autoComplete="off" value={ecrit ?? valeur}
+        onChange={(e) => { setEcrit(e.target.value); essayer(e.target.value) }}
+        onBlur={() => setEcrit(null)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+          e.preventDefault()
+          setEcrit(null)
+          essayer(String(valeur + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)))
+        }}
+      />
+    </label>
   )
 }
 
@@ -208,14 +301,14 @@ function FichePlace({ dessin }: { dessin: Dessin | undefined }) {
   const plan = point || !dessin ? null : planifier(contenu, dessin)
   const copier = () => void app.copier(code).then(() => setCopie(true))
   return (
-    <div className="fiche-place">
-      <strong>{point ? 'Point choisi' : dessin!.genre === 'cadre' ? 'Place et taille du cadre' : `Place de ${dessin!.nom ?? 'cet objet'}`}</strong>
-      {lignes.length > 0 && <div className="fiche-code">{lignes.map((l) => <Code key={l}>{l}</Code>)}</div>}
-      {plan && <span className="note-fiche">{plan.note}</span>}
+    <section className="fiche-place">
+      <h3>{point ? 'Point choisi' : lignes.length > 1 ? 'Commandes' : 'Commande'}</h3>
+      {lignes.length > 0 && <div className="fiche-code mono">{lignes.map((l) => <Code key={l}>{l}</Code>)}</div>}
+      {plan && <p className="note">{plan.note}</p>}
       <div className="fiche-boutons">
-        {plan && plan.modifications.length > 0 && <button className="clair-fort" onClick={() => app.mettreDansLeProgramme()}>Mettre dans le programme</button>}
-        {lignes.length > 0 && <button className="borde" onClick={copier}>{copie ? 'Copié' : point ? 'Copier les coordonnées' : 'Copier'}</button>}
+        {plan && plan.modifications.length > 0 && <button className="btn fort" onClick={() => app.mettreDansLeProgramme()}>Mettre dans le programme</button>}
+        {lignes.length > 0 && <button className="btn" onClick={copier}>{copie && <Icone nom="coche" taille={14} trait={2.4} />}{copie ? 'Copié' : point ? 'Copier les coordonnées' : 'Copier'}</button>}
       </div>
-    </div>
+    </section>
   )
 }

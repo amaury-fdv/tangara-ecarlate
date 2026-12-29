@@ -69,33 +69,37 @@ monaco.languages.setMonarchTokensProvider(LANGAGE, {
 })
 
 /** Mêmes couleurs que style.css. */
-function theme(nom: string, base: 'vs' | 'vs-dark', c: Record<'fond' | 'encre' | 'numeros' | 'choix' | 'survol' | 'trait' | 'fenetre' | 'mot' | 'objet' | 'commande' | 'texte' | 'nombre' | 'commentaire' | 'erreur' | 'ciel', string>) {
-  const regle = (token: string, couleur: string) => ({ token, foreground: couleur.slice(1) })
+export const COULEURS = {
+  sombre: {
+    fond: '#131517', encre: '#C6CBCF', fort: '#EEF1F3', att: '#9CA3A9', numeros: '#7E868C', selection: '#2B4F5F', choix: '#34373A', trait: '#2A2D30', guide: '#FFFFFF14', fenetre: '#212426',
+    mot: '#FF9A90', objet: '#7CC7E8', commande: '#E9CD7C', texte: '#A9D48F', nombre: '#D3A8EC', commentaire: '#86939B', erreur: '#FF9385', attente: '#7CCF9B', accent: '#6DB6D3',
+  },
+  clair: {
+    fond: '#FFFFFF', encre: '#2E3438', fort: '#14181A', att: '#5D666D', numeros: '#6B757F', selection: '#C5E0EA', choix: '#E1EDF1', trait: '#DEE3E6', guide: '#0B1F2A17', fenetre: '#FFFFFF',
+    mot: '#A3271F', objet: '#0B6B8F', commande: '#7A5A00', texte: '#3C6E1F', nombre: '#7A3E9D', commentaire: '#5F6F78', erreur: '#B3261E', attente: '#1B7A3E', accent: '#0B6B8F',
+  },
+}
+for (const [nom, base] of [['sombre', 'vs-dark'], ['clair', 'vs']] as const) {
+  const c = COULEURS[nom]
+  const regle = (token: string, couleur: string, fontStyle?: string) => ({ token, foreground: couleur.slice(1), ...(fontStyle && { fontStyle }) })
+  const rien = '#00000000'
   monaco.editor.defineTheme(nom, {
     base,
     inherit: true,
-    rules: [regle('', c.encre), regle('variable', c.encre), regle('delimiter', c.encre), regle('keyword', c.mot), regle('type', c.objet), regle('function', c.commande), regle('string', c.texte), regle('number', c.nombre), regle('comment', c.commentaire)],
+    rules: [regle('', c.encre), regle('variable', c.encre), regle('delimiter', c.encre), regle('keyword', c.mot), regle('type', c.objet), regle('function', c.commande), regle('string', c.texte), regle('number', c.nombre), regle('comment', c.commentaire, 'italic')],
     colors: {
-      'editor.background': c.fond, 'editor.foreground': c.encre, 'editorCursor.foreground': c.encre,
-      'editorLineNumber.foreground': c.numeros, 'editorLineNumber.activeForeground': c.encre,
-      'editor.selectionBackground': c.choix, 'editor.lineHighlightBackground': `${c.survol}80`, 'editor.lineHighlightBorder': '#00000000',
-      'editorIndentGuide.background1': c.trait, 'editorWidget.background': c.fenetre, 'editorWidget.border': c.trait,
+      'editor.background': c.fond, 'editor.foreground': c.encre, 'editorCursor.foreground': c.fort, 'editorGutter.background': c.fond, 'minimap.background': c.fond,
+      'editorLineNumber.foreground': c.numeros, 'editorLineNumber.activeForeground': c.fort,
+      'editor.selectionBackground': c.selection, 'editor.lineHighlightBackground': rien, 'editor.lineHighlightBorder': c.trait,
+      'editorIndentGuide.background1': c.guide, 'editorIndentGuide.activeBackground1': c.guide, 'editorWidget.background': c.fenetre, 'editorWidget.border': c.trait,
       'editorSuggestWidget.background': c.fenetre, 'editorSuggestWidget.border': c.trait, 'editorSuggestWidget.selectedBackground': c.choix,
-      'editorSuggestWidget.selectedForeground': c.encre, 'editorSuggestWidget.foreground': c.encre, 'editorSuggestWidget.highlightForeground': c.ciel, 'editorSuggestWidget.focusHighlightForeground': c.ciel,
-      'editorHoverWidget.background': c.fenetre, 'editorHoverWidget.border': c.trait, 'editorError.foreground': c.erreur, focusBorder: '#00000000',
-      'menu.background': c.fenetre, 'menu.foreground': c.encre, 'menu.selectionBackground': c.choix, 'menu.selectionForeground': c.encre, 'menu.border': c.trait,
+      'editorSuggestWidget.selectedForeground': c.fort, 'editorSuggestWidget.foreground': c.encre, 'editorSuggestWidget.highlightForeground': c.accent, 'editorSuggestWidget.focusHighlightForeground': c.accent,
+      'editorHoverWidget.background': c.fenetre, 'editorHoverWidget.border': c.trait, 'editorError.foreground': c.erreur, focusBorder: rien, 'scrollbar.shadow': rien,
+      'menu.background': c.fenetre, 'menu.foreground': c.encre, 'menu.selectionBackground': c.choix, 'menu.selectionForeground': c.fort, 'menu.border': c.trait, 'widget.border': c.trait,
       'input.background': c.fond, 'input.foreground': c.encre, 'input.border': c.trait,
     },
   })
 }
-theme('sombre', 'vs-dark', {
-  fond: '#1B262C', encre: '#E6EFF2', numeros: '#93A7B0', choix: '#2E434D', survol: '#22313A', trait: '#2C3B43', fenetre: '#22313A',
-  mot: '#FF9A8C', objet: '#8FD3E8', commande: '#F3D27A', texte: '#B7DDA0', nombre: '#E3B8F2', commentaire: '#93A7B0', erreur: '#FF9285', ciel: '#9CC7D5',
-})
-theme('clair', 'vs', {
-  fond: '#FFFFFF', encre: '#13232A', numeros: '#566E78', choix: '#C3E0E9', survol: '#DCEDF2', trait: '#BCD6DE', fenetre: '#FFFFFF',
-  mot: '#B3150F', objet: '#0B6481', commande: '#7A5200', texte: '#2E6B1F', nombre: '#7A2E93', commentaire: '#566E78', erreur: '#B3150F', ciel: '#17607A',
-})
 
 const GENRES: Record<Suggestion['genre'], monaco.languages.CompletionItemKind> = {
   commande: monaco.languages.CompletionItemKind.Method, objet: monaco.languages.CompletionItemKind.Class, variable: monaco.languages.CompletionItemKind.Variable,

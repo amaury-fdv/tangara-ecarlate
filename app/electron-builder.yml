@@ -11,7 +11,6 @@ extraResources:
   - { from: node_modules/monaco-editor/ThirdPartyNotices.txt, to: licences/Monaco-autres.txt }
   - { from: node_modules/react/LICENSE, to: licences/React.txt }
   - { from: node_modules/@fontsource/atkinson-hyperlegible-next/LICENSE, to: licences/Atkinson-Hyperlegible-Next.txt }
-  - { from: node_modules/@fontsource/atkinson-hyperlegible-mono/LICENSE, to: licences/Atkinson-Hyperlegible-Mono.txt }
   - { from: src/export/LICENCES.txt, to: licences/Programmes-exportes.txt }
 # Sans accent ni espace : certains sites et outils les abîment dans un nom de fichier.
 artifactName: 'Tangara-Ecarlate-${version}-${os}-${arch}.${ext}'

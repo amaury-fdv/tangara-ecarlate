@@ -11,7 +11,6 @@ class FauxPont {
   panne = false
   demarrage: Partial<Demarrage> = {}
   fermeture: (() => Promise<void>) | null = null
-  plein: boolean[] = []
   racine = '/p'
   dossiers = new Set<string>()
   fiche = (chemin: string) => ({ chemin, nom: chemin.split('/').at(-1)!, dossier: chemin.slice(0, chemin.lastIndexOf('/')) })
@@ -80,9 +79,9 @@ class FauxPont {
   montrerDossier = async () => undefined
   garderSession = async (session: Session) => void (this.session = structuredClone(session))
   pret = () => undefined
-  pleinEcran = (actif: boolean) => void this.plein.push(actif)
   quitter = () => undefined
-  surPleinEcran = () => undefined
+  habiller = () => undefined
+  surMenu = () => undefined
   surFichier = () => undefined
   surFermeture = (suite: () => Promise<void>) => void (this.fermeture = suite)
 }
@@ -312,13 +311,9 @@ describe('exécution', () => {
     const avant = demandes.length
     await app.changerMode('simplifie')
     expect(app.programmeActif!.contenu).toBe('x = 1;')
-    expect(app.etat).toMatchObject({ mode: 'simplifie', plein: true, marche: 'encours' })
-    // Échap quitte le plein écran, pas le mode.
-    app.passerEnPlein(false)
-    expect(app.etat.mode).toBe('simplifie')
+    expect(app.etat).toMatchObject({ mode: 'simplifie', marche: 'encours' })
     await app.changerMode('avance')
     expect(demandes).toHaveLength(avant)
-    expect(pont.plein).toEqual([true, false])
   })
   test('sans programme, le mode simplifié attend la première commande', async () => {
     const app = await lancer()
@@ -335,7 +330,7 @@ describe('exécution', () => {
     for (const partir of [() => app.montrerAide(), () => app.ouvrirFiche('Texte'), () => app.nouveau('y = 2;'), () => app.nommer('dossier')]) {
       await app.changerMode('simplifie')
       await partir()
-      expect(app.etat).toMatchObject({ mode: 'avance', plein: false })
+      expect(app.etat).toMatchObject({ mode: 'avance' })
     }
   })
   test('Tangara rouvre dans le même mode, avec les mêmes largeurs', async () => {
@@ -348,7 +343,7 @@ describe('exécution', () => {
     await vi.advanceTimersByTimeAsync(2000)
     const suite = await lancer()
     expect(suite.etat).toMatchObject({ mode: 'simplifie', largeurCote: 300, largeurEcran: 500, ecranRange: true })
-    expect(suite.etat).toMatchObject({ plein: true, reprise: null })
+    expect(suite.etat).toMatchObject({ reprise: null })
   })
   test('une question rouvre l\'écran rangé', async () => {
     const app = await lancer()
@@ -539,9 +534,9 @@ test('exporter demande un cadre, et peut l\'écrire', async () => {
   expect([app.etat.cadreManquant, pont.exportes]).toEqual([true, []])
   await app.exporterAvecCadre()
   expect(app.etat.cadreManquant).toBe(false)
-  expect(app.etat.avis).not.toContain('Attention')
+  expect(app.etat.avis!.texte).not.toContain('Attention')
   pont.laisses = ['long.wav']
   await app.exporter()
-  expect(app.etat.avis).toContain('il n\'a pas long.wav : au-delà de 100 Mo')
+  expect(app.etat.avis!.texte).toContain('il n\'a pas long.wav : au-delà de 100 Mo')
   expect(pont.exportes.slice(0, 1)).toEqual(['cadre = new Cadre();\ncadre.définirLargeur(640);\ncadre.définirHauteur(480);\n\nx = 1;'])
 })

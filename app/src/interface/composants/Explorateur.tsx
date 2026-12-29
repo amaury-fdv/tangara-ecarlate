@@ -1,8 +1,9 @@
-import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { sansAccents } from '../../langage'
 import type { Dossier } from '../../principal/pont'
 import { cheminVers, type Etat } from '../application'
-import { Icone, useApplication, useEtat, type NomIcone } from './commun'
+import { useGlissement } from '../mouvement'
+import { Chevron, Icone, useApplication, useEtat, type NomIcone } from './commun'
 import { IconeFichier } from './IconeFichier'
 
 export function OutilsExplorateur() {
@@ -10,11 +11,12 @@ export function OutilsExplorateur() {
   const outils: [string, NomIcone, () => void][] = [
     ['Nouveau fichier', 'nouveau', () => void app.nommer('fichier')],
     ['Nouveau dossier', 'nouveauDossier', () => void app.nommer('dossier')],
+    ['Ouvrir un dossier', 'ouvrir', () => void app.ouvrirDossier()],
     ['Tout replier', 'replier', () => app.toutReplier()],
   ]
   // Garder le champ de saisie actif quand on clique ici : sinon le nom à moitié écrit serait validé.
   const garder = (e: MouseEvent) => e.preventDefault()
-  return <>{outils.map(([nom, icone, faire]) => <button key={nom} className="carre discret" aria-label={nom} title={nom} onMouseDown={garder} onClick={faire}><Icone nom={icone} taille={20} /></button>)}</>
+  return <>{outils.map(([nom, icone, faire]) => <button key={nom} className="ico petit" aria-label={nom} data-bulle={nom} onMouseDown={garder} onClick={faire}><Icone nom={icone} trait={1.6} /></button>)}</>
 }
 
 /** L'arborescence du dossier ouvert. Les flèches du clavier s'y déplacent comme dans VS Code. */
@@ -22,14 +24,20 @@ export function Explorateur() {
   const app = useApplication()
   const racine = useEtat((e) => e.racine)
   const probleme = useEtat((e) => e.problemeDossier)
+  const deplies = useEtat((e) => e.deplies)
+  const saisie = useEtat((e) => e.saisie)
+  const programmes = useEtat((e) => e.programmes)
+  const zone = useRef<HTMLDivElement>(null)
+  useGlissement(zone, racine ? [...deplies, saisie?.dans, saisie?.genre, ...chemins(racine), ...Object.keys(programmes)].join('|') : '', 'Y')
   return (
-    <>
-      {racine && <div role="tree" aria-label={`Fichiers de ${racine.nom}`} className="arbre" onKeyDown={deplacer}><Branche dossier={racine} niveau={1} /></div>}
-      {probleme && <p role="alert" className="note alerte">{probleme}</p>}
-      <button className="borde ouvrir-dossier" onClick={() => app.ouvrirDossier()}><Icone nom="ouvrir" /><span>Ouvrir un dossier</span></button>
-    </>
+    <div className="defile">
+      {racine && <div role="tree" aria-label={`Fichiers de ${racine.nom}`} ref={zone} className="arbre" onKeyDown={deplacer}><Branche dossier={racine} niveau={1} /></div>}
+      {probleme && <><p role="alert" className="rien alerte">{probleme}</p><button className="btn ouvrir-dossier" onClick={() => app.ouvrirDossier()}>Ouvrir un autre dossier</button></>}
+    </div>
   )
 }
+
+const chemins = (d: Dossier): string[] => [...d.fichiers.map((f) => f.chemin), ...d.dossiers.flatMap((s) => [s.chemin, ...chemins(s)])]
 
 function Branche({ dossier, niveau }: { dossier: Dossier; niveau: number }) {
   const app = useApplication()
@@ -59,15 +67,15 @@ function Fichiers({ dossier, niveau }: { dossier: Dossier; niveau: number }) {
   ))
 }
 
-const retrait = (niveau: number): CSSProperties => ({ '--retrait': `${(niveau - 1) * 16}px` }) as CSSProperties
+const retrait = (niveau: number): CSSProperties => ({ '--retrait': `${6 + (niveau - 1) * 12}px` }) as CSSProperties
 
 function Ligne(l: { niveau: number; choisie: boolean; deplie?: boolean; titre: string; erreur: boolean; icone: string; agir: () => void; renommer?: () => void; children: ReactNode }) {
   return (
-    <button role="treeitem" aria-level={l.niveau} aria-expanded={l.deplie} aria-selected={l.choisie} title={l.titre} className={l.niveau === 1 ? 'racine' : ''} style={retrait(l.niveau)} onClick={l.agir} onDoubleClick={l.renommer}>
-      <svg className="fleche" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.deplie !== undefined && <path d={l.deplie ? 'M2 4l4 4 4-4' : 'M4 2l4 4-4 4'} />}</svg>
-      <span className="icone"><IconeFichier nom={l.icone} /></span>
-      <span className={`nom ${l.erreur ? 'alerte' : ''}`}>{l.children}</span>
-      {l.erreur && <span className="alerte petit">Erreur</span>}
+    <button role="treeitem" aria-level={l.niveau} aria-expanded={l.deplie} aria-selected={l.choisie} title={l.titre} data-cle={l.titre} className={`noeud ${l.niveau === 1 ? 'racine' : ''} ${l.erreur ? 'faux' : ''}`} style={retrait(l.niveau)} onClick={l.agir} onDoubleClick={l.renommer}>
+      {l.deplie === undefined ? <span className="sans-fleche" /> : <Chevron ouvert={l.deplie} />}
+      <IconeFichier nom={l.icone} taille={16} />
+      <span className="nom">{l.children}</span>
+      {l.erreur && <span className="note-erreur">Erreur</span>}
     </button>
   )
 }
@@ -81,7 +89,7 @@ function Saisie({ genre, niveau }: { genre: 'fichier' | 'dossier'; niveau: numbe
   return (
     <form className="saisie" style={retrait(niveau)} onSubmit={(e) => { e.preventDefault(); void app.creer(nom).then(setRefus) }}>
       <input
-        autoFocus className="champ" aria-label={titre} placeholder={titre} autoComplete="off" value={nom}
+        autoFocus aria-label={titre} placeholder={titre} autoComplete="off" value={nom}
         onChange={(e) => { setNom(e.target.value); setRefus(null) }}
         onKeyDown={(e) => {
           e.stopPropagation()
@@ -92,7 +100,7 @@ function Saisie({ genre, niveau }: { genre: 'fichier' | 'dossier'; niveau: numbe
         // Cliquer ailleurs valide le nom, comme dans VS Code. S'il ne convient pas, on abandonne.
         onBlur={() => document.hasFocus() && void app.creer(nom).then((message) => message && abandonner())}
       />
-      {refus && <span role="alert" className="alerte petit">{refus}</span>}
+      {refus && <span role="alert" className="refus">{refus}</span>}
     </form>
   )
 }

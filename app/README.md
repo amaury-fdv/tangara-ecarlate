@@ -26,6 +26,7 @@ src/moteur/      Fait vivre le programme : tranches de temps, attentes, clics, a
 src/aide/        Suggestions pendant l'écriture. Les textes des fiches sont dans fiches.json.
 src/export/      Le programme exporté en .jar : le même moteur, et une petite fenêtre en Java.
 src/interface/   La fenêtre (React). Toute la logique est dans application.ts, et celle de la console dans journal.ts.
+                 La place de chaque carte est calculée dans geometrie.ts. Menus, raccourcis et recherche passent par actions.ts.
 src/ressources/  Exemples, personnages, icônes, et les images des démos.
 src/principal/   Fichiers, fenêtre du système, reprise après une panne (Electron).
 tests/unites/        Tests rapides, sans fenêtre.

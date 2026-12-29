@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CATEGORIES, essai, ficheParNom, type Commande, type PageAide } from '../../aide/fiches'
 import { FICHE } from '../application'
-import { Code, useApplication } from './commun'
+import { sansAccents } from '../../langage'
+import { calme } from '../mouvement'
+import { Chercher, Chevron, Code, Icone, useApplication, useEtat } from './commun'
 import { Fenetres, Scene } from './Ecran'
 
 export function DessinFiche({ dessin, taille }: { dessin: string; taille: number }) {
@@ -13,19 +15,22 @@ export function DessinFiche({ dessin, taille }: { dessin: string; taille: number
 /** Le panneau Aide : toutes les fiches, rangées par catégorie. */
 export function ListeFiches() {
   const app = useApplication()
+  const active = useEtat(() => app.ficheActive)
+  const [cherche, setCherche] = useState('')
+  const net = (texte: string) => sansAccents(texte.toLowerCase())
+  const groupes = CATEGORIES.map(({ nom, fiches }) => ({ nom, fiches: fiches.filter((f) => net(`${f.nom} ${f.resume}`).includes(net(cherche.trim()))) })).filter((c) => c.fiches.length > 0)
   return (
     <>
-      {CATEGORIES.map(({ nom, fiches }) => (
-        <section key={nom} className="liste">
-          <h3>{nom}</h3>
-          {fiches.map((f) => (
-            <button key={f.nom} onClick={() => app.ouvrirFiche(f.nom)}>
-              <span className="ciel"><DessinFiche dessin={f.icone} taille={22} /></span>
-              <span className="fiche-lien"><span className="fort">{f.nom}</span><span className="discret petit">{f.resume}</span></span>
-            </button>
-          ))}
-        </section>
-      ))}
+      <Chercher nom="Chercher une fiche" valeur={cherche} changer={setCherche} />
+      <div className="liste defile">
+        {groupes.map(({ nom, fiches }) => (
+          <section key={nom} aria-label={nom}>
+            <h3 className="groupe">{nom}</h3>
+            {fiches.map((f) => <button key={f.nom} className="noeud" title={f.resume} aria-current={f === active || undefined} onClick={() => app.ouvrirFiche(f.nom)}><DessinFiche dessin={f.icone} taille={16} /><span className="nom">{f.nom}</span></button>)}
+          </section>
+        ))}
+        {groupes.length === 0 && <p className="rien">Aucune fiche ne correspond à cette recherche.</p>}
+      </div>
     </>
   )
 }
@@ -41,22 +46,22 @@ export function PageFiche({ fiche }: { fiche: PageAide }) {
   }, [demo])
   const essayer = (commande: string) => {
     demo?.essayer(commande)
-    ecran.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    ecran.current?.scrollIntoView({ block: 'nearest', behavior: calme() ? 'auto' : 'smooth' })
   }
   return (
-    <div className="page-fiche">
+    <div className="page page-fiche defile">
       <article aria-label={fiche.nom}>
         <header>
-          <span className="fiche-dessin"><DessinFiche dessin={fiche.icone} taille={36} /></span>
-          <div><h1>{fiche.nom}</h1><p>{fiche.resume}</p></div>
-          {fiche.inserer && <button className="borde fort" onClick={() => app.inserer(fiche.inserer!)}>Mettre dans le programme</button>}
+          <span className="fiche-dessin"><DessinFiche dessin={fiche.icone} taille={28} /></span>
+          <div><small>{CATEGORIES.find((c) => c.fiches.includes(fiche))?.nom}</small><h1>{fiche.nom}</h1><p>{fiche.resume}</p></div>
+          {fiche.inserer && <button className="btn" onClick={() => app.inserer(fiche.inserer!)}>Mettre dans le programme</button>}
         </header>
         <p className="fiche-intro">{fiche.intro}</p>
         {demo && <section aria-label="Démo" className="demo"><CodeDemo demo={demo} fiche={fiche} ecran={ecran} /></section>}
         {!!fiche.creer?.length && <section><h2>Le créer</h2><Commandes commandes={fiche.creer} /></section>}
         {fiche.sections?.map((s) =>
           s.repliee ? (
-            <details key={s.titre}><summary><h2>{s.titre}</h2></summary><Commandes commandes={s.commandes} essayer={essayer} /></details>
+            <Repliee key={s.titre} titre={s.titre}><Commandes commandes={s.commandes} essayer={essayer} /></Repliee>
           ) : <section key={s.titre}><h2>{s.titre}</h2><Commandes commandes={s.commandes} essayer={essayer} /></section>,
         )}
         {fiche.herite && (
@@ -70,13 +75,19 @@ export function PageFiche({ fiche }: { fiche: PageAide }) {
           <section>
             <h2>Voir aussi</h2>
             <div className="fiche-voir">
-              {fiche.voirAussi.map((nom) => <button key={nom} className="borde" onClick={() => app.ouvrir(FICHE + nom)}><DessinFiche dessin={ficheParNom(nom)!.icone} taille={20} /><span>{nom}</span></button>)}
+              {fiche.voirAussi.map((nom) => <button key={nom} className="btn" onClick={() => app.ouvrir(FICHE + nom)}><DessinFiche dessin={ficheParNom(nom)!.icone} taille={16} /><span>{nom}</span></button>)}
             </div>
           </section>
         )}
       </article>
     </div>
   )
+}
+
+/** Les commandes les plus rares attendent un clic. */
+function Repliee({ titre, children }: { titre: string; children: ReactNode }) {
+  const [ouvert, setOuvert] = useState(false)
+  return <section><h2><button className="plier" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}><Chevron ouvert={ouvert} taille={14} />{titre}</button></h2>{ouvert && children}</section>
 }
 
 function Commandes({ commandes, essayer }: { commandes: Commande[]; essayer?: (commande: string) => void }) {
@@ -88,7 +99,7 @@ function Commandes({ commandes, essayer }: { commandes: Commande[]; essayer?: (c
           <div key={c.code} className="fiche-commande">
             <Code>{c.code}</Code>
             <span>{c.texte}</span>
-            {commande && <button className="borde ciel" aria-label={`Essayer ${c.code}`} onClick={() => essayer(commande)}>Essayer</button>}
+            {commande && <button className="btn petit" aria-label={`Essayer ${c.code}`} onClick={() => essayer(commande)}>Essayer</button>}
           </div>
         )
       })}
@@ -105,17 +116,14 @@ function CodeDemo({ demo, fiche, ecran }: { demo: ReturnType<ReturnType<typeof u
     <>
       <div className="demo-titre">
         <h2>Démo</h2>
-        {etat.code !== fiche.exemple!.code && <button className="borde" onClick={() => demo.ecrire(fiche.exemple!.code)}>Remettre l'exemple</button>}
-        <button className="borde" onClick={() => app.ouvrirDemo(fiche, etat.code)}>Ouvrir dans un fichier</button>
+        {etat.code !== fiche.exemple!.code && <button className="btn discret" onClick={() => demo.ecrire(fiche.exemple!.code)}>Remettre l'exemple</button>}
+        <button className="btn discret" onClick={() => app.ouvrirDemo(fiche, etat.code)}>Ouvrir dans un fichier</button>
         {etat.marche === 'repos' ? (
-          <button className="principal" onClick={() => demo.lancer()}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 1l11 6-11 6z" /></svg>
-            <span>Lancer</span>
-          </button>
-        ) : <button className="borde fort" onClick={() => demo.arreter()}>Arrêter</button>}
+          <button className="btn fort" onClick={() => demo.lancer()}><Icone nom="joue" taille={14} trait={2} /><span>Lancer</span></button>
+        ) : <button className="btn" onClick={() => demo.arreter()}><Icone nom="stop" taille={14} trait={2} /><span>Arrêter</span></button>}
       </div>
       <div className="demo-corps">
-        <div className="demo-code">
+        <div className="demo-code defile">
           <div className="mono">
             {/* Le vrai champ est transparent, posé sur le même texte colorié. */}
             {lignes.map((l, n) => <div key={n} aria-hidden="true" className={erreur?.ligne === n + 1 ? 'fausse' : etat.ligne === n + 1 ? 'courante' : ''}><Code>{l}</Code></div>)}

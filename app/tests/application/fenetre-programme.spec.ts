@@ -24,8 +24,10 @@ test('un programme en ouvre un autre dans une fenêtre, qu\'on déplace et qu\'o
   await t.page.mouse.down()
   await t.page.mouse.move(avant.x - 40, avant.y + 75, { steps: 4 })
   await t.page.mouse.up()
-  const apres = (await fenetre.boundingBox())!
-  expect([Math.round(apres.x - avant.x), Math.round(apres.y - avant.y)]).toEqual([-100, 60])
+  await expect.poll(async () => {
+    const apres = (await fenetre.boundingBox())!
+    return [Math.round(apres.x - avant.x), Math.round(apres.y - avant.y)]
+  }).toEqual([-100, 60])
   if (capture('')) await t.page.screenshot({ path: capture('fenetre') as string })
   // Un clic dedans lui donne le clavier.
   const x = (await rex.boundingBox())!.x

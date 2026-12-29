@@ -26,7 +26,6 @@
   "devDependencies": {
     "@babel/core": "8.1.9",
     "@babel/preset-env": "8.1.5",
-    "@fontsource/atkinson-hyperlegible-mono": "6.0.0",
     "@fontsource/atkinson-hyperlegible-next": "6.0.0",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",

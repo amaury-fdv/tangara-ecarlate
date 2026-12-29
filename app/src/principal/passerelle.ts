@@ -32,10 +32,10 @@ const pont: Pont = {
   copier: demander('copier'),
   montrerDossier: demander('montrerDossier'),
   garderSession: demander('garderSession'),
+  habiller: (theme) => void ipcRenderer.invoke('habiller', theme),
   pret: () => void ipcRenderer.invoke('pret'),
-  pleinEcran: (actif) => void ipcRenderer.invoke('pleinEcran', actif),
   quitter: () => void ipcRenderer.invoke('quitter'),
-  surPleinEcran: (suite) => void ipcRenderer.on('pleinEcran', (_, actif) => suite(actif)),
+  surMenu: (suite) => void ipcRenderer.on('menu', (_, cle) => suite(cle)),
   surFichier: (suite) => void ipcRenderer.on('fichier', (_, chemin) => suite(chemin)),
   surFermeture: (suite) => void ipcRenderer.on('fermeture', () => void suite().finally(() => ipcRenderer.invoke('fermeturePrete'))),
 }

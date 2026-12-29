@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, shell, systemPreferences } from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,6 +10,7 @@ import { adresseVideo, copierVideo, servirVideo, trouverVideo, videoPermise, vid
 import { estVideo, type VideoPourJar } from './pont'
 import { arbresPourJar, ecrireArbre, lireArbre } from './arbres'
 import { decrireChoix } from './choix'
+import { MENUS } from './menus'
 import { contenuDuJar } from './jar'
 import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
@@ -19,6 +20,9 @@ import type { Wav } from './wav'
 const ADRESSE = 'tangara://app/'
 const INTERFACE = join(__dirname, '..', 'interface')
 const SECURITE = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; connect-src 'self'"
+/** La barre de titre est dessinée par la page. Seuls les boutons de la fenêtre viennent de l'ordinateur. Couleurs de style.css. */
+const HAUTEUR_TITRE = 38
+const COULEURS = { sombre: { color: '#191B1D', symbolColor: '#C6CBCF' }, clair: { color: '#EFF2F4', symbolColor: '#2E3438' } }
 const ATTENTE_FERMETURE_MS = 3000
 const DELAI_BLOCAGE_MS = 10_000
 const FILTRE = [{ name: 'Programmes Tangara', extensions: ['tgr'] }]
@@ -33,19 +37,7 @@ let fenetre: BrowserWindow | null = null
 let demande: string | null = process.argv.slice(1).find(estProgramme) ?? null
 let pannes: number[] = []
 let apresPanne = false
-/** Le plein écran demandé par la page, tant que l'ordinateur ne l'a pas fait. */
-let pleinVoulu: boolean | null = null
 let montrerFenetre = () => {}
-
-let minuteriePlein: NodeJS.Timeout | undefined
-
-/** Une fenêtre qui vient d'apparaître, ou qui change déjà, peut ignorer la demande sans rien dire : on la refait. */
-function appliquerPlein(essais = 5) {
-  clearTimeout(minuteriePlein)
-  if (pleinVoulu === null || !fenetre || fenetre.isDestroyed()) return
-  if (fenetre.isVisible()) fenetre.setFullScreen(pleinVoulu)
-  if (essais > 1) minuteriePlein = setTimeout(() => appliquerPlein(essais - 1), 1500)
-}
 /** Dossier ouvert dans l'explorateur, s'il n'est pas le dossier habituel. */
 let dossierChoisi: string | null = null
 /** L'endroit que l'élève vient de choisir pour son .jar : la page ne peut pas en donner un autre. */
@@ -83,7 +75,7 @@ function demarrer() {
 }
 
 /**
- * La fenêtre s'ouvre à la taille de l'écran. macOS garde cette taille quand on quitte le plein écran : elle doit donc être la bonne dès le départ.
+ * La fenêtre s'ouvre à la taille de l'écran. Sur Mac, elle doit l'avoir dès le départ : c'est la taille qu'elle reprend en sortant du plein écran du système.
  * Ailleurs, la fenêtre est agrandie juste après, et cette taille est celle qu'elle prend si l'élève la réduit.
  */
 function placeDeDepart(): Electron.Rectangle {
@@ -96,7 +88,8 @@ function placeDeDepart(): Electron.Rectangle {
 
 function creerFenetre() {
   const nouvelle = new BrowserWindow({
-    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara Écarlate', backgroundColor: '#11191D',
+    ...placeDeDepart(), minWidth: 800, minHeight: 420, show: false, title: 'Tangara Écarlate', backgroundColor: COULEURS.sombre.color,
+    titleBarStyle: 'hidden', titleBarOverlay: { ...COULEURS.sombre, height: HAUTEUR_TITRE }, ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 13, y: 12 } } : {}),
     ...(process.platform === 'linux' ? { icon: join(INTERFACE, 'tangara.png') } : {}),
     webPreferences: { preload: join(__dirname, 'passerelle.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   })
@@ -108,25 +101,14 @@ function creerFenetre() {
     // Pendant les tests, la fenêtre ne prend pas le clavier de la personne qui travaille.
     if (process.env.TANGARA_TEST) nouvelle.showInactive()
     else {
-      // Agrandie même si elle passe ensuite en plein écran : elle garde ainsi la taille de l'écran quand on le quitte.
-      if (!pleinVoulu || process.platform !== 'darwin') nouvelle.maximize()
+      nouvelle.maximize()
       nouvelle.show()
       nouvelle.webContents.focus()
     }
-    // En mode simplifié, la page a déjà demandé le plein écran : une fenêtre cachée ne peut pas le prendre.
-    appliquerPlein()
   }
   // La fenêtre attend que l'interface soit prête : une touche tapée trop tôt serait perdue. Jamais plus de trois secondes.
   montrerFenetre = montrer
   nouvelle.once('ready-to-show', () => setTimeout(montrer, 3000))
-  const change = (actif: boolean) => {
-    // macOS met une seconde à changer, et oublie ce qu'on lui demande pendant ce temps.
-    if (pleinVoulu === !actif) return appliquerPlein()
-    pleinVoulu = null
-    nouvelle.webContents.send('pleinEcran', actif)
-  }
-  nouvelle.on('enter-full-screen', () => change(true))
-  nouvelle.on('leave-full-screen', () => change(false))
 
   // Avant de fermer, l'interface enregistre. Si elle ne répond pas, on ferme quand même : tout est déjà gardé à chaque frappe.
   nouvelle.on('close', (evenement) => {
@@ -168,6 +150,13 @@ function relancer(cible: BrowserWindow) {
   void cible.loadURL(ADRESSE + 'index.html')
 }
 
+/** Les boutons de la fenêtre suivent le thème choisi dans Tangara, pas celui de l'ordinateur. */
+function habiller(theme: keyof typeof COULEURS) {
+  nativeTheme.themeSource = theme === 'clair' ? 'light' : 'dark'
+  fenetre?.setBackgroundColor(COULEURS[theme].color)
+  if (process.platform !== 'darwin') fenetre?.setTitleBarOverlay({ ...COULEURS[theme], height: HAUTEUR_TITRE })
+}
+
 function ouvrirDepuisLOrdinateur(chemin: string | undefined) {
   if (fenetre) {
     if (fenetre.isMinimized()) fenetre.restore()
@@ -176,14 +165,21 @@ function ouvrirDepuisLOrdinateur(chemin: string | undefined) {
   } else if (chemin) demande = chemin
 }
 
-/** macOS a besoin d'un menu pour que copier et coller fonctionnent. Ailleurs, le menu de Tangara est dans la page. */
+/** Sur Mac, les menus sont en haut de l'écran : la page fait ce qu'ils demandent. Ailleurs, ils sont dans la page. */
 function installerMenu() {
   if (process.platform !== 'darwin') return Menu.setApplicationMenu(null)
+  const [fichier, ...autres] = MENUS.map(({ nom, lignes }): Electron.MenuItemConstructorOptions => ({
+    label: nom,
+    submenu: lignes.map((l) => l ? { id: l.cle, label: l.nom, ...(l.touche ? { accelerator: l.touche } : {}), click: () => fenetre?.webContents.send('menu', l.cle) } : { type: 'separator' as const }),
+  }))
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { label: 'Tangara Écarlate', submenu: [{ role: 'about', label: 'À propos de Tangara Écarlate' }, { type: 'separator' }, { role: 'hide', label: 'Masquer Tangara Écarlate' }, { role: 'hideOthers', label: 'Masquer les autres' }, { type: 'separator' }, { role: 'quit', label: 'Quitter Tangara Écarlate' }] },
+      fichier!,
       { label: 'Édition', submenu: [{ role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' }, { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }] },
+      ...autres.slice(0, -1),
       { label: 'Fenêtre', submenu: [{ role: 'minimize', label: 'Réduire' }, { role: 'zoom', label: 'Agrandir' }] },
+      ...autres.slice(-1),
     ]),
   )
 }
@@ -302,11 +298,7 @@ function installerDemandes() {
     await shell.openPath(dossierOuvert())
   })
   repondre('garderSession', (session: unknown) => ecrireSession(cheminSession(), session))
-  repondre('pleinEcran', (actif: boolean) => {
-    if (!fenetre) return
-    pleinVoulu = fenetre.isFullScreen() === actif ? null : actif
-    appliquerPlein()
-  })
+  repondre('habiller', (theme: unknown) => habiller(theme === 'clair' ? 'clair' : 'sombre'))
   repondre('pret', () => montrerFenetre())
   repondre('quitter', () => fenetre?.close())
   repondre('fermeturePrete', () => fenetre?.destroy())

@@ -1,46 +1,74 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { estSon, estVideo, type Media } from '../../principal/pont'
 import { BIENVENUE, FICHE, REGLAGES } from '../application'
 import { EditeurMonaco } from '../editeur/editeur'
+import type { Place } from '../geometrie'
+import { useGlissement } from '../mouvement'
 import { Accueil } from './Accueil'
-import { Icone, useApplication, useEtat } from './commun'
-import { Bas } from './Console'
+import { Carte, Icone, Logo, useApplication, useEtat } from './commun'
 import { PageFiche } from './Documentation'
-import { Marche } from './Entete'
 import { IconeFichier } from './IconeFichier'
 import { PageReglages } from './Reglages'
 
-export function Centre() {
+/** Les fichiers ouverts, chacun dans un onglet. */
+export function Centre({ place }: { place: Place }) {
   const app = useApplication()
-  const simple = useEtat((e) => e.mode === 'simplifie')
   const actif = useEtat((e) => e.actif)
   const surProgramme = useEtat(() => app.programmeActif !== null)
   const fiche = useEtat(() => app.ficheActive)
   const image = useEtat((e) => (e.actif ? e.images[e.actif] : undefined))
   return (
-    <main className="centre">
-      {!simple && <Onglets />}
-      {!simple && actif === BIENVENUE && <Accueil />}
-      {!simple && actif === REGLAGES && <PageReglages />}
-      {!simple && !actif && <div className="rien-ouvert"><span>Aucun fichier ouvert. Choisis-en un dans l'explorateur.</span><button className="borde" onClick={() => app.nouveau()}>Nouveau fichier</button></div>}
-      {!simple && image && <Apercu key={image.chemin} image={image} />}
-      {!simple && fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
-      {surProgramme && <Reprise />}
-      <ZoneDeCode visible={surProgramme && !simple} />
-      {(simple || surProgramme) && <Bas />}
-    </main>
+    <Carte balise="main" place={place} classe="centre">
+      <Onglets />
+      {surProgramme && <Chemin />}
+      <ZoneDeCode visible={surProgramme} />
+      {/* En mode simplifié, une page cachée ne doit ni jouer une démo, ni une vidéo. */}
+      {!place.cachee && (
+        <>
+          {actif === BIENVENUE && <Accueil />}
+          {actif === REGLAGES && <PageReglages />}
+          {!actif && <RienOuvert />}
+          {image && <Apercu key={image.chemin} image={image} />}
+          {fiche && <PageFiche key={fiche.nom} fiche={fiche} />}
+        </>
+      )}
+    </Carte>
   )
 }
+
+function RienOuvert() {
+  const app = useApplication()
+  return (
+    <div className="page rien-ouvert">
+      <Logo largeur={150} />
+      <p>Aucun fichier ouvert.</p>
+      <button className="btn" onClick={() => app.nouveau()}>Nouveau fichier</button>
+      <button className="btn discret" onClick={() => app.changer({ recherche: 'tout' })}>Rechercher un fichier</button>
+    </div>
+  )
+}
+
+const secondes = (duree: number) => `${duree.toFixed(1).replace('.', ',')} s`
 
 /** Une image, un son ou une vidéo du dossier : on le découvre, sans pouvoir le modifier. */
 function Apercu({ image }: { image: Media }) {
   const app = useApplication()
   const [taille, setTaille] = useState('')
   const volume = useEtat((e) => e.reglages.volume)
+  const lecteur = {
+    ref: (e: HTMLMediaElement | null) => { if (e) e.volume = volume / 100 },
+    controls: true, controlsList: 'nodownload noplaybackrate', 'aria-label': image.nom, src: image.source,
+  }
+  const illisible = (genre: string) => () => setTaille(`Tangara n'arrive pas à lire ${genre}.`)
+  const mesurerVideo = ({ currentTarget: v }: SyntheticEvent<HTMLVideoElement>) => (v.videoWidth ? setTaille(`${v.videoWidth} × ${v.videoHeight} pixels, ${Number.isFinite(v.duration) ? secondes(v.duration) : 'durée inconnue'}`) : illisible('cette vidéo')())
   return (
-    <div className="apercu">
-      <div>{estVideo(image.nom) ? <video ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" disablePictureInPicture aria-label={image.nom} src={image.source} onLoadedMetadata={({ currentTarget: v }) => setTaille(v.videoWidth ? `${v.videoWidth} × ${v.videoHeight} pixels, ${Number.isFinite(v.duration) ? `${v.duration.toFixed(1).replace('.', ',')} s` : 'durée inconnue'}` : 'Tangara n\'arrive pas à lire cette vidéo.')} onError={() => setTaille('Tangara n\'arrive pas à lire cette vidéo.')} /> : estSon(image.nom) ? <audio ref={(e) => { if (e) e.volume = volume / 100 }} controls controlsList="nodownload noplaybackrate" aria-label={image.nom} src={image.source} onLoadedMetadata={(e) => setTaille(`${e.currentTarget.duration.toFixed(1).replace('.', ',')} s`)} onError={() => setTaille('Tangara n\'arrive pas à lire ce son.')} /> : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={() => setTaille('Tangara n\'arrive pas à lire cette image.')} />}</div>
-      <p><strong>{image.nom}</strong><span className="discret">{taille}</span>{/\.(png|jpe?g|gif|bmp|wav|mov|mp4|m4v|webm)$/i.test(image.nom) && <button className="borde" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
+    <div className="page apercu">
+      <div className="apercu-vue">
+        {estVideo(image.nom) ? <video {...lecteur} disablePictureInPicture onLoadedMetadata={mesurerVideo} onError={illisible('cette vidéo')} />
+          : estSon(image.nom) ? <audio {...lecteur} onLoadedMetadata={(e) => setTaille(secondes(e.currentTarget.duration))} onError={illisible('ce son')} />
+            : <img alt={image.nom} src={image.source} onLoad={(e) => setTaille(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} pixels`)} onError={illisible('cette image')} />}
+      </div>
+      <p><b>{image.nom}</b><span>{taille}</span>{/\.(png|jpe?g|gif|bmp|wav|mov|mp4|m4v|webm)$/i.test(image.nom) && <button className="btn fort" onClick={() => app.insererMedia(image)}>Mettre dans le programme</button>}</p>
     </div>
   )
 }
@@ -50,37 +78,62 @@ function Onglets() {
   const onglets = useEtat((e) => e.onglets)
   const actif = useEtat((e) => e.actif)
   const programmes = useEtat((e) => e.programmes)
-  const surProgramme = useEtat(() => app.programmeActif !== null)
+  const erreur = useEtat((e) => e.erreur?.chemin)
   const barre = useRef<HTMLDivElement>(null)
-  useEffect(() => void barre.current?.querySelector('.actif')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [actif])
+  const forme = useRef<HTMLSpanElement>(null)
+  const noms = onglets.map((o) => app.nomDe(o)).join('|')
+  useGlissement(barre, onglets.join('|'), 'X')
+  // Le fond de l'onglet affiché est un seul élément, qui glisse d'un onglet à l'autre.
+  useLayoutEffect(() => {
+    const onglet = barre.current?.querySelector<HTMLElement>('.onglet.actif')
+    if (!forme.current) return
+    const premier = !forme.current.style.width
+    if (premier) forme.current.style.transition = 'none'
+    forme.current.style.opacity = onglet ? '1' : '0'
+    if (onglet) {
+      forme.current.style.width = `${onglet.offsetWidth}px`
+      forme.current.style.transform = `translateX(${onglet.offsetLeft}px)`
+    }
+    if (premier) {
+      void forme.current.offsetWidth
+      forme.current.style.transition = ''
+    }
+  }, [actif, noms])
+  useEffect(() => void barre.current?.querySelector('.onglet.actif')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [actif])
   return (
-    <div className="onglets">
-      <div ref={barre} className="onglets-liste">
-        {onglets.map((chemin) => {
-          const nom = app.nomDe(chemin)
-          return (
-            <div key={chemin} className={`onglet ${chemin === actif ? 'actif' : ''}`} onAuxClick={(e) => e.button === 1 && app.fermer(chemin)}>
-              <button aria-pressed={chemin === actif} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}>{chemin === REGLAGES ? <Icone nom="reglages" /> : <IconeFichier nom={nom === BIENVENUE ? 'tgr' : chemin.startsWith(FICHE) ? 'fiche' : nom} />}{nom}</button>
-              <button className="fermer" aria-label={`Fermer ${nom}`} onClick={() => app.fermer(chemin)}>×</button>
-            </div>
-          )
-        })}
-      </div>
-      {surProgramme && <div className="onglets-actions"><Marche /></div>}
+    <div ref={barre} className="onglets" onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY }}>
+      <span ref={forme} className="forme" aria-hidden="true" />
+      {onglets.map((chemin) => {
+        const nom = app.nomDe(chemin)
+        const enAttente = programmes[chemin] && programmes[chemin].enregistrement !== 'enregistre'
+        return (
+          <div key={chemin} data-cle={chemin} className={`onglet ${chemin === actif ? 'actif' : ''} ${enAttente ? 'attend' : ''} ${erreur === chemin ? 'faux' : ''}`} onAuxClick={(e) => e.button === 1 && app.fermer(chemin)}>
+            <button className="onglet-nom" aria-pressed={chemin === actif} title={programmes[chemin] ? chemin : undefined} onClick={() => app.ouvrir(chemin)} onDoubleClick={() => programmes[chemin] && app.changer({ renommage: chemin })}>
+              {chemin === REGLAGES ? <Icone nom="reglages" /> : <IconeFichier nom={nom === BIENVENUE ? 'tgr' : chemin.startsWith(FICHE) ? 'fiche' : nom} taille={16} />}<span>{nom}</span>
+            </button>
+            <button className="fermer" aria-label={`Fermer ${nom}`} onClick={() => app.fermer(chemin)}><i /><Icone nom="fermer" taille={14} trait={1.8} /></button>
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-function Reprise() {
+/** Où est le programme affiché, et de quel objet parle la ligne du curseur. */
+function Chemin() {
   const app = useApplication()
-  const reprise = useEtat((e) => (e.reprise === e.actif ? e.reprise : null))
-  if (!reprise) return null
+  const programme = useEtat(() => app.programmeActif)!
+  const racine = useEtat((e) => e.racine)
+  const ligne = useEtat((e) => e.curseur[0])
+  const objet = useEtat(() => /^\s*(?:[\p{L}_][\p{L}\d_]*\s+)?([\p{L}_][\p{L}\d_]*)\s*[.=]/u.exec(app.programmeActif?.contenu.split('\n')[ligne - 1] ?? '')?.[1])
+  const dedans = racine && (programme.dossier === racine.chemin || /[\\/]/.test(programme.dossier[racine.chemin.length] ?? '')) && programme.dossier.startsWith(racine.chemin)
+  const dossiers = dedans ? [racine.nom, ...programme.dossier.slice(racine.chemin.length).split(/[\\/]/).filter(Boolean)] : [programme.dossier.split(/[\\/]/).at(-1)!]
   return (
-    <div role="status" className="reprise">
-      <span><strong>Ton travail est là.</strong> Tangara a rouvert {app.programmeActif?.nom} comme tu l'avais laissé.</span>
-      <button onClick={() => app.montrerBienvenue()}>Page de démarrage</button>
-      <button className="carre" aria-label="Fermer ce message" onClick={() => app.changer({ reprise: null })}>×</button>
-    </div>
+    <nav className="chemin" aria-label="Emplacement">
+      {dossiers.map((d, n) => <span key={n}>{d}<Icone nom="suite" taille={12} trait={1.8} /></span>)}
+      <span><IconeFichier nom="tgr" taille={14} />{programme.nom}</span>
+      {objet && <span><Icone nom="suite" taille={12} trait={1.8} /><Icone nom="methode" taille={14} trait={1.6} />{objet}</span>}
+    </nav>
   )
 }
 
