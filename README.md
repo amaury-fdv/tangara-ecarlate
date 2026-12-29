@@ -8,15 +8,15 @@ L'élève écrit `minou.avancer(100);`, et le chat avance. Les commandes sont en
 
 | Ton ordinateur | Clique pour télécharger |
 | --- | --- |
-| **Windows** 10 ou 11 | [**Télécharger pour Windows**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-win-x64.exe) |
-| **Mac** avec une puce Apple (M1 ou plus récent) | [**Télécharger pour Mac Apple**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-mac-arm64.dmg) |
-| **Mac** avec une puce Intel | [**Télécharger pour Mac Intel**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-mac-x64.dmg) |
-| **Linux** Debian ou Ubuntu | [**Télécharger le .deb**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-linux-amd64.deb) |
-| **Autres Linux**, avec `libfuse2` ([à lire](#installer)) | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-linux-x86_64.AppImage) |
+| **Windows** 10 ou 11 | [**Télécharger pour Windows**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/Tangara-Ecarlate-2.0.0-beta.3-win-x64.exe) |
+| **Mac** avec une puce Apple (M1 ou plus récent) | [**Télécharger pour Mac Apple**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/Tangara-Ecarlate-2.0.0-beta.3-mac-arm64.dmg) |
+| **Mac** avec une puce Intel | [**Télécharger pour Mac Intel**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/Tangara-Ecarlate-2.0.0-beta.3-mac-x64.dmg) |
+| **Linux** Debian ou Ubuntu | [**Télécharger le .deb**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/Tangara-Ecarlate-2.0.0-beta.3-linux-amd64.deb) |
+| **Autres Linux**, avec `libfuse2` ([à lire](#installer)) | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/Tangara-Ecarlate-2.0.0-beta.3-linux-x86_64.AppImage) |
 
 **Quel Mac ?** Ouvre le menu Pomme, puis « À propos de ce Mac ». Si tu lis « Puce Apple », prends Mac Apple. Si tu lis « Processeur Intel », prends Mac Intel. Il faut macOS 13 ou plus récent. Sur une puce Apple, ne prends pas la version Intel : elle y est très lente, et macOS prévient que sa version 28 ne l'ouvrira plus.
 
-Un avertissement peut apparaître à la première ouverture : [voici quoi faire](#installer). C'est la version 2.0.0-beta.2, une bêta. [Voir les nouveautés](https://github.com/amaury-fdv/tangara-ecarlate/releases/tag/v2.0.0-beta.2).
+Un avertissement peut apparaître à la première ouverture : [voici quoi faire](#installer). C'est la version 2.0.0-beta.3, une bêta. [Voir les nouveautés](https://github.com/amaury-fdv/tangara-ecarlate/releases/tag/v2.0.0-beta.3).
 
 ![Le mode avancé : à gauche les fichiers, au centre le programme et la console, à droite l'écran où un chat et une fille se promènent](captures/avance.png)
 
@@ -29,12 +29,12 @@ Un avertissement peut apparaître à la première ouverture : [voici quoi faire]
 
 Le premier Tangara, de l'association Colombbus, avait déjà les bonnes idées : des commandes en français, des personnages, une fiche par objet, un mode construction, l'export en `.jar`. Tangara Écarlate les garde, sur des bases d'aujourd'hui.
 
-| | Tangara Écarlate 2.0.0-beta.2 |
+| | Tangara Écarlate 2.0.0-beta.3 |
 | --- | --- |
 | **Objets repris** | 44 des 68 objets de l'ancien Tangara, avec les mêmes noms |
 | **Anciennes commandes** | Les 116 commandes citées par 10 des anciennes fiches sont réessayées à chaque version |
 | **Aide** | 56 fiches, dont 55 avec une démo à lancer et à modifier dans la fiche |
-| **Essais automatiques** | 1420 avant chaque version : 1338 sur le code et les `.jar`, 82 dans la vraie fenêtre. Toutes les démos y passent |
+| **Essais automatiques** | 1423 avant chaque version : 1339 sur le code et les `.jar`, 84 dans la vraie fenêtre. Toutes les démos y passent |
 | **Systèmes** | Un seul code pour Windows, macOS et Linux, essayé sur les trois ([détails](#limites-connues)) |
 | **Java** | Pas besoin de Java pour programmer, seulement pour ouvrir un `.jar` |
 
@@ -78,7 +78,7 @@ Il y a aussi des images, des sons, des vidéos, des questions, des minuteurs, de
 - **Simplifié** : l'écran du programme prend toute la place, avec la console et les commandes en dessous. C'est le mode du premier lancement. Son mode construction permet de placer les objets à la souris, et Tangara écrit leurs coordonnées dans le programme.
 - **Avancé** : une interface proche de Visual Studio Code, avec les fichiers, les onglets, l'aide et les réglages.
 
-On passe de l'un à l'autre d'un clic, sans rien perdre.
+On passe de l'un à l'autre d'un clic, sans rien perdre. Dans les deux, l'interface s'agrandit ou se réduit avec Ctrl + et Ctrl - (⌘ sur Mac), de 70 à 150 %.
 
 ![Le mode simplifié : l'écran du programme en grand, la console en dessous](captures/simplifie.png)
 
@@ -109,9 +109,9 @@ Les installateurs ne sont pas signés, car un certificat est payant. Windows et 
 
 ### Vérifier le fichier
 
-Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depuis `github.com/amaury-fdv/tangara-ecarlate`. Tu peux aussi comparer son empreinte avec celle du fichier [SHA256SUMS.txt](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/SHA256SUMS.txt) : si les deux sont identiques, le fichier est intact.
+Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depuis `github.com/amaury-fdv/tangara-ecarlate`. Tu peux aussi comparer son empreinte avec celle du fichier [SHA256SUMS.txt](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.3/SHA256SUMS.txt) : si les deux sont identiques, le fichier est intact.
 
-- Windows, dans PowerShell, depuis le dossier du fichier : `Get-FileHash Tangara-Ecarlate-2.0.0-beta.2-win-x64.exe`
+- Windows, dans PowerShell, depuis le dossier du fichier : `Get-FileHash Tangara-Ecarlate-2.0.0-beta.3-win-x64.exe`
 - Mac, dans le Terminal, depuis le dossier du fichier : `shasum -a 256 Tangara-Ecarlate-*.dmg`
 - Linux, dans un terminal, depuis le dossier du fichier : `sha256sum Tangara-Ecarlate-*`
 
@@ -119,9 +119,8 @@ Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depu
 
 Cette version est une bêta. Elle est essayée sur Mac (puce Apple), sous Windows 11 et sous Ubuntu 24.04.
 
-- Sous Linux, l'essai s'est fait sous Ubuntu 24.04 dans un conteneur, pas encore sur un vrai bureau GNOME ou KDE, ni sur un autre Linux.
-- La version pour Mac Intel s'ouvre et lance un programme sur un Mac Apple qui imite un Intel. Elle n'est pas encore essayée sur un vrai Mac Intel.
-- Sous Windows, l'installateur laisse une copie de lui-même (116 Mo) dans `%LOCALAPPDATA%\tangara-updater`, même après la désinstallation. Tu peux supprimer ce dossier.
+- Sous Linux, l'essai s'est fait avec la 2.0.0-beta.2, sous Ubuntu 24.04 dans un conteneur, pas encore sur un vrai bureau GNOME ou KDE, ni sur un autre Linux.
+- La 2.0.0-beta.2 pour Mac Intel s'ouvre et lance un programme sur un Mac Apple qui imite un Intel. Elle n'a pas encore été essayée sur un vrai Mac Intel.
 - Les objets du réseau et de la 3D de l'ancien Tangara ne sont pas repris.
 - Les arbres `.nod` enregistrés par l'ancien Tangara ne se relisent pas.
 - Dans un `.jar`, toutes les vidéos ensemble durent 2 minutes au plus, et les longs calculs sont plus lents.
