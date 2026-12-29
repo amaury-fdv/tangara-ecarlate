@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { MENUS } from '../../principal/menus'
-import { actions, agir } from '../actions'
+import { agir } from '../actions'
 import { changerTheme } from '../mouvement'
 import { estMac, Icone, Logo, touche, useApplication, useEtat } from './commun'
 import { IconeFichier } from './IconeFichier'
+import { Menus } from './Menus'
 
 /** La barre de titre. L'ordinateur y ajoute les boutons de la fenêtre, à gauche sur Mac et à droite ailleurs. */
 export function Entete() {
@@ -32,57 +31,6 @@ export function Entete() {
     </header>
   )
 }
-
-/** Seulement ailleurs que sur Mac, où ils sont en haut de l'écran. */
-function Menus() {
-  const app = useApplication()
-  const [ouvert, setOuvert] = useState<string | null>(null)
-  const zone = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (!ouvert) return
-    const fermer = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      setOuvert(null)
-    }
-    window.addEventListener('keydown', fermer, true)
-    return () => window.removeEventListener('keydown', fermer, true)
-  }, [ouvert])
-  /** Les flèches passent d'une ligne à l'autre, et d'un menu à l'autre. */
-  const deplacer = (e: ReactKeyboardEvent) => {
-    const sens = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.key]
-    if (!sens) return
-    e.preventDefault()
-    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
-    const tous = [...zone.current!.querySelectorAll<HTMLElement>(vertical ? '[role=menu] button:not(:disabled)' : '.menu > button')]
-    const ici = vertical ? tous.indexOf(document.activeElement as HTMLElement) : MENUS.findIndex(({ nom }) => nom === (ouvert ?? (document.activeElement as HTMLElement).textContent))
-    const vers = tous[ici < 0 ? (sens > 0 ? 0 : tous.length - 1) : (ici + sens + tous.length) % tous.length]
-    vers?.focus()
-    if (!vertical && ouvert) setOuvert(vers?.textContent ?? null)
-  }
-  const faisables = ouvert ? actions(app) : {}
-  return (
-    <>
-      <nav ref={zone} aria-label="Menus" className="menus" onKeyDown={deplacer}>
-        {MENUS.map(({ nom, lignes }) => (
-          <div key={nom} className="menu">
-            <button aria-expanded={ouvert === nom} aria-haspopup="menu" onClick={() => setOuvert(ouvert === nom ? null : nom)} onMouseEnter={() => ouvert && setOuvert(nom)}>{nom}</button>
-            {ouvert === nom && (
-              <div role="menu" aria-label={nom} className="menu-liste">
-                {[...lignes, ...(nom === 'Fichier' ? [null, { cle: 'quitter', nom: 'Quitter Tangara Écarlate', touche: undefined }] : [])].map((l, n) => l ? (
-                  <button key={l.cle} role="menuitem" disabled={faisables[l.cle]?.inactif} onClick={() => { setOuvert(null); agir(app, l.cle) }}><span>{l.nom}</span><kbd>{l.touche && direTouche(l.touche)}</kbd></button>
-                ) : <hr key={n} />)}
-              </div>
-            )}
-          </div>
-        ))}
-      </nav>
-      {ouvert && <div className="rideau" onClick={() => setOuvert(null)} />}
-    </>
-  )
-}
-
-const direTouche = (touche: string) => touche.replace('CmdOrCtrl', 'Ctrl').replace('Shift', 'Maj').replace('Enter', 'Entrée').replaceAll('+', ' ')
 
 const MODES = [
   ['simplifie', 'Simplifié', 'L\'écran en grand, la console et les commandes'],

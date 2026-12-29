@@ -88,14 +88,15 @@ body { margin: 0; overflow: hidden; }
 .titre button, .rideau, .palette, .menu-liste, .fond-boite, .fenetre-programme { -webkit-app-region: no-drag; }
 .titre-gauche, .titre-droite { display: flex; align-items: center; gap: 8px; }
 .titre-droite { justify-content: flex-end; }
-.menus { display: flex; }
+/* Au-dessus du rideau, qui attrape les clics à côté du menu ouvert. */
+.menus { position: relative; z-index: 50; display: flex; }
 .menu { position: relative; }
 .menu > button { height: 26px; padding: 0 8px; border-radius: 5px; }
 .menu > button:is(:hover, [aria-expanded='true']) { color: var(--fort); background: var(--survol2); }
 .menu-liste { position: absolute; left: 0; top: calc(100% + 3px); min-width: 272px; padding: 5px; background: var(--pop); border-radius: 8px; box-shadow: var(--ombre); transform-origin: 20px 0; animation: menu .16s var(--sort); }
 .menu-liste button { display: flex; align-items: center; gap: 24px; width: 100%; height: 26px; padding: 0 9px; border-radius: 5px; }
 .menu-liste button > span { flex: 1; }
-.menu-liste button:is(:hover, :focus-visible):not(:disabled) { color: var(--fort); background: var(--choix); }
+.menu-liste button:focus { color: var(--fort); background: var(--choix); }
 .menu-liste kbd { font-size: 12px; }
 .menu-liste hr { height: 1px; margin: 5px 9px; border: 0; background: var(--trait); }
 .modes { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 26px; padding: 2px; background: var(--survol); border: 1px solid var(--trait); border-radius: 6px; }
