@@ -56,7 +56,7 @@ Dans le mode simplifié, l'élève déplace les objets pendant que le programme 
 
 - **Un programme d'élève ne doit jamais bloquer ni faire planter Tangara.** Toute boucle ou réserve de mémoire possible a une limite.
 - **Une erreur s'explique.** Utiliser `ErreurTangara(titre, aide, zone, correctif)`, avec des mots simples. Le correctif devient un bouton sous le code.
-- **Ne jamais perdre de travail.** Les fichiers sont écrits à côté puis remplacés d'un coup (`ecrireSurement`). Un texte qui n'a pas pu être écrit reste dans la session.
+- **Ne jamais perdre de travail.** Les fichiers sont écrits à côté puis remplacés d'un coup (`ecrireSurement`). Un texte qui n'a pas pu être écrit reste dans la session. Quand le système ne demande pas avant de remplacer un fichier, Tangara le fait (`remplacer.ts`).
 - **Les noms se comparent sans accents** (`ecrire` = `écrire`), mais s'affichent comme l'élève les a écrits.
 - **Un point de l'écran garde partout les mêmes coordonnées.** Le mode avancé montre 640 × 480, réduits à la place disponible. Le mode simplifié remplit la fenêtre sans rien agrandir : on y voit aussi ce qui dépasse.
 - **L'explorateur ne crée rien en dehors du dossier ouvert**, et les noms doivent convenir à Windows, macOS et Linux à la fois. Un très grand dossier n'est lu que là où l'élève le déplie.

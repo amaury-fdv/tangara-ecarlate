@@ -37,9 +37,9 @@ export interface Pont {
   ecrireArbre(dossier: string, nom: string, contenu: string, remplacer: boolean): Promise<Reponse<ReponseArbre>>
   /** Avec `creer`, n'écrase jamais un fichier existant : un autre nom est choisi si besoin. */
   enregistrer(chemin: string, contenu: string, creer: boolean): Promise<Reponse<Fiche>>
-  enregistrerSous(nom: string, contenu: string): Promise<Reponse<Fiche> | null>
-  /** Demande où ranger le .jar. Null si l'élève a annulé. */
-  choisirJar(nom: string): Promise<Reponse<null> | null>
+  enregistrerSous(dossier: string, nom: string, contenu: string): Promise<Reponse<Fiche> | null>
+  /** Demande où ranger le .jar. Faux si l'élève a annulé. */
+  choisirJar(dossier: string, nom: string): Promise<boolean>
   /** Les vidéos que ce programme montre : seule la page sait les lire, elle les prépare pour le .jar. */
   videosDemandees(dossier: string, contenu: string): Promise<{ nom: string; source: string }[]>
   /** Fabrique, à l'endroit choisi avec choisirJar, une petite application Java qui lance ce programme. `laissees` : les vidéos trop longues. */

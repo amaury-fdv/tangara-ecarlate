@@ -1,5 +1,6 @@
 import { constants, promises as fs, realpath } from 'node:fs'
-import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
 import { estImage, estSon, estVideo, IMAGES, DISPOSITION_DEPART, type Dossier, type Fiche, type Session } from './pont'
@@ -131,6 +132,18 @@ export async function vraiChemin(chemin: string): Promise<string> {
   const reel = await new Promise<string>((suite) => realpath.native(net, (erreur, trouve) => suite(erreur ? net : trouve)))
   const cle = (c: string) => basename(c).normalize().toLowerCase()
   return join(await vraiChemin(dossier), basename(cle(reel) === cle(net) ? reel : net))
+}
+
+/** Le programme demandé au lancement. Linux donne parfois une adresse « file:// », et un terminal un nom sans son dossier. */
+export function programmeDemande(valeurs: string[], lieu: string): string | undefined {
+  for (const valeur of valeurs) {
+    if (!/\.tgr$/i.test(valeur) || valeur.startsWith('-')) continue
+    try {
+      return valeur.startsWith('file://') ? fileURLToPath(valeur) : resolve(lieu, valeur)
+    } catch {
+      // Une adresse mal écrite, ou d'un autre ordinateur.
+    }
+  }
 }
 
 export const fiche = (chemin: string): Fiche => ({ chemin, nom: basename(chemin) || chemin, dossier: dirname(chemin) })

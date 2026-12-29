@@ -1,5 +1,5 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, shell, systemPreferences } from 'electron'
-import { existsSync, mkdirSync } from 'node:fs'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, session, shell, systemPreferences } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
@@ -10,9 +10,10 @@ import { adresseVideo, copierVideo, servirVideo, trouverVideo, videoPermise, vid
 import { estVideo, type VideoPourJar } from './pont'
 import { arbresPourJar, ecrireArbre, lireArbre } from './arbres'
 import { decrireChoix } from './choix'
+import { choisirOuEcrire, systemeDemande } from './remplacer'
 import { MENUS } from './menus'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, estProgramme, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, renommerProgramme, vraiChemin } from './fichiers'
+import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, programmeDemande, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 import { enregistrerSon, sonsDuDossier, sonsLaisses, sonsPourJar } from './sons'
 import type { Wav } from './wav'
@@ -34,7 +35,7 @@ const dossierHabituel = () => process.env.TANGARA_DOSSIER ?? join(app.getPath('d
 const cheminSession = () => join(app.getPath('userData'), 'session.json')
 
 let fenetre: BrowserWindow | null = null
-let demande: string | null = process.argv.slice(1).find(estProgramme) ?? null
+let demande: string | null = programmeDemande(process.argv.slice(1), process.cwd()) ?? null
 let pannes: number[] = []
 let apresPanne = false
 let montrerFenetre = () => {}
@@ -48,7 +49,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'tangara', privileges: { standar
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', (_, args) => ouvrirDepuisLOrdinateur(args.find(estProgramme)))
+  app.on('second-instance', (_, args, lieu) => ouvrirDepuisLOrdinateur(programmeDemande(args, lieu)))
   app.on('open-file', (evenement, chemin) => {
     evenement.preventDefault()
     ouvrirDepuisLOrdinateur(chemin)
@@ -58,6 +59,8 @@ else {
 }
 
 function demarrer() {
+  // Sans cela, Chromium demande un dictionnaire à Google à chaque ouverture, même quand rien n'est vérifié. Sans effet sur Mac, qui a le sien.
+  session.defaultSession.setSpellCheckerLanguages([])
   protocol.handle('tangara', async (requete) => {
     const video = videoPermise(requete.url)
     if (video) return servirVideo(video, requete.headers.get('Range'))
@@ -198,6 +201,17 @@ function installerDemandes() {
     }
   }
 
+  /** La fenêtre du système pour choisir où écrire, puis la question de Tangara quand le système ne l'a pas posée. */
+  const ouEcrire = (depart: string, fin: string | null, options: Electron.SaveDialogOptions) =>
+    choisirOuEcrire(depart, fin, {
+      systemeDemande,
+      choisir: async (defaultPath) => (await dialog.showSaveDialog(fenetre!, { ...options, defaultPath, properties: ['createDirectory'] })).filePath,
+      confirmer: async (nom) => (await dialog.showMessageBox(fenetre!, {
+        type: 'warning', title: 'Tangara Écarlate', message: `« ${nom} » existe déjà.`, detail: 'Si tu le remplaces, ce qu\'il contient sera perdu.',
+        buttons: ['Choisir un autre nom', 'Remplacer'], defaultId: 0, cancelId: 0, noLink: true,
+      })).response === 1,
+    })
+
   repondre('demarrer', async (): Promise<Demarrage> => {
     const session = await lireSession(cheminSession())
     const fichiers = await Promise.all(
@@ -240,10 +254,10 @@ function installerDemandes() {
     return true
   })
   repondre('choisirFichier', async (dossier: string | null, enregistrer: boolean) => {
-    const depart = { defaultPath: dossier ?? dossierOuvert() }
+    const defaultPath = dossier ?? dossierOuvert()
     const chemin = enregistrer
-      ? (await dialog.showSaveDialog(fenetre!, { title: 'Choisir où enregistrer', ...depart, properties: ['createDirectory', 'showOverwriteConfirmation'] })).filePath
-      : (await dialog.showOpenDialog(fenetre!, { title: 'Choisir un fichier', buttonLabel: 'Choisir', ...depart, properties: ['openFile'] })).filePaths[0]
+      ? await ouEcrire(defaultPath, null, { title: 'Choisir où enregistrer' })
+      : (await dialog.showOpenDialog(fenetre!, { title: 'Choisir un fichier', buttonLabel: 'Choisir', defaultPath, properties: ['openFile'] })).filePaths[0]
     return chemin ? decrireChoix(chemin, dossier) : null
   })
   repondre('creerDossier', (dans: string, nom: string) => essayer(() => creerDossier(dansLeDossier(dans), nom)))
@@ -262,25 +276,17 @@ function installerDemandes() {
   repondre('lireArbre', (dossier: string, nom: string) => essayer(() => lireArbre(dossier, nom)))
   repondre('ecrireArbre', (dossier: string, nom: string, contenu: string, remplacer: boolean) => essayer(() => ecrireArbre(dossier, nom, contenu, remplacer)))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
-  repondre('enregistrerSous', async (nom: string, contenu: string) => {
-    const choix = await dialog.showSaveDialog(fenetre!, { title: 'Enregistrer sous', defaultPath: join(dossierOuvert(), nom), filters: FILTRE })
-    if (!choix.filePath) return null
-    const chemin = estProgramme(choix.filePath) ? choix.filePath : `${choix.filePath}.tgr`
-    return essayer(async () => enregistrerProgramme(await vraiChemin(chemin), contenu, false))
+  repondre('enregistrerSous', async (dossier: string, nom: string, contenu: string) => {
+    const chemin = await ouEcrire(join(dossier, nom), '.tgr', { title: 'Enregistrer sous', filters: FILTRE })
+    return chemin && essayer(async () => enregistrerProgramme(await vraiChemin(chemin), contenu, false))
   })
-  repondre('choisirJar', async (nom: string) => {
+  repondre('choisirJar', async (dossier: string, nom: string) => {
     jarChoisi = null
     const titre = nom.replace(/\.tgr$/i, '')
-    const choix = await dialog.showSaveDialog(fenetre!, { title: 'Exporter en .jar', buttonLabel: 'Exporter', defaultPath: join(dossierOuvert(), `${titre}.jar`), filters: [{ name: 'Application Java', extensions: ['jar'] }] })
-    if (!choix.filePath) return null
-    const complet = /\.jar$/i.test(choix.filePath)
-    const chemin = complet ? choix.filePath : `${choix.filePath}.jar`
-    return essayer(async () => {
-      // Le système n'a demandé s'il faut remplacer que pour le nom exact choisi.
-      if (!complet && existsSync(chemin)) throw new Error('Un fichier porte déjà ce nom. Choisis-en un autre.')
-      jarChoisi = { chemin, titre }
-      return null
-    })
+    const chemin = await ouEcrire(join(dossier, `${titre}.jar`), '.jar', { title: 'Exporter en .jar', buttonLabel: 'Exporter', filters: [{ name: 'Application Java', extensions: ['jar'] }] })
+    if (!chemin) return false
+    jarChoisi = { chemin, titre }
+    return true
   })
   repondre('videosDemandees', async (dossier: string, contenu: string) => videosDemandees(dossier, (await programmesPourJar(dossier, contenu)).textes))
   repondre('exporter', (contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]) => essayer(async () => {

@@ -18,7 +18,8 @@ electronLanguages: [fr]
 npmRebuild: false
 publish: null
 fileAssociations:
-  - { ext: tgr, name: Programme Tangara, role: Editor }
+  # Sans mimeType, Linux ne relie pas ces fichiers à Tangara.
+  - { ext: tgr, name: Programme Tangara, role: Editor, mimeType: application/x-tangara }
 mac:
   category: public.app-category.education
   target: [{ target: dmg, arch: [arm64, x64] }]
@@ -37,6 +38,8 @@ nsis:
   language: '1036'
   include: installateur.nsh
 linux:
+  # Le menu des applications ne trouve pas une image de 1024 pixels : il lui faut ces tailles-là.
+  icon: src/ressources/icones
   executableName: tangara
   category: Education
   target: [{ target: AppImage, arch: [x64] }, { target: deb, arch: [x64] }]

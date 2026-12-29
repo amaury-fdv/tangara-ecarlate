@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, test } from './aide'
 
 test('tout est enregistré sans rien faire, et rouvert au démarrage', async ({ tangara: t }) => {
@@ -96,4 +98,24 @@ test('le même fichier, écrit autrement, reste dans un seul onglet', async ({ t
   for (const autre of autres) await ouvrir(autre)
   await t.page.waitForTimeout(500)
   await expect(t.page.getByRole('button', { name: /^Fermer jeu/i })).toHaveCount(1)
+})
+
+test('« Enregistrer sous » : un fichier déjà là n\'est remplacé que si l\'élève l\'accepte', async ({ tangara: t }) => {
+  const pris = join(t.dossier, 'pris.tgr')
+  await writeFile(pris, 'précieux')
+  // L'élève écrit « pris », sans la fin : le système n'a donc rien pu demander. Il refuse d'abord, puis accepte.
+  await t.app.evaluate(({ dialog }, dossier) => {
+    const questions: string[] = []
+    const reponses = [0, 1]
+    Object.assign(globalThis, { questions })
+    Object.assign(dialog, {
+      showSaveDialog: async () => ({ canceled: false, filePath: `${dossier}/pris` }),
+      showMessageBox: async (_: unknown, { message }: { message: string }) => { questions.push(message); return { response: reponses.shift() } },
+    })
+  }, t.dossier)
+  await t.nouveau('// neuf')
+  expect(await readFile(pris, 'utf8')).toBe('précieux')
+  await t.menu('Fichier', 'Enregistrer sous')
+  await expect.poll(() => readFile(pris, 'utf8')).toContain('// neuf')
+  expect(await t.app.evaluate(() => (globalThis as unknown as { questions: string[] }).questions)).toEqual(['« pris.tgr » existe déjà.', '« pris.tgr » existe déjà.'])
 })

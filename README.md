@@ -12,7 +12,7 @@ L'élève écrit `minou.avancer(100);`, et le chat avance. Les commandes sont en
 | **Mac** avec une puce Apple (M1 ou plus récent) | [**Télécharger pour Mac Apple**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-mac-arm64.dmg) |
 | **Mac** avec une puce Intel | [**Télécharger pour Mac Intel**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-mac-x64.dmg) |
 | **Linux** Debian ou Ubuntu | [**Télécharger le .deb**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-linux-amd64.deb) |
-| **Autres Linux** | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-linux-x86_64.AppImage) |
+| **Autres Linux**, avec `libfuse2` ([à lire](#installer)) | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.1/Tangara-Ecarlate-2.0.0-beta.1-linux-x86_64.AppImage) |
 
 **Quel Mac ?** Ouvre le menu Pomme, puis « À propos de ce Mac ». Si tu lis « Puce Apple », prends Mac Apple. Si tu lis « Processeur Intel », prends Mac Intel. Il faut macOS 13 ou plus récent.
 
@@ -66,7 +66,9 @@ Prends d'abord le fichier de ton système dans [Télécharger](#télécharger).
 | Mac avec une puce Apple, macOS 13 ou plus | `…-mac-arm64.dmg` | Ouvre-le et glisse Tangara Écarlate dans Applications. |
 | Mac avec une puce Intel, macOS 13 ou plus | `…-mac-x64.dmg` | Pareil. |
 | Linux Debian ou Ubuntu | `…-linux-amd64.deb` | `sudo apt install ./le-fichier.deb` |
-| Autres Linux | `…-linux-x86_64.AppImage` | Rends-le exécutable, puis ouvre-le. |
+| Autres Linux | `…-linux-x86_64.AppImage` | Rends-le exécutable, puis ouvre-le. Si rien ne se passe, installe `libfuse2`. |
+
+**Sous Linux, prends le `.deb` si tu peux** : il met Tangara dans le menu et ouvre les fichiers `.tgr` d'un double-clic. L'AppImage a besoin d'une bibliothèque que beaucoup de Linux n'ont plus, et sans elle rien ne s'affiche. Elle s'appelle `libfuse2t64` sur Ubuntu 24.04 ou plus récent, et `libfuse2` ailleurs.
 
 ### L'avertissement à la première ouverture
 
@@ -85,9 +87,9 @@ Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depu
 
 ## Limites connues
 
-Cette version est une bêta. Elle est essayée sur Mac (puce Apple) et sous Windows.
+Cette version est une bêta. Elle est essayée sur Mac (puce Apple), sous Windows et sous Ubuntu 24.04.
 
-- Les installateurs pour Linux et pour les Mac Intel sont fabriqués, mais pas encore essayés.
+- L'installateur pour les Mac Intel est fabriqué, mais pas encore essayé. Les autres Linux qu'Ubuntu non plus.
 - Les objets du réseau et de la 3D de l'ancien Tangara ne sont pas repris.
 - Les arbres `.nod` enregistrés par l'ancien Tangara ne se relisent pas.
 - Dans un `.jar`, toutes les vidéos ensemble durent 2 minutes au plus, et les longs calculs sont plus lents.

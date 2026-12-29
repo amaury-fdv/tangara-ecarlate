@@ -757,7 +757,7 @@ export class Application {
   async enregistrerSous() {
     const programme = this.programmeActif
     if (!programme) return
-    const reponse = await this.pont.enregistrerSous(programme.nom, programme.contenu)
+    const reponse = await this.pont.enregistrerSous(programme.dossier, programme.nom, programme.contenu)
     if (!reponse) return
     if (!reponse.ok) return this.changer({ avis: attention('Enregistrement impossible', reponse.message) })
     if (reponse.valeur.chemin !== programme.chemin) {
@@ -785,9 +785,7 @@ export class Application {
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
     // Les programmes lancés dans une Fenêtre sont lus sur le disque.
     if (/fen[êe]tre/i.test(programme.contenu)) await this.toutEnregistrer()
-    const choix = await this.pont.choisirJar(programme.nom)
-    if (!choix) return
-    if (!choix.ok) return this.changer({ avis: attention('Export impossible', choix.message) })
+    if (!(await this.pont.choisirJar(programme.dossier, programme.nom))) return
     const { videos, laissees } = await this.preparerVideos(programme.dossier, programme.contenu)
     const reponse = await this.pont.exporter(programme.contenu, programme.dossier, videos, laissees)
     if (!reponse.ok) return this.changer({ avis: attention('Export impossible', reponse.message) })
