@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type Dessin, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierImage, type Geste } from '../../moteur/protocole'
 import { colonnesDuSon, encreSur, IMAGES_PERSONNAGES } from '../dessins'
 import { blanchir, enlever, peindre, tracer } from '../feuille'
@@ -123,9 +124,12 @@ export function Scene({ scene, agir, dialogue, clavier, jouer, fond, zone, pose,
   const cadre = zone ?? propre
   const [place, setPlace] = useState(LARGEUR_ECRAN)
   const mesurer = !pose
-  useEffect(() => {
+  // Mesuré avant d'être montré : les objets ne doivent jamais se voir à une autre taille, même un instant.
+  useLayoutEffect(() => {
     if (!mesurer) return
-    const mesure = new ResizeObserver(([entree]) => entree && entree.contentRect.width > 0 && setPlace(entree.contentRect.width))
+    const suivre = (largeur: number) => largeur > 0 && setPlace(largeur)
+    suivre(parseFloat(getComputedStyle(cadre.current!).width))
+    const mesure = new ResizeObserver(([entree]) => entree && flushSync(() => suivre(entree.contentRect.width)))
     mesure.observe(cadre.current!)
     return () => mesure.disconnect()
   }, [cadre, mesurer])

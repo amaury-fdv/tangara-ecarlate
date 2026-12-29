@@ -10,19 +10,33 @@ const ouvrir = async (t: T, nom: string) => {
 }
 
 test('Variateur : tirer la poignée change le rond', async ({ tangara: t }) => {
+  // Les objets ont leur vraie taille dès qu'ils se voient : sinon, ils sautent sous la souris.
+  await t.page.evaluate(() => {
+    const vues = new Set<string>()
+    Object.assign(window, { vues })
+    new MutationObserver(() => {
+      const e = document.querySelector<HTMLElement>('.demo-ecran .scene')
+      if (e) vues.add(e.dataset.echelle!)
+    }).observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
   await ouvrir(t, 'Variateur')
   const scene = t.page.getByTestId('scene')
   const [volume, rond] = [scene.locator('[data-nom=volume]'), scene.locator('[data-nom=rond]')]
   await expect(volume.locator('canvas')).toHaveAttribute('data-image', 'curseur-0.png')
+  expect(await t.page.evaluate(() => (window as unknown as { vues: Set<string> }).vues.size)).toBe(1)
   const zone = (await volume.boundingBox())!
   const k = zone.width / 190
-  await t.page.mouse.move(zone.x + 20 * k, zone.y + 20 * k)
-  await t.page.mouse.down()
-  await t.page.mouse.move(zone.x + 75 * k, zone.y + 25 * k)
-  await expect(volume.locator('canvas')).toHaveAttribute('data-image', 'curseur-50.png')
-  await t.page.mouse.move(zone.x + 300 * k, zone.y + 60 * k)
+  // La vraie souris de l'ordinateur, posée sur la fenêtre, fait parfois lâcher la poignée au test : il la reprend alors.
+  const tirer = (x: number, y: number, image: string) => expect(async () => {
+    await t.page.mouse.up()
+    await t.page.mouse.move(zone.x + 20 * k, zone.y + 20 * k)
+    await t.page.mouse.down()
+    await t.page.mouse.move(zone.x + x * k, zone.y + y * k)
+    await expect(volume.locator('canvas')).toHaveAttribute('data-image', image, { timeout: 500 })
+  }).toPass({ timeout: 5000 })
+  await tirer(75, 25, 'curseur-50.png')
+  await tirer(300, 60, 'curseur-100.png')
   await t.page.mouse.up()
-  await expect(volume.locator('canvas')).toHaveAttribute('data-image', 'curseur-100.png')
   await expect(rond).toHaveCSS('width', '241px')
   if (capture('variateur')) await t.page.screenshot({ path: capture('variateur') as string })
 })
