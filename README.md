@@ -14,7 +14,7 @@ L'élève écrit `minou.avancer(100);`, et le chat avance. Les commandes sont en
 | **Linux** Debian ou Ubuntu | [**Télécharger le .deb**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-linux-amd64.deb) |
 | **Autres Linux**, avec `libfuse2` ([à lire](#installer)) | [**Télécharger l'AppImage**](https://github.com/amaury-fdv/tangara-ecarlate/releases/download/v2.0.0-beta.2/Tangara-Ecarlate-2.0.0-beta.2-linux-x86_64.AppImage) |
 
-**Quel Mac ?** Ouvre le menu Pomme, puis « À propos de ce Mac ». Si tu lis « Puce Apple », prends Mac Apple. Si tu lis « Processeur Intel », prends Mac Intel. Il faut macOS 13 ou plus récent.
+**Quel Mac ?** Ouvre le menu Pomme, puis « À propos de ce Mac ». Si tu lis « Puce Apple », prends Mac Apple. Si tu lis « Processeur Intel », prends Mac Intel. Il faut macOS 13 ou plus récent. Sur une puce Apple, ne prends pas la version Intel : elle y est très lente, et macOS prévient que sa version 28 ne l'ouvrira plus.
 
 Un avertissement peut apparaître à la première ouverture : [voici quoi faire](#installer). C'est la version 2.0.0-beta.2, une bêta. [Voir les nouveautés](https://github.com/amaury-fdv/tangara-ecarlate/releases/tag/v2.0.0-beta.2).
 
@@ -120,7 +120,7 @@ Pour être sûr que ton fichier vient bien d'ici, télécharge-le seulement depu
 Cette version est une bêta. Elle est essayée sur Mac (puce Apple), sous Windows 11 et sous Ubuntu 24.04.
 
 - Sous Linux, l'essai s'est fait sous Ubuntu 24.04 dans un conteneur, pas encore sur un vrai bureau GNOME ou KDE, ni sur un autre Linux.
-- L'installateur pour les Mac Intel est fabriqué, mais pas encore essayé.
+- La version pour Mac Intel s'ouvre et lance un programme sur un Mac Apple qui imite un Intel. Elle n'est pas encore essayée sur un vrai Mac Intel.
 - Sous Windows, l'installateur laisse une copie de lui-même (116 Mo) dans `%LOCALAPPDATA%\tangara-updater`, même après la désinstallation. Tu peux supprimer ce dossier.
 - Les objets du réseau et de la 3D de l'ancien Tangara ne sont pas repris.
 - Les arbres `.nod` enregistrés par l'ancien Tangara ne se relisent pas.
