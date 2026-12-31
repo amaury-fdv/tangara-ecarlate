@@ -98,7 +98,7 @@ bouton.ajouterCommande("tangara.chargerProgramme("niveaux/foret.tgr")");
 
 ### Ouvrir un projet de l'ancien Tangara
 
-`tangara.initialiser()`, `tangara.chargerProgramme(…)`, `tangara.quitter()` et `eval(…)` marchent comme avant, ainsi que les guillemets écrits `#"`. S'il manque une image à une animation, Tangara prévient et le programme continue. L'essai a été fait avec un vrai projet de 2024 : un menu et 13 jeux, 17 programmes et plus de 350 images et sons.
+`tangara.initialiser()`, `tangara.chargerProgramme(…)`, `tangara.quitter()` et `eval(…)` marchent comme avant, ainsi que les guillemets écrits `#"`. S'il manque une image à une animation, Tangara prévient et le programme continue.
 
 ## Deux modes
 
