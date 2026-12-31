@@ -8,11 +8,12 @@ import { Bord } from './Colonnes'
 import { DessinFiche, ListeFiches } from './Documentation'
 import { BoutonTheme } from './Entete'
 import { Carte, Chercher, Code, Icone, useApplication, useEtat } from './commun'
+import { ChercherPartout } from './ChercherPartout'
 import { Explorateur, OutilsExplorateur } from './Explorateur'
 
-const PANNEAUX: Record<Panneau, string> = { programmes: 'Explorateur', objets: 'Objets', historique: 'Historique', aide: 'Aide' }
+const PANNEAUX: Record<Panneau, string> = { programmes: 'Explorateur', recherche: 'Chercher', objets: 'Objets', historique: 'Historique', aide: 'Aide' }
 const CLES = Object.keys(PANNEAUX) as Panneau[]
-const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, objets: Objets, historique: Historique, aide: ListeFiches }
+const VUES: Record<Panneau, () => React.JSX.Element> = { programmes: Explorateur, recherche: ChercherPartout, objets: Objets, historique: Historique, aide: ListeFiches }
 
 export function PanneauLateral({ place }: { place: Disposition }) {
   const panneau = useEtat((e) => e.panneau)

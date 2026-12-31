@@ -30,6 +30,7 @@ const pont: Pont = {
   videosDemandees: demander('videosDemandees'),
   exporter: demander('exporter'),
   renommer: demander('renommer'),
+  chercher: demander('chercher'),
   deplacer: demander('deplacer'),
   copier: demander('copier'),
   montrerDossier: demander('montrerDossier'),

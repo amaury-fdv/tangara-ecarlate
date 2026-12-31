@@ -121,7 +121,7 @@ function raccourci(app: Application, e: KeyboardEvent): string | null {
   // Selon le clavier, + est seul ou avec Maj, et 0 est sous le à. Sans Maj, la touche du + donne souvent =.
   if (e.key === '+' || e.key === '=') return 'zoomPlus'
   if (e.key === '0' || (e.code === 'Digit0' && !e.shiftKey)) return 'zoomNormal'
-  if (e.shiftKey) return null
+  if (e.shiftKey) return e.key.toLowerCase() === 'f' ? 'chercherPartout' : null
   switch (e.key.toLowerCase()) {
     // Dans une fiche, cette touche lance la démo.
     case 'enter': return app.programmeActif && 'executer'
@@ -130,6 +130,10 @@ function raccourci(app: Application, e: KeyboardEvent): string | null {
     case 'o': return 'ouvrirDossier'
     case ',': return 'reglages'
     case 'p': return 'rechercher'
+    case 'w': return 'fermerOnglet'
+    // Avec Ctrl sur Mac, ces touches déplacent le curseur ou effacent une lettre.
+    case 'f': return !estMac || e.metaKey ? 'chercher' : null
+    case 'h': return estMac ? null : 'remplacer'
     case '-': return 'zoomMoins'
     default: return null
   }

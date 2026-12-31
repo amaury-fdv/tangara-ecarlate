@@ -7,6 +7,8 @@ export interface LigneMenu {
   nom: string
   /** Écrite comme Electron l'attend. */
   touche?: string
+  /** Sur Mac, si elle est différente. */
+  toucheMac?: string
 }
 
 /** Null : un trait de séparation. */
@@ -23,7 +25,16 @@ export const MENUS: { nom: string; lignes: (LigneMenu | null)[] }[] = [
       { cle: 'exporter', nom: 'Exporter en .jar' },
       null,
       { cle: 'montrerDossier', nom: 'Voir ce dossier sur l\'ordinateur' },
-      { cle: 'fermerOnglet', nom: 'Fermer l\'onglet' },
+      { cle: 'fermerOnglet', nom: 'Fermer l\'onglet', touche: 'CmdOrCtrl+W' },
+    ],
+  },
+  {
+    // Sur Mac, ces lignes suivent Annuler, Copier et Coller : voir installerMenu.
+    nom: 'Édition', lignes: [
+      { cle: 'chercher', nom: 'Chercher dans ce programme', touche: 'CmdOrCtrl+F' },
+      { cle: 'remplacer', nom: 'Remplacer dans ce programme', touche: 'CmdOrCtrl+H', toucheMac: 'CmdOrCtrl+Alt+F' },
+      null,
+      { cle: 'chercherPartout', nom: 'Chercher dans tous les programmes', touche: 'CmdOrCtrl+Shift+F' },
     ],
   },
   {

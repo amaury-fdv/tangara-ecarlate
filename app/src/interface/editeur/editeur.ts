@@ -88,13 +88,21 @@ export class EditeurMonaco implements Editeur {
     }
   }
 
-  montrerLigne(chemin: string, ligne: number) {
+  montrerLigne(chemin: string, ligne: number, lettres = { debut: 0, fin: 0 }) {
     const modele = this.pageDe(chemin)?.modele
     if (!modele || this.vue.getModel() !== modele) return
     const n = Math.min(ligne, modele.getLineCount())
-    this.vue.setPosition({ lineNumber: n, column: modele.getLineFirstNonWhitespaceColumn(n) || 1 })
+    if (lettres.fin > lettres.debut) this.vue.setSelection(new monaco.Range(n, lettres.debut + 1, n, lettres.fin + 1))
+    else this.vue.setPosition({ lineNumber: n, column: modele.getLineFirstNonWhitespaceColumn(n) || 1 })
     this.vue.revealLineInCenterIfOutsideViewport(n)
     this.viser()
+  }
+
+  chercher(remplacer: boolean, essais = ESSAIS_CLAVIER) {
+    this.vue.focus()
+    // En quittant le mode simplifié, l'éditeur met un moment à se montrer.
+    if (essais > 0 && !this.vue.hasTextFocus()) return void setTimeout(() => this.chercher(remplacer, essais - 1), 10)
+    void this.vue.getAction(remplacer ? 'editor.action.startFindReplaceAction' : 'actions.find')?.run()
   }
 
   remplacer(chemin: string, contenu: string) {

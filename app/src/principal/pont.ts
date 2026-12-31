@@ -1,8 +1,16 @@
+import type { LigneTrouvee } from './chercher'
 import type { FichierChoisi, FichierImage, FichierSon, ReponseArbre, ReponseProgramme } from '../moteur/protocole'
 import type { Reglages } from './reglages'
 import type { Wav } from './wav'
 
 /** Tout ce que l'interface peut demander à l'ordinateur. Rien d'autre n'est accessible depuis la page. */
+/** Un programme qui contient le texte cherché. `nom` : avec ses dossiers. */
+export interface ProgrammeTrouve {
+  nom: string
+  chemin: string
+  lignes: LigneTrouvee[]
+}
+
 export interface Pont {
   demarrer(): Promise<Demarrage>
   /** Lit le dossier ouvert. Les dossiers dépliés sont toujours lus, même dans un très grand dossier. */
@@ -47,6 +55,11 @@ export interface Pont {
   /** Fabrique, à l'endroit choisi avec choisirJar, une petite application Java qui lance ce programme. `laissees` : les vidéos trop longues. */
   exporter(contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]): Promise<Reponse<Fiche & { laisses: string[] }>>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
+  /**
+   * Les lignes des programmes du dossier ouvert qui contiennent ce texte. Pas dans `ouverts` : la page a leur dernier texte.
+   * Null si le dossier est trop grand pour être lu en entier.
+   */
+  chercher(texte: string, ouverts: string[]): Promise<ProgrammeTrouve[] | null>
   /** Range un fichier du dossier ouvert dans un autre de ses dossiers. */
   deplacer(chemin: string, dans: string): Promise<Reponse<Fiche>>
   copier(texte: string): Promise<void>

@@ -2,7 +2,9 @@ import { promises as fs } from 'node:fs'
 import { analyserJetons } from '../langage/lexeur'
 import type { ReponseProgramme } from '../moteur/protocole'
 import { situer, dossierDe, trouver } from '../objets/noms'
-import { decoder, estDans, listerFichiers, type FichierDuProjet } from './fichiers'
+import { lignesAvec } from './chercher'
+import type { ProgrammeTrouve } from './pont'
+import { decoder, enGroupes, estDans, listerFichiers, type FichierDuProjet } from './fichiers'
 
 /** Les autres programmes du dossier, que l'objet Fenêtre peut lancer. */
 const TAILLE_MAX = 1_000_000
@@ -35,6 +37,13 @@ export async function lireAutreProgramme(dossier: string, nom: string, racine = 
   const trouve = chercher(programmes, nom)
   const contenu = trouve ? await lire(trouve) : null
   return { nom: trouve?.nom ?? nom, contenu, noms, chemin: contenu === null ? null : trouve!.chemin }
+}
+
+export async function chercherDansProgrammes(dossier: string, texte: string, ouverts: string[]): Promise<ProgrammeTrouve[]> {
+  if (typeof texte !== 'string' || !texte.trim()) return []
+  const fichiers = (await listerFichiers(dossier, ['.tgr'])).filter((f) => !ouverts.includes(f.chemin))
+  const lus = await enGroupes(fichiers, async (f) => ({ ...f, lignes: lignesAvec((await lire(f).catch(() => null)) ?? '', texte) }))
+  return lus.filter((f) => f.lignes.length > 0)
 }
 
 const lire = async ({ chemin }: FichierDuProjet) => ((await fs.stat(chemin)).size > TAILLE_MAX ? null : decoder(await fs.readFile(chemin)))

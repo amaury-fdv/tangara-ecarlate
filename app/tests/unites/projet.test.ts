@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { situer, trouver } from '../../src/objets/noms'
 import { arbresPourJar, ecrireArbre, lireArbre } from '../../src/principal/arbres'
+import { lignesAvec } from '../../src/principal/chercher'
 import { decoder, lieuPour, listerFichiers } from '../../src/principal/fichiers'
 import { imagesPourJar } from '../../src/principal/images'
 import { lireAutreProgramme, programmesPourJar } from '../../src/principal/programmes'
@@ -168,4 +169,10 @@ test('enregistrer dans un dossier du projet', () => {
   const b = new Banc().lancer('d = new Dessin(); d.enregistrerDessin("images\\\\moi"); i = new Image("images/moi.png");', 300)
   expect([b.ecrits.map((e) => e.nom), b.erreurs]).toEqual([['images/moi.png'], []])
   for (const nom of ['../moi.png', '/moi.png', 'a//moi.png', '.a/moi.png', 'C:/moi.png']) expect(erreur(`d = new Dessin(); d.enregistrerDessin("${nom}");`).titre, nom).toContain('ne peut pas être un nom')
+})
+
+test('chercher un mot : accents, majuscules, et place dans la ligne', () => {
+  expect(lignesAvec('a = 1;\r\nminou.Écrire("a");\n\n  e\u0301crire;', 'ecrire')).toEqual([{ ligne: 2, debut: 6, fin: 12, texte: 'minou.Écrire("a");' }, { ligne: 4, debut: 0, fin: 0, texte: '  e\u0301crire;' }])
+  expect(lignesAvec('a', '')).toEqual([])
+  expect(lignesAvec('x\n'.repeat(5000), 'x')).toHaveLength(1000)
 })

@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
-import { lireAutreProgramme, programmesPourJar } from './programmes'
+import { chercherDansProgrammes, lireAutreProgramme, programmesPourJar } from './programmes'
 import { adresseVideo, copierVideo, servirVideo, trouverVideo, videoPermise, videosDemandees, videosEnEntrees } from './videos'
 import { estVideo, type VideoPourJar } from './pont'
 import { arbresPourJar, ecrireArbre, lireArbre } from './arbres'
@@ -194,15 +194,15 @@ function ouvrirDepuisLOrdinateur(chemin: string | undefined) {
 /** Sur Mac, les menus sont en haut de l'écran : la page fait ce qu'ils demandent. Ailleurs, ils sont dans la page. */
 function installerMenu() {
   if (process.platform !== 'darwin') return Menu.setApplicationMenu(null)
-  const [fichier, ...autres] = MENUS.map(({ nom, lignes }): Electron.MenuItemConstructorOptions => ({
+  const [fichier, edition, ...autres] = MENUS.map(({ nom, lignes }): Electron.MenuItemConstructorOptions => ({
     label: nom,
-    submenu: lignes.map((l) => l ? { id: l.cle, label: l.nom, ...(l.touche ? { accelerator: l.touche } : {}), click: () => fenetre?.webContents.send('menu', l.cle) } : { type: 'separator' as const }),
+    submenu: lignes.map((l) => l ? { id: l.cle, label: l.nom, ...(l.touche ? { accelerator: l.toucheMac ?? l.touche } : {}), click: () => fenetre?.webContents.send('menu', l.cle) } : { type: 'separator' as const }),
   }))
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { label: 'Tangara Écarlate', submenu: [{ role: 'about', label: 'À propos de Tangara Écarlate' }, { type: 'separator' }, { role: 'hide', label: 'Masquer Tangara Écarlate' }, { role: 'hideOthers', label: 'Masquer les autres' }, { type: 'separator' }, { role: 'quit', label: 'Quitter Tangara Écarlate' }] },
       fichier!,
-      { label: 'Édition', submenu: [{ role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' }, { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }] },
+      { label: 'Édition', submenu: [{ role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' }, { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }, { type: 'separator' }, ...(edition!.submenu as Electron.MenuItemConstructorOptions[])] },
       ...autres.slice(0, -1),
       { label: 'Fenêtre', submenu: [{ role: 'minimize', label: 'Réduire' }, { role: 'zoom', label: 'Agrandir' }] },
       ...autres.slice(-1),
@@ -328,6 +328,7 @@ function installerDemandes() {
     return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes, projet) }
   }))
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
+  repondre('chercher', (texte: string, ouverts: string[]) => (tresGrand(dossierOuvert()) ? null : chercherDansProgrammes(dossierOuvert(), texte, ouverts)))
   repondre('deplacer', (chemin: string, dans: string) => essayer(() => deplacerFichier(dansLeDossier(chemin), dansLeDossier(dans))))
   repondre('copier', (texte: string) => clipboard.writeText(String(texte)))
   repondre('montrerDossier', async () => {

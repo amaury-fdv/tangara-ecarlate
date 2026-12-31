@@ -166,6 +166,10 @@ body { margin: 0; overflow: hidden; }
 .noeud .icone-fichier { margin-right: 2px; }
 .noeud > svg:first-child:not(.chev) { margin-right: 4px; color: var(--att); }
 .noeud.mono { font-size: 12px; }
+.trouvee { --retrait: 10px; gap: 8px; }
+.trouvee small { flex: none; min-width: 24px; text-align: right; font-size: 11px; color: var(--att); }
+.trouvee mark { border-radius: 2px; color: var(--fort); background: color-mix(in srgb, var(--acc) 38%, transparent); }
+.groupe.trouve { display: flex; align-items: center; gap: 6px; }
 .sans-fleche { flex: none; width: 16px; }
 .saisie:not(.objet) { padding: 1px 8px 1px var(--retrait); }
 .saisie:not(.objet) input { width: 100%; height: 22px; padding: 0 6px; }

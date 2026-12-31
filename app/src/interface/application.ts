@@ -14,7 +14,8 @@ import { enImage, photographier } from './photo'
 import { ajouter, creerEntree, debutDeLigne, rajeunir, suivreLigne, vieillir, type Entree } from './journal'
 import { ajoutCadre, aUnCadre, ecrirePlacement, placements, planifier } from './placement'
 import { lireSonFourni, Sono } from './sono'
-import { estImage, estSon, estVideo, FILM_MAX_S, type VideoPourJar, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type Reponse, type Session } from '../principal/pont'
+import { lignesAvec, type LigneTrouvee } from '../principal/chercher'
+import { estImage, estSon, estVideo, FILM_MAX_S, type VideoPourJar, type Dossier, type Fiche, type Fichier, type Media, type Mode, type Pont, type ProgrammeTrouve, type Reponse, type Session } from '../principal/pont'
 import { REGLAGES_DEPART, type Reglages } from '../principal/reglages'
 import type { Wav } from '../principal/wav'
 
@@ -35,7 +36,7 @@ export interface Place {
   hauteur: number
 }
 
-export type Panneau = 'programmes' | 'objets' | 'historique' | 'aide'
+export type Panneau = 'programmes' | 'recherche' | 'objets' | 'historique' | 'aide'
 /** Les colonnes dont la largeur se règle. */
 export type Colonne = 'cote' | 'ecran'
 export type Enregistrement = 'enregistre' | 'attente' | 'echec'
@@ -120,6 +121,8 @@ export interface Etat {
   renommage: string | null
   /** L'élève veut exporter un programme qui n'a pas de Cadre. */
   cadreManquant: boolean
+  /** La recherche dans tous les programmes. `vise` change quand son champ doit prendre le clavier. */
+  partout: { texte: string; trouves: ProgrammeTrouve[]; partiel: boolean; vise: number }
   avis: Avis | null
   /** Ligne et colonne du curseur dans le programme affiché. */
   curseur: [ligne: number, colonne: number]
@@ -153,8 +156,10 @@ export interface Editeur {
   retenir(): void
   /** Met le curseur dans le code dès qu'il est affiché, puis y écrit les lettres retenues. */
   viser(): void
-  /** Met le curseur au début de cette ligne. */
-  montrerLigne(chemin: string, ligne: number): void
+  /** Met le curseur au début de cette ligne, ou choisit ces lettres de la ligne. */
+  montrerLigne(chemin: string, ligne: number, lettres?: { debut: number; fin: number }): void
+  /** Ouvre la barre pour chercher, ou pour remplacer. */
+  chercher(remplacer: boolean): void
   nePlusViser(): void
 }
 
@@ -168,7 +173,7 @@ export type CreerMoteur = (recevoir: (annonce: Annonce) => void, perdu: (seul: b
 const DEPART: Etat = {
   pret: false, mac: false, reglages: REGLAGES_DEPART, panneau: 'programmes', mode: 'avance', largeurCote: null, largeurEcran: null, ecranRange: false, ferme: null, programmes: {}, images: {}, onglets: [], actif: null, racine: null, problemeDossier: null, deplies: [], cible: null, saisie: null, liste: [], recents: [],
   reprise: null, marche: 'repos', ligne: null, erreur: null, dit: 'Prêt', scene: [], fenetres: [], dialogue: null, clavier: false, titre: null, construction: false, choisi: null, point: null, console: [], commandes: [], commande: '', bas: 'commandes', nouveau: false, filtre: 'tout', cherche: '', plis: {}, hauteurBas: null, tailleBas: 'normal',
-  recherche: null, renommage: null, cadreManquant: false, avis: null, curseur: [1, 1], joue: false, micro: false, etapesFaites: [],
+  partout: { texte: '', trouves: [], partiel: false, vise: 0 }, recherche: null, renommage: null, cadreManquant: false, avis: null, curseur: [1, 1], joue: false, micro: false, etapesFaites: [],
 }
 
 /** Un nom facile à lire pour l'objet qui montre ce fichier, et pas encore utilisé. */
@@ -1449,6 +1454,35 @@ export class Application {
     this.editeur?.nePlusViser()
     this.changer({ mode, recherche: null, reprise: null })
     this.prevoirSession()
+  }
+
+  chercherIci(remplacer: boolean) {
+    this.passerEnAvance()
+    this.editeur?.chercher(remplacer)
+  }
+
+  montrerRecherche() {
+    this.montrerPanneau('recherche')
+    this.changer({ partout: { ...this.etat.partout, vise: this.etat.partout.vise + 1 } })
+    // Les programmes ont pu changer depuis la dernière recherche.
+    void this.chercherPartout(this.etat.partout.texte)
+  }
+
+  private rangRecherche = 0
+  /** Le texte des programmes ouverts vient d'ici : il n'est peut-être pas encore enregistré. */
+  async chercherPartout(texte: string) {
+    const rang = ++this.rangRecherche
+    this.changer({ partout: { ...this.etat.partout, texte } })
+    if (!texte.trim()) return this.changer({ partout: { ...this.etat.partout, trouves: [], partiel: false } })
+    const ailleurs = await this.pont.chercher(texte, Object.keys(this.etat.programmes)).catch(() => [])
+    if (rang !== this.rangRecherche) return
+    const ici = Object.values(this.etat.programmes).map(({ nom, chemin, contenu }): ProgrammeTrouve => ({ nom, chemin, lignes: lignesAvec(contenu, texte) }))
+    this.changer({ partout: { ...this.etat.partout, trouves: [...ici.filter((p) => p.lignes.length > 0), ...(ailleurs ?? [])], partiel: ailleurs === null } })
+  }
+
+  async allerAuMot(chemin: string, { ligne, debut, fin }: LigneTrouvee) {
+    await this.ouvrir(chemin)
+    if (this.etat.programmes[chemin]) this.editeur?.montrerLigne(chemin, ligne, { debut, fin })
   }
 
   private passerEnAvance() {

@@ -377,7 +377,7 @@ describe('mode construction', () => {
   const enConstruction = async (source: string) => {
     const app = await lancer()
     await app.nouveau(source)
-    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, nePlusViser: () => undefined }
+    app.editeur = { modifier: (chemin, m) => app.modifie(chemin, [...m].reverse().reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, chercher: () => undefined, nePlusViser: () => undefined }
     app.executer()
     const numero = demandes.findLast((d) => d.genre === 'executer')!.numero
     const recevoir = (a: Annonce) => annoncer(a.genre === 'image' ? { ...a, programme: numero } : a)
@@ -529,7 +529,7 @@ describe('documentation', () => {
 test('exporter demande un cadre, et peut l\'écrire', async () => {
   const app = await lancer()
   await app.nouveau('x = 1;')
-  app.editeur = { modifier: (chemin, m) => app.modifie(chemin, m.reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, nePlusViser: () => undefined }
+  app.editeur = { modifier: (chemin, m) => app.modifie(chemin, m.reduce((s, x) => s.slice(0, x.debut) + x.texte + s.slice(x.fin), app.programmeActif!.contenu)), remplacer: () => undefined, retenir: () => undefined, viser: () => undefined, montrerLigne: () => undefined, chercher: () => undefined, nePlusViser: () => undefined }
   await app.exporter()
   expect([app.etat.cadreManquant, pont.exportes]).toEqual([true, []])
   await app.exporterAvecCadre()
