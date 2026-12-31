@@ -19,9 +19,11 @@ export interface Pont {
   lire(chemin: string): Promise<Reponse<Fichier>>
   /** Donne une image ou un son prêt à être montré dans la page. */
   lireMedia(chemin: string): Promise<Reponse<Media>>
-  /** Les images qu'un programme de ce dossier peut utiliser. */
+  /** Les images qu'un programme de ce dossier peut utiliser : les siennes, puis celles du reste du projet. */
   images(dossier: string): Promise<FichierImage[]>
   sons(dossier: string): Promise<FichierSon[]>
+  /** Comment un programme de ce dossier doit écrire le nom de ce fichier. Null s'il n'est pas dans le même projet. */
+  nommer(dossier: string, chemin: string): Promise<string | null>
   lireSon(chemin: string): Promise<Reponse<Wav>>
   /** `adresse` : l'image elle-même, dans une adresse « data: ». Sans `remplacer`, une image déjà là est gardée. */
   enregistrerImage(dossier: string, nom: string, adresse: string, remplacer: boolean): Promise<Reponse<FichierImage>>
@@ -30,8 +32,8 @@ export interface Pont {
   trouverVideo(dossier: string, nom: string): Promise<Reponse<VideoTrouvee>>
   /** Copie la vidéo d'une démo. Une vidéo déjà là est gardée. */
   copierVideo(dossier: string, nom: string, octets: Uint8Array): Promise<Reponse<Fiche>>
-  /** Un programme de ce dossier, à lancer dans une Fenêtre. */
-  lireAutreProgramme(dossier: string, nom: string): Promise<Reponse<ReponseProgramme>>
+  /** Un autre programme du projet. `chemin` : où il est, s'il peut être lu. */
+  lireAutreProgramme(dossier: string, nom: string): Promise<Reponse<ReponseProgramme & { chemin: string | null }>>
   /** Les fichiers .nod, qui gardent les arbres des objets NoeudTexte et NoeudTableau. */
   lireArbre(dossier: string, nom: string): Promise<Reponse<ReponseArbre>>
   ecrireArbre(dossier: string, nom: string, contenu: string, remplacer: boolean): Promise<Reponse<ReponseArbre>>
@@ -45,6 +47,8 @@ export interface Pont {
   /** Fabrique, à l'endroit choisi avec choisirJar, une petite application Java qui lance ce programme. `laissees` : les vidéos trop longues. */
   exporter(contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]): Promise<Reponse<Fiche & { laisses: string[] }>>
   renommer(chemin: string, nom: string, surDisque: boolean): Promise<Reponse<Fiche>>
+  /** Range un fichier du dossier ouvert dans un autre de ses dossiers. */
+  deplacer(chemin: string, dans: string): Promise<Reponse<Fiche>>
   copier(texte: string): Promise<void>
   montrerDossier(): Promise<void>
   garderSession(session: Session): Promise<void>

@@ -28,7 +28,7 @@ export function lireTransparence(valeur: number): number {
 export const memeImage = (connu: string, voulu: string) => memeNom(connu, voulu, IMAGES)
 
 export function chercherImage(monde: Monde, nom: string): FichierImage {
-  const image = monde.imagesEnPlus.get(nom) ?? chercherFichier(monde.images, nom, IMAGES)
+  const image = monde.imagesEnPlus.get(nom) ?? chercherFichier(monde.images, nom, IMAGES, monde.lieu)
   if (image.abimee) throw new ErreurTangara(...IMAGES.abime(image.nom))
   if (image.coupee) monde.avertir(`Il manque la fin de l'image "${image.nom}".`, 'Le fichier a été coupé, par exemple pendant une copie. Remplace-le par une autre copie de l\'image.')
   return image

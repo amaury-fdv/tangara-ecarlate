@@ -57,3 +57,13 @@ test('la démo de la fiche montre sa fenêtre dans la fiche', async ({ tangara: 
   await expect(t.page.locator('.demo-ecran').getByRole('dialog', { name: 'deux-amis' }).locator('[data-nom=lia]')).toBeVisible()
   if (capture('')) await t.page.screenshot({ path: capture('fiche-Fenetre') as string })
 })
+
+test('la touche Tab vers une case hors de l\'écran ne fait pas défiler l\'écran', async ({ tangara: t }) => {
+  await t.nouveau('b = new Bouton("Ici"); b.définirPosition(20, 20); a = new ZoneSaisie(); a.définirPosition(20, 80); c = new ZoneSaisie(); c.définirPosition(10000, 10000);')
+  await t.bouton('Exécuter').click()
+  await t.page.locator('.scene [data-nom=a]').click()
+  const avant = await t.bouton('Ici').boundingBox()
+  await t.page.keyboard.press('Tab')
+  await expect(t.page.locator('.scene [data-nom=c]')).toBeFocused()
+  expect(await t.bouton('Ici').boundingBox()).toEqual(avant)
+})

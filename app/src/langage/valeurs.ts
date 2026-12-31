@@ -52,11 +52,22 @@ export class Attente {
   /** Si elle est donnée, l'attente dure jusqu'à ce que cette condition soit vraie, par exemple une réponse de l'élève. */
   readonly finie: (() => boolean) | null
   /** Ce que la commande fait après avoir attendu. */
-  readonly suite: (() => Attente | void) | null
-  constructor(ms: number, finie: (() => boolean) | null = null, suite: (() => Attente | void) | null = null) {
+  readonly suite: (() => Attente | Lancement | void) | null
+  constructor(ms: number, finie: (() => boolean) | null = null, suite: (() => Attente | Lancement | void) | null = null) {
     this.ms = ms
     this.finie = finie
     this.suite = suite
+  }
+}
+
+/** Demande renvoyée par une commande : exécuter un autre programme ici même, avant de continuer. */
+export class Lancement {
+  readonly source: string
+  /** Appelée si ce programme a une erreur : il s'arrête, et celui qui l'a lancé continue. */
+  readonly echouer: (erreur: unknown, position: number) => void
+  constructor(source: string, echouer: (erreur: unknown, position: number) => void) {
+    this.source = source
+    this.echouer = echouer
   }
 }
 
@@ -68,7 +79,7 @@ export interface Commande<O = any> {
   parametres: ParametreNatif[]
   /** Texte inséré par l'aide à l'écriture, sans l'objet : avancer(100) */
   exemple: string
-  executer: (objet: O, valeurs: any[]) => Valeur | Attente | void
+  executer: (objet: O, valeurs: any[]) => Valeur | Attente | Lancement | void
 }
 
 export interface Classe {

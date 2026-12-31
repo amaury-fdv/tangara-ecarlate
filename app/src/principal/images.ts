@@ -2,13 +2,14 @@ import { promises as fs } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
 import type { FichierImage } from '../moteur/protocole'
-import { ecrireSurement, listerFichiers, nommesDAbord, POIDS_MAX_JAR, TAILLE_MAX_IMAGE } from './fichiers'
+import { ecrireSurement, enGroupes, estDans, listerFichiers, nommesDAbord, POIDS_MAX_JAR, TAILLE_MAX_IMAGE } from './fichiers'
 import type { Entree } from './jar'
 
 /** Les images qu'un programme peut utiliser : Java sait aussi les lire, pour le .jar. */
 const UTILISABLES = ['.png', '.jpg', '.jpeg', '.gif', '.bmp']
+const DEBUT_LU = 64
 /** Une photo garde parfois une petite copie d'elle-même au début du fichier : sa taille est écrite après. */
-const DEBUT_LU = 512 * 1024
+const DEBUT_LU_PHOTO = 512 * 1024
 
 export interface ImageDuDossier extends FichierImage {
   /** Orientation notée par l'appareil photo, de 1 (à l'endroit) à 8. */
@@ -98,18 +99,21 @@ export function photoEntiere(o: Buffer): boolean {
 async function lireDebut(chemin: string): Promise<Buffer | null> {
   const fichier = await fs.open(chemin, 'r')
   try {
-    const { buffer, bytesRead } = await fichier.read(Buffer.alloc(DEBUT_LU), 0, DEBUT_LU, 0)
-    const lu = buffer.subarray(0, bytesRead)
+    const commencer = async (taille: number) => {
+      const { buffer, bytesRead } = await fichier.read(Buffer.alloc(taille), 0, taille, 0)
+      return buffer.subarray(0, bytesRead)
+    }
+    let lu = await commencer(DEBUT_LU)
+    if (lu.length >= 2 && lu.readUInt16BE(0) === 0xffd8) lu = await commencer(DEBUT_LU_PHOTO)
     return lu.length >= 8 && lu.readUInt32BE(0) === 0x89504e47 && !(await pngEntier(fichier, (await fichier.stat()).size)) ? null : lu
   } finally {
     await fichier.close()
   }
 }
 
-/** Les images rangées à côté du programme, ou dans un dossier juste à côté, comme « Images ». */
-export async function imagesDuDossier(dossier: string): Promise<ImageDuDossier[]> {
-  const noms = await listerFichiers(dossier, UTILISABLES)
-  const lues = await Promise.all(noms.map((nom) => lire(dossier, nom).catch(() => null)))
+/** Les images du projet que ce programme peut utiliser. */
+export async function imagesDuDossier(dossier: string, racine = dossier): Promise<ImageDuDossier[]> {
+  const lues = await enGroupes(await listerFichiers(dossier, UTILISABLES, racine), ({ nom, chemin }) => lire(nom, chemin).catch(() => null))
   return lues.filter((i) => i !== null)
 }
 
@@ -126,10 +130,9 @@ async function photoFinie(chemin: string): Promise<boolean> {
 }
 
 /** Null si ce n'est pas une image que Tangara peut montrer. */
-export const imageSeule = (dossier: string, nom: string) => (UTILISABLES.includes(extname(nom).toLowerCase()) ? lire(dossier, nom).catch(() => null) : null)
+export const imageSeule = (dossier: string, nom: string) => (UTILISABLES.includes(extname(nom).toLowerCase()) ? lire(nom, join(dossier, nom)).catch(() => null) : null)
 
-async function lire(dossier: string, nom: string): Promise<ImageDuDossier> {
-  const source = join(dossier, nom)
+async function lire(nom: string, source: string): Promise<ImageDuDossier> {
   const debut = await lireDebut(source)
   const mesure = debut && mesurerImage(debut)
   const coupee = mesure && debut.readUInt16BE(0) === 0xffd8 && !(await photoFinie(source))
@@ -145,7 +148,7 @@ export async function enregistrerImage(dossier: string, nom: string, adresse: st
   await fs.mkdir(dossier, { recursive: true })
   const chemin = join(dossier, nom)
   if (remplacer || !(await fs.stat(chemin).catch(() => null))) await ecrireSurement(chemin, octets)
-  const image = await lire(dossier, nom)
+  const image = await lire(nom, chemin)
   if (image.abimee) throw new Error('Cette image ne peut pas être lue.')
   return image
 }
@@ -154,11 +157,11 @@ export async function enregistrerImage(dossier: string, nom: string, adresse: st
  * Les images à mettre dans le .jar. Le programme peut fabriquer un nom, comme "carte" + n + ".png" : on les met
  * donc toutes. Si elles sont trop lourdes, celles que le programme nomme passent d'abord.
  */
-export async function imagesPourJar(dossier: string, programme: string): Promise<Entree[]> {
+export async function imagesPourJar(dossier: string, programme: string, racine = dossier): Promise<Entree[]> {
   const entrees: Entree[] = []
   const liste: FichierImage[] = []
   let poids = 0
-  for (const { fichier: image, nomme } of nommesDAbord(await imagesDuDossier(dossier), programme)) {
+  for (const { fichier: image, nomme } of nommesDAbord(await imagesDuDossier(dossier, racine), programme, (i) => !estDans(dossier, i.source))) {
     if (image.abimee) {
       const { nom, largeur, hauteur, abimee } = image
       liste.push({ nom, source: '', largeur, hauteur, abimee })

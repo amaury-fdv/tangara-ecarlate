@@ -132,6 +132,7 @@ class Images {
   /** Écrit un fichier à côté du .jar, ou à l'endroit choisi. D'abord sous un autre nom : une coupure ne laisse rien à moitié écrit. */
   static File deposer(String nom, Ecriture ecriture) throws IOException {
     File fichier = fichier(nom);
+    java.nio.file.Files.createDirectories(fichier.getAbsoluteFile().getParentFile().toPath());
     File provisoire = new File(fichier.getParentFile(), "." + fichier.getName() + ".tmp");
     try {
       ecriture.faire(provisoire);

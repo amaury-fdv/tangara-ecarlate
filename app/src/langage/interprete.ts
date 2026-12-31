@@ -1,10 +1,11 @@
 import type { Expression, ExpressionDe, Instruction, InstructionDe, Parametre, Programme, TypeEcrit } from './arbre'
+import { analyser } from './analyseur'
 import { appelerOutilJava, appelerSurTexte, OUTILS_JAVA } from './bibliotheque'
 import { calculer, calculerUnaire, egaux } from './calculs'
 import { ErreurTangara, nomProche, sansAccents, type Zone } from './erreurs'
 import { peser, poidsTableau, poidsTexte, VALEURS_MAX } from './memoire'
 import {
-  Attente, Caractere, convertir, enTexte, estNombre, estObjet, nomDuGenre, ranger, Reel, Tableau, TAILLE_TABLEAU_MAX, valeurParDefaut, versNombre,
+  Attente, Caractere, convertir, enTexte, estNombre, estObjet, Lancement, nomDuGenre, ranger, Reel, Tableau, TAILLE_TABLEAU_MAX, valeurParDefaut, versNombre,
   type Classe, type Commande, type Objet, type ParametreNatif, type Valeur,
 } from './valeurs'
 
@@ -87,6 +88,7 @@ export interface OptionsInterprete {
 
 const PAS_ENTRE_DEUX_CONTROLES = 256
 const APPELS_IMBRIQUES_MAX = 400
+const PROGRAMMES_IMBRIQUES_MAX = 50
 /** Compter ce que le programme garde prend du temps : on ne le fait qu'après avoir créé tout cela. */
 const CREEES_ENTRE_DEUX_PESEES = 1_000_000
 const TYPES_JAVA = new Set(['String', 'Object', 'Integer', 'Double', 'Boolean'])
@@ -102,6 +104,9 @@ export class Interprete {
   private fonctions = new Map<string, FonctionEleve[]>()
   private pas = 0
   private appelsImbriques = 0
+  private programmesImbriques = 0
+  /** Change à chaque fois que tout est oublié. */
+  private oublis = 0
   private creees = 0
   /** Ce que contient la variable qui va recevoir le nouvel objet. */
   private ancien: Valeur | undefined
@@ -114,9 +119,22 @@ export class Interprete {
 
   /** Oublie toutes les variables et les fonctions de l'élève. */
   vider() {
-    this.globale = new Portee(null, true)
-    this.fonctions = new Map()
-    this.appelsImbriques = this.creees = 0
+    this.oublier(null)
+    this.appelsImbriques = this.programmesImbriques = this.creees = 0
+  }
+
+  /**
+   * Comme `vider`, pendant qu'un programme s'exécute : celui-ci continue avec des variables neuves.
+   * `garder` : le texte dont les fonctions restent. Il peut les écrire plus bas, ou être dans l'une d'elles.
+   */
+  oublier(garder: string | null) {
+    this.oublis++
+    this.globale.variables.clear()
+    for (const [nom, memes] of [...this.fonctions]) {
+      const gardees = memes.filter((f) => f.source === garder)
+      if (gardees.length) this.fonctions.set(nom, gardees)
+      else this.fonctions.delete(nom)
+    }
     for (const [nom, objet] of Object.entries(this.options.objets)) {
       this.globale.variables.set(nom, { valeur: objet, type: null, protegee: true })
     }
@@ -141,12 +159,36 @@ export class Interprete {
     for (const [nom, ecrit] of programme.ecritures) this.ecritures.set(nom, ecrit)
     this.sourceCourante = programme.source
     this.declarerFonctions(programme.instructions)
-    for (const instruction of programme.instructions) {
+    let { oublis } = this
+    for (const [n, instruction] of programme.instructions.entries()) {
       const fin = yield* this.instruction(instruction, this.globale)
+      if (oublis !== this.oublis) {
+        // tangara.initialiser() a tout oublié, même les fonctions que ce programme écrit plus bas.
+        this.declarerFonctions(programme.instructions.slice(n + 1))
+        oublis = this.oublis
+      }
       if (fin === 'sortir' || fin === 'continuer') {
         throw new ErreurTangara(`${fin === 'sortir' ? 'break' : 'continue'} s'utilise seulement dans une boucle`, 'Place cette commande dans un for ou un while.', instruction)
       }
       if (fin) return
+    }
+  }
+
+  /** Exécute un autre programme à la place de la commande qui le demande. Ses variables et ses fonctions restent ensuite. */
+  private *inclure({ source, echouer }: Lancement, e: Expression): Execution {
+    if (this.programmesImbriques >= PROGRAMMES_IMBRIQUES_MAX) {
+      throw new ErreurTangara('ces programmes se lancent l\'un l\'autre sans s\'arrêter', 'Un programme qui se lance lui-même recommence sans fin. Lance-le plutôt avec un bouton.', e)
+    }
+    const [avant, position] = [this.sourceCourante, this.positionCourante]
+    this.programmesImbriques++
+    try {
+      yield* this.executer(analyser(source))
+    } catch (erreur) {
+      echouer(erreur, this.sourceCourante === source ? this.positionCourante : 0)
+    } finally {
+      this.programmesImbriques--
+      this.sourceCourante = avant
+      this.positionCourante = position
     }
   }
 
@@ -582,7 +624,8 @@ export class Interprete {
     for (let attente: Attente | void | null = objet.pret; attente;) {
       const suite: Attente['suite'] = attente.suite
       yield attente
-      attente = suite ? this.a(e, suite) : null
+      const suivante = suite && this.a(e, suite)
+      attente = suivante instanceof Attente ? suivante : null
     }
     // Un objet comme Tableau peut déjà contenir beaucoup de valeurs.
     this.compter(10 + (objet.objetsRanges?.().length ?? 0), e, portee)
@@ -612,11 +655,15 @@ export class Interprete {
     }
     this.compter(1, e, portee)
     const resultat = this.concernant(cible.classe.nom, () => this.commander(cible, e, valeurs))
-    if (resultat instanceof Attente) {
-      for (let attente: Attente | void = resultat; attente;) {
-        const suite: Attente['suite'] = attente.suite
-        yield attente
-        attente = suite ? this.a(e, () => this.concernant(cible.classe.nom, suite)) : undefined
+    if (resultat instanceof Attente || resultat instanceof Lancement) {
+      for (let etape: Attente | Lancement | void = resultat; etape;) {
+        if (etape instanceof Lancement) {
+          yield* this.inclure(etape, e)
+          break
+        }
+        const suite: Attente['suite'] = etape.suite
+        yield etape
+        etape = suite ? this.a(e, () => this.concernant(cible.classe.nom, suite)) : undefined
       }
       return undefined
     }
@@ -656,9 +703,33 @@ export class Interprete {
     }
   }
 
+  /** eval("3 + 4") fait ce qui est écrit dans le texte, et donne le résultat, comme dans l'ancien Tangara. */
+  private *calculerTexte(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
+    const [texte] = yield* this.listeArguments(e.arguments, portee)
+    if (typeof texte !== 'string') throw new ErreurTangara('eval attend un texte entre guillemets', `Tu donnes ${nomDuGenre(texte)}.`, e)
+    if (this.appelsImbriques >= APPELS_IMBRIQUES_MAX) throw new ErreurTangara('eval s\'appelle lui-même sans s\'arrêter', 'Vérifie ce que tu lui donnes à calculer.', e)
+    this.appelsImbriques++
+    const position = this.positionCourante
+    try {
+      const { instructions } = analyser(texte, { pointVirguleFinalFacultatif: true, valeursPermises: true })
+      this.derniereValeur = undefined
+      const fin = yield* this.bloc(instructions, portee)
+      if (typeof fin === 'object') return fin.retour
+      return instructions.at(-1)?.genre === 'expression' ? this.derniereValeur : null
+    } catch (erreur) {
+      // L'endroit de l'erreur est dans ce texte, que l'élève ne voit pas : on montre la commande eval.
+      if (erreur instanceof ErreurTangara && erreur.source === null) throw new ErreurTangara(erreur.titre, `${erreur.aide} Le texte donné à eval est "${texte.length > 60 ? `${texte.slice(0, 60)}…` : texte}".`, e)
+      throw erreur
+    } finally {
+      this.appelsImbriques--
+      this.positionCourante = position
+    }
+  }
+
   private *appelFonction(e: ExpressionDe<'appel'>, portee: Portee): Execution<Valeur | undefined> {
     const candidates = this.fonctions.get(e.nom)
     if (!candidates) {
+      if (e.nom === 'eval' && e.arguments.length === 1) return yield* this.calculerTexte(e, portee)
       const commande = this.commandeSansObjet(e)
       if (commande) throw commande
       throw this.nomInconnu(e.nom, e.zoneNom, `la fonction ${this.joli(e.nom)} n'existe pas`, [...this.fonctions.keys()])

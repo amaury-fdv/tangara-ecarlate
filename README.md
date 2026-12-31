@@ -73,6 +73,33 @@ for (i = 1; i <= 3; i++) {
 
 Il y a aussi des images, des sons, des vidéos, des questions, des minuteurs, des tableaux, des courbes, des objets qui se cognent ou qui suivent un chemin. Chaque objet a sa fiche, avec une démo à lancer et à modifier sans quitter le logiciel.
 
+## Un projet en plusieurs fichiers
+
+Un jeu peut avoir un menu, plusieurs niveaux et des dizaines d'images. Un programme peut en lancer un autre, et tout se range dans des dossiers :
+
+```
+Mon jeu/
+  menu.tgr
+  niveaux/   foret.tgr, chateau.tgr
+  images/    chat.png, fond.png
+  sons/      saut.wav
+```
+
+```java
+fond = new Image("images/fond.png");
+bouton = new Bouton("Jouer");
+bouton.ajouterCommande("tangara.chargerProgramme("niveaux/foret.tgr")");
+```
+
+- **Tous les dossiers comptent**, pour les images, les sons, les vidéos et les programmes. Si le nom du dossier manque ou n'est pas le bon, Tangara cherche le fichier dans le reste du projet : ranger un ancien projet ne casse pas ses programmes.
+- **L'explorateur** crée des dossiers, et on y range un fichier en le tirant avec la souris.
+- **Un dessin ou un son peut s'enregistrer dans un dossier**, comme `dessin.enregistrerDessin("images/moi.png")`.
+- **Le `.jar`** emporte les autres programmes du projet, avec leurs images et leurs sons.
+
+### Ouvrir un projet de l'ancien Tangara
+
+`tangara.initialiser()`, `tangara.chargerProgramme(…)`, `tangara.quitter()` et `eval(…)` marchent comme avant, ainsi que les guillemets écrits `#"`. S'il manque une image à une animation, Tangara prévient et le programme continue. L'essai a été fait avec un vrai projet de 2024 : un menu et 13 jeux, 17 programmes et plus de 350 images et sons.
+
 ## Deux modes
 
 - **Simplifié** : l'écran du programme prend toute la place, avec la console et les commandes en dessous. C'est le mode du premier lancement. Son mode construction permet de placer les objets à la souris, et Tangara écrit leurs coordonnées dans le programme.

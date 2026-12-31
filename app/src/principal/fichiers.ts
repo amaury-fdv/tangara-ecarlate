@@ -1,5 +1,5 @@
 import { constants, promises as fs, realpath } from 'node:fs'
-import { basename, dirname, extname, isAbsolute, join, normalize, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONSEIL_SON_TROP_GROS, SON_MAX_MO } from '../moteur/protocole'
 import { ecrireWav, lireWav, type Wav } from './wav'
@@ -12,9 +12,11 @@ export const TAILLE_MAX_IMAGE = 30_000_000
 export const TAILLE_MAX_SON = SON_MAX_MO * 1_000_000
 /** Images d'un côté, sons de l'autre. */
 export const POIDS_MAX_JAR = 40_000_000
-const FICHIERS_MAX = 500
+const FICHIERS_MAX = 3000
+const DOSSIERS_MAX = 400
 const ENTETE = '//<tangara version="1.0" encoding="UTF-8">//\n'
-const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/[^\n]*\r?\n?/
+/** L'ancien Tangara écrivait la première commande juste après, sur la même ligne : elle fait partie du programme. */
+const MODELE_ENTETE = /^\/\/<tangara\b[^>\n]*>\/\/(?:\r\n?|\n)?/
 const OCCUPE = 'Ce fichier est ouvert dans un autre logiciel. Ferme-le dans ce logiciel, puis réessaie.'
 const NOMS_INTERDITS = /^(con|prn|aux|nul|com\d|lpt\d)$/i
 
@@ -156,25 +158,81 @@ export async function lireProgramme(chemin: string): Promise<string> {
   return decoder(await fs.readFile(chemin))
 }
 
-/** Les fichiers à côté du programme, ou dans un dossier juste à côté, comme « Images » : « a.png », « Images/b.png ». */
-export async function listerFichiers(dossier: string, fins: string[]): Promise<string[]> {
-  if (typeof dossier !== 'string' || !isAbsolute(dossier)) return []
-  const lister = (chemin: string) => fs.readdir(chemin, { withFileTypes: true }).catch(() => [])
-  const utile = (nom: string) => !nom.startsWith('.') && fins.includes(extname(nom).toLowerCase())
-  const contenu = await lister(dossier)
-  const noms = contenu.filter((e) => !e.isDirectory() && utile(e.name)).map((e) => e.name)
-  for (const d of contenu.filter((e) => e.isDirectory() && !ignore(e.name)).slice(0, 50)) {
-    if (noms.length >= FICHIERS_MAX) break
-    noms.push(...(await lister(join(dossier, d.name))).filter((e) => !e.isDirectory() && utile(e.name)).map((e) => `${d.name}/${e.name}`))
-  }
-  return noms.slice(0, FICHIERS_MAX)
+/** Un fichier que le programme peut utiliser. `nom` : celui que l'élève écrit, comme « images/chat.png ». */
+export interface FichierDuProjet {
+  nom: string
+  chemin: string
 }
 
-/** Pour le .jar : les fichiers que le programme nomme passent avant les autres, qui peuvent être laissés s'ils sont trop lourds. */
-export function nommesDAbord<F extends { nom: string }>(fichiers: F[], programme: string): { fichier: F; nomme: boolean }[] {
+/** Vrai si `chemin` est dans ce dossier, ou dans un de ses dossiers. */
+export function estDans(dossier: string, chemin: string): boolean {
+  const ecart = relative(dossier, chemin)
+  return ecart.split(sep)[0] !== '..' && !isAbsolute(ecart)
+}
+
+/**
+ * Les fichiers du projet, des plus proches du programme aux plus lointains : d'abord son dossier et ce qu'il contient,
+ * puis le reste du projet, avec leur chemin depuis `racine`. Un programme rangé dans « niveaux » voit donc « images/chat.png ».
+ */
+export async function listerFichiers(dossier: string, fins: string[], racine = dossier): Promise<FichierDuProjet[]> {
+  if (typeof dossier !== 'string' || !isAbsolute(dossier)) return []
+  const trouves: FichierDuProjet[] = []
+  let restants = DOSSIERS_MAX
+  const parcourir = async (depart: string) => {
+    // Niveau par niveau : si le projet est trop grand, ce sont les dossiers les plus enfouis qui manquent.
+    for (let niveau = [{ chemin: depart, debut: '' }]; niveau.length > 0 && restants > 0 && trouves.length < FICHIERS_MAX;) {
+      const lus = niveau.slice(0, restants)
+      restants -= lus.length
+      const contenus = await enGroupes(lus, (d) => fs.readdir(d.chemin, { withFileTypes: true }).catch(() => []))
+      niveau = []
+      for (const [n, { chemin, debut }] of lus.entries()) for (const e of contenus[n]!) {
+        const place = { nom: debut + e.name, chemin: join(chemin, e.name) }
+        if (e.isDirectory()) {
+          if (!ignore(e.name) && (depart === dossier || place.chemin !== dossier)) niveau.push({ chemin: place.chemin, debut: `${place.nom}/` })
+        } else if (!e.name.startsWith('.') && fins.includes(extname(e.name).toLowerCase())) trouves.push(place)
+      }
+    }
+  }
+  await parcourir(dossier)
+  if (racine !== dossier && estDans(racine, dossier)) await parcourir(racine)
+  return trouves.slice(0, FICHIERS_MAX)
+}
+
+/** Comme Promise.all, mais quelques-uns à la fois : un projet peut avoir des milliers de fichiers. */
+export async function enGroupes<T, R>(valeurs: T[], action: (valeur: T) => Promise<R>, taille = 32): Promise<R[]> {
+  const resultats: R[] = []
+  for (let n = 0; n < valeurs.length; n += taille) resultats.push(...(await Promise.all(valeurs.slice(n, n + taille).map(action))))
+  return resultats
+}
+
+/**
+ * Où écrire un fichier que le programme nomme : à côté de lui, ou à l'endroit choisi avec un BoutonFichier.
+ * « images/chat.png » va dans le dossier images du projet, si le programme n'en a pas un plus près.
+ */
+export async function lieuPour(dossier: string, nom: string, racine = dossier): Promise<[dossier: string, nom: string]> {
+  if (typeof nom !== 'string' || typeof dossier !== 'string') throw new Error('Ce nom ne convient pas.')
+  const net = nom.replaceAll('\\', '/')
+  const debut = net.slice(0, net.lastIndexOf('/') + 1)
+  const fin = net.slice(debut.length)
+  if (!debut) return [dossier, nom]
+  if (isAbsolute(debut)) return [debut, fin]
+  const [proche, commun] = [join(dossier, debut), join(racine, debut)]
+  return [!(await estDossier(proche)) && (await estDossier(commun)) ? commun : proche, fin]
+}
+
+/**
+ * Pour le .jar : les fichiers que le programme nomme passent avant les autres, qui peuvent être laissés s'ils sont trop lourds.
+ * Loin du programme, dans le reste du projet, on ne prend que ceux qu'il nomme, lui ou leur dossier : les autres servent à un autre programme.
+ */
+export function nommesDAbord<F extends { nom: string }>(fichiers: F[], programme: string, estLoin: (fichier: F) => boolean = () => false): { fichier: F; nomme: boolean }[] {
   const texte = programme.normalize().toLowerCase()
-  const nomme = ({ nom }: F) => texte.includes(nom.slice(nom.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').normalize().toLowerCase())
-  return fichiers.map((fichier) => ({ fichier, nomme: nomme(fichier) })).sort((a, b) => Number(b.nomme) - Number(a.nomme))
+  const cite = (morceau: string) => texte.includes(morceau.normalize().toLowerCase())
+  const nomme = ({ nom }: F) => cite(nom.slice(nom.lastIndexOf('/') + 1).replace(/\.[^.]*$/, ''))
+  const dossierNomme = ({ nom }: F) => nom.includes('/') && cite(`${nom.split('/').at(-2)}/`)
+  return fichiers
+    .map((fichier) => ({ fichier, nomme: nomme(fichier) }))
+    .filter(({ fichier, nomme }) => nomme || !estLoin(fichier) || dossierNomme(fichier))
+    .sort((a, b) => Number(b.nomme) - Number(a.nomme))
 }
 
 /** Une image ou un son, prêt à être montré dans la page. */
@@ -294,6 +352,17 @@ export async function renommerProgramme(chemin: string, nom: string, surDisque: 
   if (cible === chemin) return fiche(chemin)
   if (cible.toLowerCase() !== chemin.toLowerCase()) await refuserDoublon(dirname(chemin), complet)
   if (surDisque) await enFile(chemin, () => fs.rename(chemin, cible))
+  return fiche(cible)
+}
+
+/** Range un fichier du projet dans un autre dossier, sans jamais en remplacer un. */
+export async function deplacerFichier(chemin: string, dans: string): Promise<Fiche> {
+  const nom = basename(chemin)
+  const cible = join(dans, nom)
+  if (cible === chemin) return fiche(chemin)
+  if (!(await fs.lstat(chemin)).isFile()) throw new Error('Seul un fichier peut être déplacé ici.')
+  await refuserDoublon(dans, nom)
+  await enFile(chemin, () => fs.rename(chemin, cible))
   return fiche(cible)
 }
 

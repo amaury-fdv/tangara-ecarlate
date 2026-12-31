@@ -131,6 +131,8 @@ export function analyserJetons(source: string): Jeton[] {
  * le premier guillemet rencontré ferme le texte.
  */
 export function lireTexte(source: string, debut: number): { contenu: string; fin: number } {
+  const ancien = lireTexteAncien(source, debut)
+  if (ancien) return ancien
   const imbrique = lireTexteImbrique(source, debut, choisirGuillemets(source, debut))
   if (imbrique) return imbrique
   let contenu = ''
@@ -150,6 +152,45 @@ export function lireTexte(source: string, debut: number): { contenu: string; fin
   const finLigne = i > debut + 1 && source[i - 1] === '\r' ? i - 1 : i
   const place = placeGuillemetFermant(source, debut + 1, finLigne)
   throw new ErreurTangara('il manque un guillemet fermant', 'Un texte commence et se termine par un guillemet ".', { debut, fin: finLigne }, { debut: place, fin: place, texte: '"' })
+}
+
+/**
+ * L'ancienne écriture suivie à la lettre : un guillemet sans # commence ou finit toujours un texte.
+ *   b.ajouterCommande("jouer(#"" + nom + "#")")
+ * Null si elle ne donne pas une ligne correcte jusqu'au bout : le # de "numéro #" + n est une lettre comme une autre.
+ */
+function lireTexteAncien(source: string, debut: number): { contenu: string; fin: number } | null {
+  const finLigne = source.indexOf('\n', debut)
+  const fin = finLigne === -1 ? source.length : finLigne
+  if (!source.slice(debut, fin).includes('#"')) return null
+  let premier: { contenu: string; fin: number } | null = null
+  let contenu: string | null = ''
+  let i = debut + 1
+  while (i < fin) {
+    const c = source[i]!
+    if (contenu === null) {
+      if (c === '#') return null
+      if (source.startsWith('//', i)) break
+      if (c === '"') contenu = ''
+      i += source.startsWith("'\"'", i) ? 3 : 1
+      continue
+    }
+    const dieses = c === '#' && /^(#+)"/.exec(source.slice(i, i + 12))
+    if (dieses) {
+      contenu += '\\'.repeat(2 ** (dieses[1]!.length - 1) - 1) + '"'
+      i += dieses[0].length
+    } else if (c === '"') {
+      i++
+      if (!APRES_TEXTE.test(source.slice(i, fin))) return null
+      premier ??= { contenu, fin: i }
+      contenu = null
+    } else {
+      const e: { valeur: string; fin: number } = c === '\\' ? lireEchappement(source, i) : { valeur: c, fin: i + 1 }
+      contenu += e.valeur
+      i = e.fin
+    }
+  }
+  return contenu === null ? premier : null
 }
 
 function placeGuillemetFermant(source: string, debut: number, finLigne: number): number {

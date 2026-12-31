@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { sansAccents } from '../../langage'
 import type { Dossier } from '../../principal/pont'
 import { cheminVers, type Etat } from '../application'
@@ -18,6 +18,9 @@ export function OutilsExplorateur() {
   const garder = (e: MouseEvent) => e.preventDefault()
   return <>{outils.map(([nom, icone, faire]) => <button key={nom} className="ico petit" aria-label={nom} data-bulle={nom} onMouseDown={garder} onClick={faire}><Icone nom={icone} trait={1.6} /></button>)}</>
 }
+
+/** Ce qu'un fichier tiré avec la souris emporte : son chemin. Un nom à nous : Monaco n'écrit pas ce chemin dans le programme. */
+const TIRE = 'application/x-tangara-fichier'
 
 /** L'arborescence du dossier ouvert. Les flèches du clavier s'y déplacent comme dans VS Code. */
 export function Explorateur() {
@@ -41,17 +44,37 @@ const chemins = (d: Dossier): string[] => [...d.fichiers.map((f) => f.chemin), .
 
 function Branche({ dossier, niveau }: { dossier: Dossier; niveau: number }) {
   const app = useApplication()
+  // Un fichier lâché sur le dossier, ou n'importe où dans son contenu, y est rangé.
+  const [vise, setVise] = useState(false)
+  const depot = {
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes(TIRE)) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      setVise(true)
+    },
+    onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setVise(false),
+    onDrop: (e: DragEvent) => {
+      const chemin = e.dataTransfer.getData(TIRE)
+      if (!chemin) return
+      e.preventDefault()
+      e.stopPropagation()
+      setVise(false)
+      void app.deplacer(chemin, dossier.chemin)
+    },
+  }
   const deplie = useEtat(() => app.estDeplie(dossier.chemin))
   const cible = useEtat((e) => e.cible === dossier.chemin)
   const enErreur = useEtat((e) => !deplie && contientErreur(e, dossier))
   const saisie = useEtat((e) => (e.saisie?.dans === dossier.chemin ? e.saisie.genre : null))
   return (
-    <>
+    <div role="none" className={`branche ${vise ? 'vise' : ''}`} {...depot}>
       <Ligne niveau={niveau} choisie={cible} deplie={deplie} titre={dossier.chemin} erreur={enErreur} icone={sansAccents(dossier.nom).toLowerCase() === 'images' ? 'dossierImages' : deplie ? 'dossierOuvert' : 'dossier'} agir={() => app.basculerDossier(dossier)}>{dossier.nom}</Ligne>
       {deplie && saisie && <Saisie key={saisie} genre={saisie} niveau={niveau + 1} />}
       {deplie && dossier.dossiers.map((d) => <Branche key={d.chemin} dossier={d} niveau={niveau + 1} />)}
       {deplie && <Fichiers dossier={dossier} niveau={niveau + 1} />}
-    </>
+    </div>
   )
 }
 
@@ -71,7 +94,7 @@ const retrait = (niveau: number): CSSProperties => ({ '--retrait': `${6 + (nivea
 
 function Ligne(l: { niveau: number; choisie: boolean; deplie?: boolean; titre: string; erreur: boolean; icone: string; agir: () => void; renommer?: () => void; children: ReactNode }) {
   return (
-    <button role="treeitem" aria-level={l.niveau} aria-expanded={l.deplie} aria-selected={l.choisie} title={l.titre} data-cle={l.titre} className={`noeud ${l.niveau === 1 ? 'racine' : ''} ${l.erreur ? 'faux' : ''}`} style={retrait(l.niveau)} onClick={l.agir} onDoubleClick={l.renommer}>
+    <button role="treeitem" aria-level={l.niveau} aria-expanded={l.deplie} aria-selected={l.choisie} title={l.titre} data-cle={l.titre} className={`noeud ${l.niveau === 1 ? 'racine' : ''} ${l.erreur ? 'faux' : ''}`} style={retrait(l.niveau)} onClick={l.agir} onDoubleClick={l.renommer} draggable={l.deplie === undefined} onDragStart={(e) => { e.dataTransfer.setData(TIRE, l.titre); e.dataTransfer.effectAllowed = 'move' }}>
       {l.deplie === undefined ? <span className="sans-fleche" /> : <Chevron ouvert={l.deplie} />}
       <IconeFichier nom={l.icone} taille={16} />
       <span className="nom">{l.children}</span>

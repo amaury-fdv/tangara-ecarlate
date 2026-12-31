@@ -384,6 +384,16 @@ const entier = (nom: string) => ({ nom, type: 'entier' as const })
 const simple = (nom: string, description: string, executer: (a: Animation) => Valeur | void): Commande<Animation> => ({ nom, description, parametres: [], exemple: `${nom}()`, executer })
 const ouiNon = (nom: string, description: string, executer: (a: Animation, actif: boolean) => void): Commande<Animation> => ({ nom, description, parametres: [OUI], exemple: `${nom}(true)`, executer: (a, [actif]) => executer(a, actif) })
 
+/** Comme dans l'ancien Tangara, une image qui manque à une animation est signalée, et le programme continue : elle a déjà les autres. */
+function sansArreter({ monde }: Animation, action: () => void) {
+  try {
+    action()
+  } catch (erreur) {
+    if (!(erreur instanceof ErreurTangara)) throw erreur
+    monde.avertir(`${erreur.titre[0]!.toUpperCase()}${erreur.titre.slice(1)}.`, erreur.aide)
+  }
+}
+
 export const COMMANDES_ANIMATION: Commande<Animation>[] = [
   { nom: 'allerA', description: 'Va jusqu\'à ce point.', parametres: [entier('x'), entier('y')], exemple: 'allerA(300, 200)', executer: (a, [x, y]) => a.aller(x, y) },
   simple('avancerToujours', 'Avance sans s\'arrêter.', (a) => a.avancerToujours('droite')),
@@ -397,13 +407,13 @@ export const COMMANDES_ANIMATION: Commande<Animation>[] = [
   ouiNon('suivreSouris', 'Permet de déplacer l\'objet à la souris.', (a, actif) => a.suivreSouris(actif)),
   simple('récupérerDirection', 'Donne "haut", "bas", "gauche", "droite", ou un mélange comme "haut gauche".', (a) => a.lireDirection(false)),
   simple('récupérerDirectionPrécédente', 'Donne la direction d\'avant le dernier changement.', (a) => a.lireDirection(true)),
-  { nom: 'ajouterImage', description: 'Ajoute une image. Elle porte le nom de son fichier.', parametres: [NOM], exemple: 'ajouterImage("soleil.png")', executer: (a, [nom]) => a.ajouterImage(nom, nom) },
-  { nom: 'ajouterImage', description: 'Ajoute une image et lui donne un nom.', parametres: [{ nom: 'fichier', type: 'texte' }, NOM], exemple: 'ajouterImage("soleil.png", "jour")', executer: (a, [fichier, nom]) => a.ajouterImage(fichier, nom) },
-  { nom: 'afficherImage', description: 'Montre l\'image qui porte ce nom.', parametres: [NOM], exemple: 'afficherImage("jour")', executer: (a, [nom]) => a.afficher(nom) },
+  { nom: 'ajouterImage', description: 'Ajoute une image. Elle porte le nom de son fichier.', parametres: [NOM], exemple: 'ajouterImage("soleil.png")', executer: (a, [nom]) => sansArreter(a, () => a.ajouterImage(nom, nom)) },
+  { nom: 'ajouterImage', description: 'Ajoute une image et lui donne un nom.', parametres: [{ nom: 'fichier', type: 'texte' }, NOM], exemple: 'ajouterImage("soleil.png", "jour")', executer: (a, [fichier, nom]) => sansArreter(a, () => a.ajouterImage(fichier, nom)) },
+  { nom: 'afficherImage', description: 'Montre l\'image qui porte ce nom.', parametres: [NOM], exemple: 'afficherImage("jour")', executer: (a, [nom]) => sansArreter(a, () => a.afficher(nom)) },
   simple('afficherImageSuivante', 'Montre l\'image suivante.', (a) => a.afficherVoisine(1)),
   simple('afficherImagePrécédente', 'Montre l\'image précédente.', (a) => a.afficherVoisine(-1)),
   ouiNon('bouclerImages', 'Avec true, la première image vient après la dernière.', (a, actif) => void (a.boucler = actif)),
-  { nom: 'supprimerImage', description: 'Retire une image.', parametres: [NOM], exemple: 'supprimerImage("jour")', executer: (a, [nom]) => a.supprimerImage(nom) },
+  { nom: 'supprimerImage', description: 'Retire une image.', parametres: [NOM], exemple: 'supprimerImage("jour")', executer: (a, [nom]) => sansArreter(a, () => a.supprimerImage(nom)) },
   simple('récupérerNomImage', 'Donne le nom de l\'image affichée.', (a) => a.nomImage()),
   { nom: 'couleurTransparente', description: 'Rend une couleur des images transparente.', parametres: [{ nom: 'couleur', type: 'texte' }], exemple: 'couleurTransparente("blanc")', executer: (a, [couleur]) => a.rendreTransparente(lireCouleur(couleur)) },
   { nom: 'définirTransparence', description: 'Rend l\'image transparente, de 0 (visible) à 100 (invisible).', parametres: [entier('transparence')], exemple: 'définirTransparence(50)', executer: (a, [valeur]) => a.definirTransparence(valeur) },

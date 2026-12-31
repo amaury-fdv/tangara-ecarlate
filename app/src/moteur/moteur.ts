@@ -1,4 +1,4 @@
-import { analyser, enTexte, ErreurTangara, Interprete, positionVersLigne, sansAccents, type Execution } from '../langage'
+import { analyser, enTexte, ErreurTangara, Interprete, Lancement, positionVersLigne, sansAccents, type Execution } from '../langage'
 import { FOURNIS, OBJETS } from '../objets'
 import type { ObjetPlace } from '../objets/commun'
 import { Monde } from '../objets/monde'
@@ -52,6 +52,8 @@ const DELAI_EN_COURS_MS = 150
 export class Moteur {
   private taches: Tache[] = []
   private enPause = false
+  /** Vrai après tangara.quitter() : le moteur s'arrête à la fin de ce pas. */
+  private fini = false
   private construction = false
   private placement = 0
   private tempsProgramme = 0
@@ -70,7 +72,6 @@ export class Moteur {
   private programme = 0
   private derniereLigne: number | null = null
   private dernierSilence = false
-  private reinitialisationDemandee = false
   private derniereErreur = ''
   private imagesRecues = 0
   private questions = 0
@@ -93,7 +94,12 @@ export class Moteur {
     this.monde = new Monde({
       ecrire,
       avertir: this.avertir,
-      reinitialiser: () => (this.reinitialisationDemandee = true),
+      reinitialiser: () => {
+        // Tout de suite : la suite du même programme crée déjà ses nouveaux objets. Les commandes en attente parlaient des anciens.
+        this.taches = this.taches.filter((t) => t === this.courante || t.genre !== 'evenement' || t.finie !== null)
+        this.monde.vider()
+        this.interprete.oublier(this.interprete.sourceCourante)
+      },
       lancer: (monde, commandes, afficher, avant) => {
         for (const commande of commandes) {
           if (afficher) this.ajouterMessage({ genre: 'commande', texte: commande, ligne: this.ligneDeCommande(commande) })
@@ -130,6 +136,11 @@ export class Moteur {
         this.charges.set(source, nom)
         const tache = this.lancer('evenement', source, { monde, max: ENCHAINEES_MAX })
         return () => !tache || !this.taches.includes(tache)
+      },
+      quitter: () => (this.fini = true),
+      inclure: (nom, source) => {
+        this.charges.set(source, nom)
+        return new Lancement(source, (erreur, position) => this.signaler(erreur, { genre: 'evenement', source, numero: 0 }, position))
       },
       abandonner: (monde) => {
         const abandonnees = this.taches.filter((t) => t.monde === monde)
@@ -233,7 +244,7 @@ export class Moteur {
         if (this.taches.some((t) => t.genre === 'programme')) this.ajouterMessage({ genre: 'info', texte: 'Programme arrêté.' })
         this.abandonnerTaches()
         this.monde.arreter()
-        this.enPause = this.construction = false
+        this.enPause = this.construction = this.fini = false
         this.annoncer({ genre: 'arrete' })
         return
       case 'pause':
@@ -298,13 +309,15 @@ export class Moteur {
       }
       this.echeance = this.horloge() + TRANCHE_MS
       for (const tache of [...this.taches]) {
-        if (this.reinitialisationDemandee) break
         if (this.construction && tache.genre !== 'commande') continue
         if ((tache.finie ? tache.finie() : tache.reveil <= this.tempsProgramme) && this.taches.includes(tache)) this.poursuivre(tache)
+        if (this.fini) break
       }
-      if (this.reinitialisationDemandee) this.reinitialiser()
     }
+    const { fini } = this
+    if (fini) this.recevoir({ genre: 'arreter' })
     this.envoyerImage()
+    if (fini) this.annoncer({ genre: 'quitter' })
     return this.prochainDelai()
   }
 
@@ -420,20 +433,16 @@ export class Moteur {
     this.abandonnerTaches()
     this.suites.clear()
     this.enPause = this.construction = false
-    this.reinitialiser()
+    this.monde.vider()
+    this.interprete.vider()
     this.monde.titre = null
+    this.monde.lieu = ''
     this.messages = []
     this.messagesIgnores = this.lettres = 0
     this.derniereErreur = ''
     this.sourceProgramme = ''
     this.avertis.clear()
     this.charges.clear()
-  }
-
-  private reinitialiser() {
-    this.reinitialisationDemandee = false
-    this.monde.vider()
-    this.interprete.vider()
   }
 
   private animer() {

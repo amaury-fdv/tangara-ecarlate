@@ -1,24 +1,21 @@
 import { promises as fs } from 'node:fs'
-import { basename, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { ReponseArbre } from '../moteur/protocole'
-import { ecrireSurement, listerFichiers, nommesDAbord } from './fichiers'
+import { trouver } from '../objets/noms'
+import { ecrireSurement, estDans, listerFichiers, nommesDAbord } from './fichiers'
 
 /** Les fichiers .nod des objets NoeudTexte et NoeudTableau. Le moteur les écrit et les relit, voir noeuds.ts. */
 const TAILLE_MAX = 5_000_000
 const POIDS_MAX_JAR = 20_000_000
 
-const simplifier = (nom: string) => nom.trim().replaceAll('\\', '/').normalize().toLowerCase()
-const nomSeul = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1)
-
-export async function lireArbre(dossier: string, nom: string): Promise<ReponseArbre> {
+export async function lireArbre(dossier: string, nom: string, racine = dossier): Promise<ReponseArbre> {
   if (typeof nom !== 'string' || !/\.nod$/i.test(nom)) throw new Error('Ce nom ne convient pas pour un arbre.')
-  const noms = await listerFichiers(dossier, ['.nod'])
-  const voulu = simplifier(nom)
-  // Un ancien programme peut garder le chemin d'un autre ordinateur : le nom du fichier suffit.
-  const trouve = noms.find((n) => simplifier(n) === voulu) ?? noms.find((n) => nomSeul(simplifier(n)) === nomSeul(voulu))
+  const arbres = await listerFichiers(dossier, ['.nod'], racine)
+  const noms = arbres.map((a) => a.nom)
+  const trouve = trouver(arbres, (a) => a.nom, nom, ['nod'])
   const absolu = isAbsolute(nom) && (await fs.stat(nom).catch(() => null))?.isFile()
   if (!absolu && !trouve) return { contenu: null, existe: false, noms, probleme: null }
-  const chemin = absolu ? nom : join(dossier, trouve!)
+  const chemin = absolu ? nom : trouve!.chemin
   if ((await fs.stat(chemin)).size > TAILLE_MAX) return { contenu: '', existe: false, noms, probleme: null }
   const octets = await fs.readFile(chemin)
   // Java commence ainsi les objets qu'il écrit : c'est ce que faisait l'ancien Tangara.
@@ -40,18 +37,17 @@ export async function ecrireArbre(dossier: string, nom: string, contenu: string,
 }
 
 /** Les arbres à mettre dans le .jar, avec leur nom d'origine dans arbres.json. */
-export async function arbresPourJar(dossier: string, programme: string): Promise<{ nom: string; contenu: Buffer }[]> {
+export async function arbresPourJar(dossier: string, programme: string, racine = dossier): Promise<{ nom: string; contenu: Buffer }[]> {
   const entrees: { nom: string; contenu: Buffer }[] = []
   const liste: { nom: string; source: string }[] = []
   let poids = 0
-  for (const { fichier: { nom } } of nommesDAbord((await listerFichiers(dossier, ['.nod'])).map((n) => ({ nom: n })), programme)) {
-    const chemin = join(dossier, nom)
+  for (const { fichier: { nom, chemin } } of nommesDAbord(await listerFichiers(dossier, ['.nod'], racine), programme, (a) => !estDans(dossier, a.chemin))) {
     const { size } = await fs.stat(chemin)
     if (size > TAILLE_MAX || poids + size > POIDS_MAX_JAR) continue
     poids += size
     const source = `arbres/${entrees.length}.nod`
     entrees.push({ nom: source, contenu: await fs.readFile(chemin) })
-    liste.push({ nom: basename(nom), source })
+    liste.push({ nom, source })
   }
   return [{ nom: 'arbres.json', contenu: Buffer.from(JSON.stringify(liste)) }, ...entrees]
 }

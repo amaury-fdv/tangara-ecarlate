@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net,
 import { mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, normalize, parse, relative, sep } from 'node:path'
+import { join, normalize, parse, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { enregistrerImage, imagesDuDossier, imagesPourJar } from './images'
 import { lireAutreProgramme, programmesPourJar } from './programmes'
@@ -13,7 +13,7 @@ import { decrireChoix } from './choix'
 import { choisirOuEcrire, systemeDemande } from './remplacer'
 import { MENUS } from './menus'
 import { contenuDuJar } from './jar'
-import { creerDossier, creerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDossier, explorerDossier, fiche, lireMedia, lireProgramme, lireSession, lireSon, messagePourEleve, nomLibre, programmeDemande, renommerProgramme, vraiChemin } from './fichiers'
+import { creerDossier, creerFichier, deplacerFichier, ecrireSession, ecrireSurement, enregistrerProgramme, estDans, estDossier, explorerDossier, fiche, lireMedia, lireProgramme, lieuPour, lireSession, lireSon, messagePourEleve, nomLibre, programmeDemande, renommerProgramme, vraiChemin } from './fichiers'
 import type { Demarrage, Exploration, Reponse } from './pont'
 import { enregistrerSon, sonsDuDossier, sonsLaisses, sonsPourJar } from './sons'
 import { REGLAGES_DEPART, ZOOMS } from './reglages'
@@ -48,6 +48,14 @@ let dossierChoisi: string | null = null
 /** L'endroit que l'élève vient de choisir pour son .jar : la page ne peut pas en donner un autre. */
 let jarChoisi: { chemin: string; titre: string } | null = null
 const dossierOuvert = () => dossierChoisi ?? dossierHabituel()
+/** Le disque entier ou le dossier personnel. */
+const tresGrand = (dossier: string) => dossier === homedir() || dossier === parse(dossier).root
+
+/** Le dossier ouvert est le projet : un programme rangé dedans voit les images et les sons de tout ce dossier. */
+function projetDe(dossier: string): string {
+  const ouvert = dossierOuvert()
+  return typeof dossier === 'string' && estDans(ouvert, dossier) && !tresGrand(ouvert) ? ouvert : dossier
+}
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'tangara', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
@@ -254,16 +262,15 @@ function installerDemandes() {
   })
   /** L'explorateur ne crée rien en dehors du dossier ouvert. */
   const dansLeDossier = (chemin: string) => {
-    const ecart = relative(dossierOuvert(), chemin)
-    if (ecart.split(sep)[0] === '..' || isAbsolute(ecart)) throw new Error('Cet endroit n\'est pas dans le dossier ouvert.')
+    if (!estDans(dossierOuvert(), chemin)) throw new Error('Cet endroit n\'est pas dans le dossier ouvert.')
     return chemin
   }
   repondre('explorer', async (deplies: string[]): Promise<Exploration> => {
     const chemin = dossierOuvert()
     // Le disque entier ou le dossier personnel : on ne lit que ce que l'élève déplie.
-    const tresGrand = chemin === homedir() || chemin === parse(chemin).root
+    const seulementDeplies = tresGrand(chemin)
     const probleme = dossierChoisi && !(await estDossier(dossierChoisi)) ? 'Ce dossier n\'est plus là. Si c\'est une clé USB, rebranche-la.' : null
-    return { racine: await explorerDossier(chemin, deplies, tresGrand ? 0 : undefined), probleme }
+    return { racine: await explorerDossier(chemin, deplies, seulementDeplies ? 0 : undefined), probleme }
   })
   repondre('choisirDossier', async () => {
     const choix = await dialog.showOpenDialog(fenetre!, { title: 'Ouvrir un dossier', buttonLabel: 'Ouvrir', defaultPath: dossierOuvert(), properties: ['openDirectory', 'createDirectory'] })
@@ -283,16 +290,20 @@ function installerDemandes() {
   repondre('proposer', async (dans: string, nom: string, pris: string[]) => fiche(await nomLibre(dansLeDossier(dans), nom, pris)))
   repondre('lire', (chemin: string) => essayer(async () => ({ contenu: await lireProgramme(chemin), ...fiche(await vraiChemin(chemin)) })))
   repondre('lireMedia', (chemin: string) => essayer(async () => ({ source: await (estVideo(chemin) ? adresseVideo(chemin) : lireMedia(chemin)), ...fiche(await vraiChemin(chemin)) })))
-  repondre('images', (dossier: string) => imagesDuDossier(dossier))
-  repondre('sons', (dossier: string) => sonsDuDossier(dossier))
+  repondre('images', (dossier: string) => imagesDuDossier(dossier, projetDe(dossier)))
+  repondre('sons', (dossier: string) => sonsDuDossier(dossier, projetDe(dossier)))
+  repondre('nommer', (dossier: string, chemin: string) => {
+    const depuis = estDans(dossier, chemin) ? dossier : projetDe(dossier)
+    return estDans(depuis, chemin) ? relative(depuis, chemin).replaceAll('\\', '/') : null
+  })
   repondre('lireSon', (chemin: string) => essayer(() => lireSon(chemin)))
-  repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(() => enregistrerImage(dossier, nom, adresse, remplacer)))
-  repondre('enregistrerSon', (dossier: string, nom: string, wav: Wav, remplacer: boolean) => essayer(() => enregistrerSon(dossier, nom, wav, remplacer)))
-  repondre('trouverVideo', (dossier: string, nom: string) => essayer(() => trouverVideo(dossier, nom)))
+  repondre('enregistrerImage', (dossier: string, nom: string, adresse: string, remplacer: boolean) => essayer(async () => enregistrerImage(...(await lieuPour(dossier, nom, projetDe(dossier))), adresse, remplacer)))
+  repondre('enregistrerSon', (dossier: string, nom: string, wav: Wav, remplacer: boolean) => essayer(async () => enregistrerSon(...(await lieuPour(dossier, nom, projetDe(dossier))), wav, remplacer)))
+  repondre('trouverVideo', (dossier: string, nom: string) => essayer(() => trouverVideo(dossier, nom, projetDe(dossier))))
   repondre('copierVideo', (dossier: string, nom: string, octets: Uint8Array) => essayer(() => copierVideo(dossier, nom, octets)))
-  repondre('lireAutreProgramme', (dossier: string, nom: string) => essayer(() => lireAutreProgramme(dossier, nom)))
-  repondre('lireArbre', (dossier: string, nom: string) => essayer(() => lireArbre(dossier, nom)))
-  repondre('ecrireArbre', (dossier: string, nom: string, contenu: string, remplacer: boolean) => essayer(() => ecrireArbre(dossier, nom, contenu, remplacer)))
+  repondre('lireAutreProgramme', (dossier: string, nom: string) => essayer(() => lireAutreProgramme(dossier, nom, projetDe(dossier))))
+  repondre('lireArbre', (dossier: string, nom: string) => essayer(() => lireArbre(dossier, nom, projetDe(dossier))))
+  repondre('ecrireArbre', (dossier: string, nom: string, contenu: string, remplacer: boolean) => essayer(async () => ecrireArbre(...(await lieuPour(dossier, nom, projetDe(dossier))), contenu, remplacer)))
   repondre('enregistrer', (chemin: string, contenu: string, creer: boolean) => essayer(() => enregistrerProgramme(chemin, contenu, creer)))
   repondre('enregistrerSous', async (dossier: string, nom: string, contenu: string) => {
     const chemin = await ouEcrire(join(dossier, nom), '.tgr', { title: 'Enregistrer sous', filters: FILTRE })
@@ -306,16 +317,18 @@ function installerDemandes() {
     jarChoisi = { chemin, titre }
     return true
   })
-  repondre('videosDemandees', async (dossier: string, contenu: string) => videosDemandees(dossier, (await programmesPourJar(dossier, contenu)).textes))
+  repondre('videosDemandees', async (dossier: string, contenu: string) => videosDemandees(dossier, (await programmesPourJar(dossier, contenu, projetDe(dossier))).textes, projetDe(dossier)))
   repondre('exporter', (contenu: string, dossier: string, videos: VideoPourJar[], laissees: string[]) => essayer(async () => {
     if (!jarChoisi) throw new Error('Choisis d\'abord où ranger le .jar.')
     const { chemin, titre } = jarChoisi
     jarChoisi = null
-    const { textes, entrees } = await programmesPourJar(dossier, contenu)
-    await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...entrees, ...(await imagesPourJar(dossier, textes)), ...(await sonsPourJar(dossier, textes)), ...(await arbresPourJar(dossier, textes)), ...videosEnEntrees(videos, laissees)]))
-    return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes) }
+    const projet = projetDe(dossier)
+    const { textes, entrees } = await programmesPourJar(dossier, contenu, projet)
+    await ecrireSurement(chemin, contenuDuJar(await readFile(join(__dirname, 'lecteur.jar')), titre, contenu, [...entrees, ...(await imagesPourJar(dossier, textes, projet)), ...(await sonsPourJar(dossier, textes, projet)), ...(await arbresPourJar(dossier, textes, projet)), ...videosEnEntrees(videos, laissees)]))
+    return { ...fiche(chemin), laisses: await sonsLaisses(dossier, textes, projet) }
   }))
   repondre('renommer', (chemin: string, nom: string, surDisque: boolean) => essayer(() => renommerProgramme(chemin, nom, surDisque)))
+  repondre('deplacer', (chemin: string, dans: string) => essayer(() => deplacerFichier(dansLeDossier(chemin), dansLeDossier(dans))))
   repondre('copier', (texte: string) => clipboard.writeText(String(texte)))
   repondre('montrerDossier', async () => {
     if (!dossierChoisi) mkdirSync(dossierHabituel(), { recursive: true })

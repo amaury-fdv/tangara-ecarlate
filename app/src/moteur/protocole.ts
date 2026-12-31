@@ -314,6 +314,8 @@ export type Annonce =
       sons: LectureSon[] | null
     }
   | { genre: 'arrete' }
+  /** Le programme s'est arrêté lui-même avec tangara.quitter(). */
+  | { genre: 'quitter' }
   /** Demande où une image est transparente, une fois cette couleur enlevée. */
   | { genre: 'masque'; numero: number; image: FichierImage; couleur: string | null }
   | { genre: 'enregistrerImage'; numero: number; dessin: DessinAEnregistrer }

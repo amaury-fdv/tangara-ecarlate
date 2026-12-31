@@ -4772,7 +4772,7 @@
       },
       {
        "code": "tangara.quitter();",
-       "texte": "Ferme Tangara."
+       "texte": "Arrête le programme. Un programme exporté ferme aussi sa fenêtre."
       }
      ]
     }

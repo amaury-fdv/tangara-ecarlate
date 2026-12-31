@@ -204,7 +204,7 @@ class Moteur {
   /** Les fichiers que ce programme a écrits à côté de lui une autre fois. */
   private static java.util.Set<String> enregistres(String programme, String fins) {
     java.util.Set<String> noms = new java.util.TreeSet<>();
-    Matcher m = Pattern.compile("[^\"/\\\\]+?\\.(?:" + fins + ")(?=\")", Pattern.CASE_INSENSITIVE).matcher(programme);
+    Matcher m = Pattern.compile("[^\"\\\\]+?\\.(?:" + fins + ")(?=\")", Pattern.CASE_INSENSITIVE).matcher(programme);
     while (m.find()) if (new File(Images.dossier(), m.group()).isFile()) noms.add(m.group());
     return noms;
   }
@@ -337,19 +337,16 @@ class Moteur {
     return (NativeArray) c.evaluateString(portee, "JSON.parse(String(liste))", fichier, 1, null);
   }
 
-  /** Même règle que « chercher » dans programmes.ts : la fin du nom et le dossier peuvent manquer. */
+  /** Même règle que « trouver » dans src/objets/noms.ts : la fin du nom et le début du chemin peuvent manquer. */
   private static Scriptable chercher(NativeArray connus, String nom, String... fins) {
     String simple = simplifier(nom.trim().replace('\\', '/'));
     String fin = simple.substring(simple.lastIndexOf('/') + 1);
     for (String essai : fin.lastIndexOf('.') > 0 ? new String[] {""} : fins) {
-      String voulu = simple + essai;
-      Scriptable proche = null;
-      for (Object o : connus) {
-        String connu = simplifier(texte((Scriptable) o, "nom"));
-        if (connu.equals(voulu)) return (Scriptable) o;
-        if (proche == null && connu.substring(connu.lastIndexOf('/') + 1).equals(fin + essai)) proche = (Scriptable) o;
+      for (String voulu = simple + essai; ; voulu = voulu.substring(voulu.indexOf('/') + 1)) {
+        for (Object o : connus) if (simplifier(texte((Scriptable) o, "nom")).equals(voulu)) return (Scriptable) o;
+        if (voulu.indexOf('/') < 0) break;
       }
-      if (proche != null) return proche;
+      for (Object o : connus) if (simplifier(texte((Scriptable) o, "nom")).endsWith("/" + fin + essai)) return (Scriptable) o;
     }
     return null;
   }
@@ -382,7 +379,7 @@ class Moteur {
     });
   }
 
-  /** Un autre programme pour une Fenêtre. */
+  /** Un autre programme, que celui-ci lance. */
   private void lireProgramme(int numero, String nom) {
     dansLeFil(c -> {
       NativeArray connus = liste(c, "programmes.json");
@@ -421,12 +418,11 @@ class Moteur {
       } else {
         byte[] octets = null;
         if (fichier.isFile() || voisin.isFile()) octets = java.nio.file.Files.readAllBytes((fichier.isFile() ? fichier : voisin).toPath());
-        else for (Object o : connus) {
-          if (!simplifier(texte((Scriptable) o, "nom")).equals(simplifier(voisin.getName()))) continue;
-          try (InputStream entree = Moteur.class.getResourceAsStream("/" + texte((Scriptable) o, "source"))) {
+        else {
+          Scriptable dedans = chercher(connus, nom, ".nod");
+          if (dedans != null) try (InputStream entree = Moteur.class.getResourceAsStream("/" + texte(dedans, "source"))) {
             octets = entree.readAllBytes();
           }
-          break;
         }
         // Java commence ainsi les objets qu'il écrit : c'est ce que faisait l'ancien Tangara.
         if (octets != null && octets.length > 1 && (octets[0] & 0xff) == 0xac && (octets[1] & 0xff) == 0xed) ScriptableObject.putProperty(reponse, "ancien", true);
@@ -492,6 +488,8 @@ class Moteur {
     if (texte(annonce, "genre").equals("lireProgramme")) lireProgramme((int) nombre(annonce, "numero"), texte(annonce, "nom"));
     if (texte(annonce, "genre").equals("enregistrerSon")) enregistrerSon((int) nombre(annonce, "numero"), (Scriptable) ScriptableObject.getProperty(annonce, "son"));
     if (texte(annonce, "genre").equals("micro")) micro((int) nombre(annonce, "numero"), texte(annonce, "etape"));
+    // Après ce qui est déjà en attente : le programme a pu écrire un dernier message.
+    if (texte(annonce, "genre").equals("quitter")) EventQueue.invokeLater(() -> System.exit(0));
     if (!texte(annonce, "genre").equals("image")) return;
     Object bruits = ScriptableObject.getProperty(annonce, "sons");
     if (bruits instanceof NativeArray) {

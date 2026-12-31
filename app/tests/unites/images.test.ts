@@ -82,7 +82,7 @@ describe('objet Dessin', () => {
     non.reponse = 1
     expect(non.lancer('d = new Dessin(); d.enregistrerDessin("chateau.png"); tangara.écrire("fini");', 200).ecrits).toEqual([])
     expect(non.messages).toEqual(['fini'])
-    expect(erreur('d = new Dessin(); d.enregistrerDessin("a/b.png");').titre).toContain('ne peut pas être un nom')
+    expect(erreur('d = new Dessin(); d.enregistrerDessin("a:b.png");').titre).toContain('ne peut pas être un nom')
     expect(erreur('d = new Dessin(); d.enregistrerDessin("a.gif");').aide).toContain('.png')
   })
 })
@@ -144,16 +144,16 @@ describe('fichiers d\'images', () => {
     expect(chercherImage(monde, 'coupee').largeur).toBe(320)
     expect(dits).toEqual(['Il manque la fin de l\'image "coupee.jpg".'])
   })
-  test('le dossier du programme, et un dossier juste à côté', async () => {
+  test('le dossier du programme, et les dossiers qu\'il contient', async () => {
     await fs.mkdir(join(dossier, 'Images/Vieux'), { recursive: true })
     await fs.copyFile(fournie('etoile.gif'), join(dossier, 'étoile.GIF'))
     await fs.copyFile(fournie('soleil.png'), join(dossier, 'Images/soleil.png'))
     await fs.copyFile(fournie('soleil.png'), join(dossier, 'Images/Vieux/caché.png'))
-    expect((await imagesDuDossier(dossier)).map((i) => i.nom.normalize())).toEqual(['étoile.GIF', 'Images/soleil.png'])
+    expect((await imagesDuDossier(dossier)).map((i) => i.nom.normalize())).toEqual(['étoile.GIF', 'Images/soleil.png', 'Images/Vieux/caché.png'])
     expect(await imagesDuDossier(join(dossier, 'absent'))).toEqual([])
     const [liste, ...images] = await imagesPourJar(dossier, 'i = new Image("SOLEIL");')
-    expect(JSON.parse(liste!.contenu.toString()).map((i: { nom: string; source: string }) => [i.nom.normalize(), i.source])).toEqual([['Images/soleil.png', 'images/0.png'], ['étoile.GIF', 'images/1.gif']])
-    expect(images).toHaveLength(2)
+    expect(JSON.parse(liste!.contenu.toString()).map((i: { nom: string; source: string }) => [i.nom.normalize(), i.source])).toEqual([['Images/soleil.png', 'images/0.png'], ['étoile.GIF', 'images/1.gif'], ['Images/Vieux/caché.png', 'images/2.png']])
+    expect(images).toHaveLength(3)
   })
   test('enregistrer une image vérifie son nom et son contenu', async () => {
     const adresse = `data:image/png;base64,${readFileSync(fournie('soleil.png')).toString('base64')}`

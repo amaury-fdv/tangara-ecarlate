@@ -3923,5 +3923,13 @@
 "f = new Projecteur(\"video.mov\"); f.définirVitesse(4); f.démarrer(); tangara.attendre(500); f.arrêter(); tangara.écrire(f.récupérerVitesse()); f.rembobiner(); f.définirVitesse(-1.5); f.boucler(true); f.démarrer(); f.définirLargeur(100); f.monter(10); f.définirVitesse(99);",
 "f = new Projecteur(\"vide.mov\"); tangara.écrire(\"non\");",
 "f = new Projecteur(); f.chargerVidéo(\"abimee.mp4\");",
-"f = new Projecteur(); f.démarrer();"
+"f = new Projecteur(); f.démarrer();",
+"tangara.chargerProgramme(\"jeu.tgr\"); rex.avancer(20); tangara.chargerProgramme(\"faux.tgr\"); tangara.écrire(\"fin\");",
+"tangara.chargerProgramme(\"jeux.tgr\");",
+"x = 1; tangara.initialiser(); p = new Personnage(\"chat\"); f(); f() { tangara.écrire(\"f\"); } tangara.écrire(x);",
+"tangara.écrire(\"a\"); tangara.quitter(); tangara.écrire(\"b\");",
+"a = \"3*(2+4)\"; tangara.écrire(eval(a)); eval(\"z = 5\"); tangara.écrire(z); tangara.écrire(eval(\"2.5+1\")); eval(\"3+\");",
+"nom = \"do\"; tangara.écrire(\"jouer(#\"\" + nom + \"#\")\"); tangara.écrire(\"numéro #\" + nom);",
+"e = new Animation(\"etoile.gif\"); e.afficherImage(\"non\"); e.supprimerImage(\"non\"); e.ajouterImage(\"non.png\"); tangara.écrire(\"fin\");",
+"d = new Dessin(); d.enregistrerDessin(\"images/moi\"); i = new Image(\"images/moi.png\"); tangara.écrire(i.récupérerLargeur());"
 ]

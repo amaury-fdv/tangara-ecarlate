@@ -106,7 +106,7 @@ describe('objet Son', () => {
     expect(erreur('s = new Son(); s.écouter();')).toMatchObject({ titre: 'ce son est vide', aide: expect.stringContaining('s.chargerSon("miaou.wav")') })
     expect(erreur('s = new Son("miao");').aide).toBe('Tu voulais peut-être écrire "miaou.wav".')
     expect(erreur('s = new Son("chanson.mp3");').aide).toBe('Choisis un son dont le nom finit par .wav.')
-    expect(erreur('s = new Son("miaou"); s.sauvegarderSon("a/b");').titre).toContain('ne peut pas être un nom de son')
+    expect(erreur('s = new Son("miaou"); s.sauvegarderSon("../b");').titre).toContain('ne peut pas être un nom de son')
     expect(erreur('s = new Son("miaou"); s.sauvegarderSon("a.mp3");').titre).toContain('.mp3')
     expect(erreur('while (true) { s = new Son("miaou"); s.écouter(); }').titre).toBe('il y a trop de sons en même temps')
     const abime = new Banc().demander({ genre: 'images', numero: 0, images: [], sons: [{ nom: 'x.wav', source: '', duree: 0, abimee: true }] }).lancer('s = new Son("x");')

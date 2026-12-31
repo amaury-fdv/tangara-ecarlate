@@ -52,6 +52,12 @@ La fenêtre du `.jar` montre les messages et les erreurs, mais pas les avertisse
 
 Dans le mode simplifié, l'élève déplace les objets pendant que le programme attend (demande `construire` au moteur). `placement.ts` écrit leur place dans son code, en remplaçant les commandes qui existent déjà.
 
+## Les fichiers d'un projet
+
+Le dossier ouvert est le projet (`projetDe` dans `principal.ts`). Un programme voit d'abord les fichiers de son dossier et de ce qu'il contient, puis le reste du projet (`listerFichiers`). `src/objets/noms.ts` retrouve un fichier : le nom exact, puis sans les premiers dossiers, puis le nom seul. `Moteur.java` suit la même règle dans le `.jar`.
+
+`tangara.chargerProgramme` lance l'autre programme à la même place, avec les mêmes variables et les mêmes fonctions, puis le premier continue. Ses fichiers sont cherchés à partir de son dossier à lui (`monde.lieu`). `tangara.initialiser` efface tout de suite les objets et les variables, mais garde les fonctions du programme en cours.
+
 ## Règles à respecter
 
 - **Un programme d'élève ne doit jamais bloquer ni faire planter Tangara.** Toute boucle ou réserve de mémoire possible a une limite.
@@ -74,7 +80,7 @@ L'aide, les suggestions, la recherche et le panneau Objets le trouvent tout seul
 
 ## Pas encore repris de l'ancien Tangara
 
-`récupérerCoordonnées` d'un personnage ; les commandes `quitter` et `chargerProgramme` de l'objet `tangara` ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (les objets du réseau, volontairement laissés de côté, et les objets 3D) ; les langues autres que le français.
+`récupérerCoordonnées` d'un personnage ; les objets que `src/aide/fiches.json` décrit et qui ne sont pas dans `OBJETS` (les objets du réseau, volontairement laissés de côté, et les objets 3D) ; les langues autres que le français.
 
 ## Distribuer
 

@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { crc32, deflateSync } from 'node:zlib'
 import { join } from 'node:path'
@@ -181,7 +181,21 @@ describe.skipIf(!javaPresent)('avec Java', () => {
     writeFileSync(join(dossier, 'Arbres/Été.nod'), '{"tangara":"arbre","sorte":"NoeudTexte","noeuds":[{"contenu":"Où ?","fils":[1]},{"contenu":"Ici","fils":[]}]}')
     const programme = 'a = new NoeudTexte(); a.chargerFichier("été"); b = a.récupérerFils(1); tangara.écrire(a.récupérerContenu() + b.récupérerContenu()); b.enregistrerFichier("suite"); c = new NoeudTexte(); c.chargerFichier("suite.nod"); tangara.écrire(c.récupérerContenu()); c.chargerFichier("rien");'
     const stdout = await ouvrir('arbre', programme, 5, 5)
-    expect(stdout).toContain('MESSAGES Où ?Ici|Ici|Ligne 1 : il n\'y a pas d\'arbre "rien.nod" dans ton dossier. Arbres trouvés : Été.nod.')
+    expect(stdout).toContain('MESSAGES Où ?Ici|Ici|Ligne 1 : il n\'y a pas d\'arbre "rien.nod" dans ton dossier. Arbres trouvés : Arbres/Été.nod.')
+  }, 60_000)
+
+  test('un projet rangé dans des dossiers : autre programme, image, et dessin enregistré', async () => {
+    mkdirSync(join(dossier, 'Niveaux/Dessins'), { recursive: true })
+    writeFileSync(join(dossier, 'Niveaux/un.tgr'), 'd = new Dessin(); d.enregistrerDessin("Mes images/moi"); i = new Image("Mes images\\\\moi.png"); tangara.écrire(i.récupérerLargeur() > 0); tangara.chargerProgramme("deux");')
+    writeFileSync(join(dossier, 'Niveaux/deux.tgr'), 'tangara.écrire("deux " + nom);')
+    const stdout = await ouvrir('projet', 'nom = "Zoé"; tangara.chargerProgramme("niveaux/un.tgr"); tangara.écrire("fin");', 5, 5)
+    expect(stdout).toContain('MESSAGES true|deux Zoé|fin')
+    expect(existsSync(join(dossier, 'Niveaux/Mes images/moi.png'))).toBe(true)
+  }, 60_000)
+
+  test('tangara.quitter ferme le programme exporté', async () => {
+    // Sans quitter, la fenêtre resterait ouverte et le test dépasserait son temps.
+    await lancer('java', ['-Dapple.awt.UIElement=true', '-jar', await exporter('quitter', 'tangara.attendre(200); tangara.quitter();')])
   }, 60_000)
 
   test('une Fenêtre s\'ouvre avec son programme, ses clics, ses touches et ses questions, puis se ferme', async () => {

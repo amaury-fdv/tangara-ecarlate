@@ -159,6 +159,7 @@ body { margin: 0; overflow: hidden; }
 .noeud { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; height: 23px; padding: 0 8px 0 var(--retrait, 6px); border-radius: 5px; transition: background .08s; }
 .noeud:hover { background: var(--survol); }
 .noeud:is([aria-selected='true'], [aria-current]) { color: var(--fort); background: var(--choix); }
+.branche.vise:not(:has(.branche.vise)) { border-radius: 5px; background: var(--survol); box-shadow: inset 0 0 0 1px var(--acc); }
 .noeud.racine .nom { font-size: 12px; font-weight: 600; }
 .noeud.faux .nom, .note-erreur { color: var(--err); }
 .note-erreur { font-size: 11px; font-weight: 600; }
@@ -471,7 +472,8 @@ body { margin: 0; overflow: hidden; }
 
 /* La scène ressemble à la fenêtre du .jar : ses lettres et ses couleurs ne changent pas avec le thème. */
 .scene, .fenetre-dedans { font: 15px 'Atkinson Hyperlegible Next', Verdana, sans-serif; -webkit-font-smoothing: auto; }
-.scene { position: relative; isolation: isolate; width: 100%; margin: 0 auto; overflow: hidden; color: #000; background: #e6f5f8; }
+/* clip et pas hidden : la touche Tab vers une case hors de l'écran ferait défiler tout l'écran. */
+.scene { position: relative; isolation: isolate; width: 100%; margin: 0 auto; overflow: clip; color: #000; background: #e6f5f8; }
 .scene.posee { position: absolute; width: auto; margin: 0; transition: left .42s var(--tiroir), top .42s var(--tiroir), width .42s var(--tiroir), height .42s var(--tiroir); }
 .sol { position: absolute; left: 0; right: 0; top: 0; height: 3000px; background: #9cc7d5; }
 .scene-objets { position: absolute; left: 0; top: 0; z-index: 1; transform-origin: 0 0; }
@@ -540,7 +542,7 @@ body { margin: 0; overflow: hidden; }
 .fenetre-programme > header { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 14px; cursor: move; touch-action: none; user-select: none; }
 .fenetre-programme > header h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--fort); }
 .fenetre-dedans { position: relative; display: grid; place-items: center; min-width: 240px; min-height: 140px; background: var(--ed); }
-.fenetre-dedans > div:first-child { overflow: hidden; }
+.fenetre-dedans > div:first-child { overflow: clip; }
 .fenetre-dedans .objet.cadre { border: 0; }
 
 /* Mode construction */

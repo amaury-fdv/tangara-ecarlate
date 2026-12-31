@@ -60,7 +60,11 @@ describe('Animation', () => {
     const b = new Banc().lancer(`${ETOILE} t = new TémoinChangementImage(); e.siChangementImage("tangara.écrire(t.récupérerNomImagePrécédente() + " " + t.récupérerNomImage())", t); e.ajouterImage("soleil.png", "jour"); e.afficherImageSuivante(); tangara.attendre(50); e.afficherImageSuivante();`, 500)
     expect(b.messages).toEqual(['etoile.gif jour', 'jour etoile.gif'])
     expect(objet(b, 'e').fichier!.nom).toBe('etoile.gif')
-    expect(erreur(`${ETOILE} e.ajouterImage("soleil.png", "jour"); e.afficherImage("jours");`).aide).toContain('"jour"')
+    // Une image qui manque ne fait pas tout arrêter : l'animation a les autres.
+    const manque = new Banc().lancer(`${ETOILE} e.ajouterImage("soleil.png", "jour");\ne.afficherImage("jours"); e.supprimerImage("nuit"); e.ajouterImage("zut.png"); tangara.écrire("fini");`)
+    expect(manque.messages).toEqual(['fini'])
+    expect(manque.journal.filter((m) => m.genre === 'avertissement').map((m) => [m.texte, m.ligne])).toEqual([['Cet objet n\'a pas d\'image "jours".', 2], ['Cet objet n\'a pas d\'image "nuit".', 2], ['Il n\'y a pas d\'image "zut.png" dans ton dossier.', 2]])
+    expect(erreur('e = new Animation("etoil.gif");').aide).toContain('etoile.gif')
     expect(ecrit(`${ETOILE} e.ajouterImage("soleil.png"); e.bouclerImages(false); e.afficherImagePrécédente(); tangara.écrire(e.récupérerNomImage());`)).toEqual(['etoile.gif'])
   })
   test('la souris clique et déplace', () => {

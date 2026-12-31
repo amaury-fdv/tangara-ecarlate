@@ -1,6 +1,8 @@
 import { lireEntier } from '../langage/bibliotheque'
 import { Attente, ErreurTangara, enTexte, estObjet, sansAccents, type Classe, type Interprete, type Objet } from '../langage'
 import type { Monde } from './monde'
+import { dossierDe } from './noms'
+import { lireProgramme } from './programmes'
 
 /** Objets déjà présents dans chaque programme : tangara, écran et outils. */
 export interface ObjetFourni extends Objet {
@@ -49,6 +51,30 @@ export const CLASSE_TANGARA: Classe = {
       parametres: [],
       exemple: 'initialiser()',
       executer: (o: ObjetFourni) => o.monde.reinitialiser(),
+    },
+    {
+      nom: 'chargerProgramme',
+      description: 'Lance un autre programme ici. Celui-ci continue ensuite.',
+      parametres: [{ nom: 'programme', type: 'texte' }],
+      exemple: 'chargerProgramme("deux-amis.tgr")',
+      executer: (o: ObjetFourni, [nom]) => {
+        const { monde } = o
+        return lireProgramme(monde, nom, (trouve, contenu) => {
+          monde.lieu = dossierDe(trouve)
+          return monde.inclure(trouve, contenu)
+        })
+      },
+    },
+    {
+      nom: 'quitter',
+      description: 'Arrête le programme. Un programme exporté ferme aussi sa fenêtre.',
+      parametres: [],
+      exemple: 'quitter()',
+      executer: (o: ObjetFourni) => {
+        o.monde.quitter()
+        // Rien de ce qui est écrit après ne se fait.
+        return new Attente(0, () => false)
+      },
     },
     {
       nom: 'définirTitre',

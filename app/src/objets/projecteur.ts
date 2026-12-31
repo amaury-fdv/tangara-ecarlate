@@ -2,6 +2,7 @@ import { Attente, ErreurTangara, type Classe } from '../langage'
 import type { Dessin, FichierVideo, ReponseVideo } from '../moteur/protocole'
 import { COMMANDES_COMMUNES, COMMANDES_TAILLE, ObjetSimple } from './commun'
 import { chercherFichier } from './fichiers'
+import { situer } from './noms'
 import type { Monde } from './monde'
 
 const VIDEOS = {
@@ -40,7 +41,7 @@ export class Projecteur extends ObjetSimple {
 
   charger(nom: string): Attente {
     let reponse: ReponseVideo | null = null
-    this.monde.lireVideo(nom, (r) => (reponse = r))
+    this.monde.lireVideo(situer(this.monde.lieu, nom), (r) => (reponse = r))
     return new Attente(0, () => reponse !== null, () => {
       const { video, noms, tropLongue } = reponse!
       if (!video) {

@@ -783,8 +783,8 @@ export class Application {
       return this.changer({ erreur: { ...affichee, chemin: programme.chemin }, dit: `Erreur à la ligne ${affichee.ligne}`, avis: attention('Il y a une erreur dans ton programme', 'Corrige d\'abord l\'erreur montrée dans la console, puis exporte ton programme.') })
     }
     if (!aUnCadre(programme.contenu)) return this.changer({ cadreManquant: true })
-    // Les programmes lancés dans une Fenêtre sont lus sur le disque.
-    if (/fen[êe]tre/i.test(programme.contenu)) await this.toutEnregistrer()
+    // Les autres programmes qu'il lance sont lus sur le disque.
+    if (/fen[êe]tre|chargerprogramme/i.test(programme.contenu)) await this.toutEnregistrer()
     if (!(await this.pont.choisirJar(programme.dossier, programme.nom))) return
     const { videos, laissees } = await this.preparerVideos(programme.dossier, programme.contenu)
     const reponse = await this.pont.exporter(programme.contenu, programme.dossier, videos, laissees)
@@ -846,6 +846,26 @@ export class Application {
     await this.actualiserListe()
     this.prevoirSession()
     return null
+  }
+
+  /** Range un fichier dans un dossier de l'explorateur. Un programme ouvert y est suivi, avec son texte. */
+  async deplacer(chemin: string, dans: string) {
+    const programme = this.etat.programmes[chemin]
+    if (programme && !programme.surDisque) return this.changer({ avis: attention('Ce programme n\'est pas encore enregistré', 'Écris quelque chose dedans, puis range-le.') })
+    if (programme) await this.enregistrer(chemin)
+    const reponse = await this.pont.deplacer(chemin, dans)
+    if (!reponse.ok) return this.changer({ avis: attention('Ce fichier n\'a pas été déplacé', reponse.message) })
+    const { chemin: arrivee } = reponse.valeur
+    if (arrivee === chemin) return
+    this.changerAdresse(chemin, reponse.valeur)
+    if (this.etat.images[chemin]) {
+      const affichee = this.etat.actif === chemin
+      this.fermer(chemin)
+      if (affichee) await this.ouvrir(arrivee)
+    }
+    this.changer({ deplies: this.pliage(dans, true) })
+    await this.actualiserListe()
+    this.prevoirSession()
   }
 
   copier = (texte: string) => this.pont.copier(texte)
@@ -995,7 +1015,7 @@ export class Application {
     let reponse: Reponse<FichierImage>
     try {
       if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
-      reponse = await this.pont.enregistrerImage(...lieuDe(dossier, dessin.nom), await dessinEnImage(dessin, this.chercherImage), true)
+      reponse = await this.pont.enregistrerImage(dossier, dessin.nom, await dessinEnImage(dessin, this.chercherImage), true)
     } catch (erreur) {
       reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
     }
@@ -1009,7 +1029,7 @@ export class Application {
     let reponse: Reponse<FichierSon>
     try {
       if (!dossier) throw new Error('Enregistre d\'abord ton programme.')
-      reponse = await this.pont.enregistrerSon(...lieuDe(dossier, son.nom), await this.sono.extraire(son), true)
+      reponse = await this.pont.enregistrerSon(dossier, son.nom, await this.sono.extraire(son), true)
     } catch (erreur) {
       reponse = { ok: false, message: erreur instanceof Error ? erreur.message : 'Un problème est survenu.' }
     }
@@ -1024,19 +1044,19 @@ export class Application {
     let reponse: ReponseArbre
     if (!dossier) reponse = rate('Enregistre d\'abord ton programme.')
     else {
-      const lue = await (ecrire ? this.pont.ecrireArbre(...lieuDe(dossier, nom), ecrire.contenu, ecrire.remplacer) : this.pont.lireArbre(dossier, nom))
+      const lue = await (ecrire ? this.pont.ecrireArbre(dossier, nom, ecrire.contenu, ecrire.remplacer) : this.pont.lireArbre(dossier, nom))
       reponse = lue.ok ? lue.valeur : rate(lue.message)
     }
     this.moteur.demander({ genre: 'arbreFini', numero, reponse })
     if (ecrire && !reponse.probleme && !reponse.existe) await this.actualiserListe()
   }
 
-  /** Un programme pour une Fenêtre. S'il est ouvert dans un onglet, c'est ce que l'élève y voit qui compte. */
+  /** Un autre programme que celui-ci lance. S'il est ouvert dans un onglet, c'est ce que l'élève y voit qui compte. */
   private async servirProgramme(numero: number, nom: string) {
     const dossier = this.dossierLance
     const lu = dossier === null ? null : await this.pont.lireAutreProgramme(dossier, nom)
-    const reponse: ReponseProgramme = lu?.ok ? lu.valeur : { nom, contenu: null, noms: [] }
-    const ouvert = lu?.ok && Object.values(this.etat.programmes).find((p) => p.dossier.startsWith(dossier!) && p.chemin.replaceAll('\\', '/') === `${dossier!.replaceAll('\\', '/')}/${reponse.nom}`)
+    const { chemin, ...reponse } = lu?.ok ? lu.valeur : { nom, contenu: null, noms: [], chemin: null }
+    const ouvert = chemin === null ? undefined : this.etat.programmes[chemin]
     this.moteur.demander({ genre: 'programmeLu', numero, reponse: ouvert ? { ...reponse, contenu: ouvert.contenu } : reponse })
   }
 
@@ -1236,6 +1256,7 @@ export class Application {
       const messages = this.silencieux ? annonce.messages.filter((m) => m.genre !== 'info') : annonce.messages
       if (messages.length) this.noter(messages)
     } else if (this.servir(this.moteur, annonce, this.dossierLance)) return
+    else if (annonce.genre === 'quitter') this.changer({ dit: 'Programme arrêté' })
     else if (annonce.genre === 'enregistrerImage') void this.enregistrerDessin(annonce.numero, annonce.dessin)
     else if (annonce.genre === 'enregistrerSon') void this.enregistrerSon(annonce.numero, annonce.son)
     else if (annonce.genre === 'arbre') void this.servirArbre(annonce.numero, annonce.demande)
@@ -1379,9 +1400,8 @@ export class Application {
   async insererMedia(media: Fiche) {
     const programme = this.programmeActif ?? this.etat.programmes[this.ecranDe ?? this.etat.onglets.findLast((o) => this.etat.programmes[o]) ?? '']
     const dossier = programme?.dossier ?? this.etat.racine?.chemin
-    const suite = dossier && media.chemin.startsWith(dossier) ? media.chemin.slice(dossier.length).replace(/^[\\/]/, '').replaceAll('\\', '/') : null
-    // Un programme ne voit que les fichiers de son dossier, et des dossiers juste à côté de lui.
-    if (suite === null || suite.split('/').length > 2) return this.changer({ avis: attention(`${media.nom} est trop loin`, 'Range ce fichier dans le même dossier que ton programme pour pouvoir l\'utiliser.') })
+    const suite = dossier ? await this.pont.nommer(dossier, media.chemin) : null
+    if (suite === null) return this.changer({ avis: attention(`${media.nom} est trop loin`, 'Range ce fichier dans le dossier de ton programme, ou dans un de ses dossiers, pour pouvoir l\'utiliser.') })
     await this.inserer(`${nomDeVariable(media.nom, programme?.contenu ?? '')} = new ${estSon(media.nom) ? 'Son' : estVideo(media.nom) ? 'Projecteur' : 'Image'}(${JSON.stringify(suite)});`)
   }
 
@@ -1489,11 +1509,3 @@ export function cheminVers(racine: Dossier, dossier: string): string[] | null {
 }
 
 const ficheDe = (chemin: string | null) => (chemin?.startsWith(FICHE) ? ficheParNom(chemin.slice(FICHE.length)) : undefined)
-
-/** Un programme enregistre dans son dossier, ou à l'endroit choisi avec un BoutonFichier. */
-function lieuDe(dossier: string, nom: string): [dossier: string, nom: string] {
-  const barre = nom.lastIndexOf('/')
-  if (barre < 0) return [dossier, nom]
-  const debut = nom.slice(0, barre + 1)
-  return [/^([a-z]:)?\//i.test(debut) ? debut : `${dossier}/${debut}`, nom.slice(barre + 1)]
-}

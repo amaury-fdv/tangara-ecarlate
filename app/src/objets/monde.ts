@@ -1,4 +1,4 @@
-import { ErreurTangara, type Objet } from '../langage'
+import { ErreurTangara, type Lancement, type Objet } from '../langage'
 import { etendue, HAUTEUR_ECRAN, LARGEUR_ECRAN, type DemandeArbre, type Dessin, type DessinAEnregistrer, type Dialogue, type EtapeSouris, type FenetreOuverte, type FichierChoisi, type FichierImage, type FichierSon, type Pixels, type ReponseArbre, type ReponseProgramme, type ReponseVideo, type SonAEnregistrer, type ZonePhoto } from '../moteur/protocole'
 import type { Cadre } from './cadre'
 import { Ecoutes } from './ecoutes'
@@ -75,6 +75,10 @@ export interface Services {
   lireVideo(nom: string, suite: (reponse: ReponseVideo) => void): void
   /** Lance un programme entier. Renvoie de quoi savoir s'il est fini. */
   charger(monde: Monde, nom: string, source: string): () => boolean
+  /** Le programme veut finir tout de suite. */
+  quitter(): void
+  /** Un programme à exécuter à la place de la commande qui le demande. */
+  inclure(nom: string, source: string): Lancement
   /** Arrête tout ce qui s'exécute dans cette fenêtre. */
   abandonner(monde: Monde): void
   /** Lit ou écrit un fichier .nod. */
@@ -129,6 +133,8 @@ export class Monde {
   private readonly objets = new Map<number, ObjetVisible>()
   /** Titre choisi avec tangara.définirTitre. */
   titre: string | null = null
+  /** Le dossier du dernier programme chargé ici, depuis celui que l'élève a lancé : ses images y sont peut-être. */
+  lieu = ''
   readonly claviers = new Set<Clavier>()
   /** Les cadres du programme, visibles ou non. */
   readonly cadres = new Set<Cadre>()
@@ -149,6 +155,8 @@ export class Monde {
   readonly ecrire: Services['ecrire']
   readonly avertir: Services['avertir']
   readonly reinitialiser: Services['reinitialiser']
+  readonly inclure: Services['inclure']
+  readonly quitter: Services['quitter']
   readonly enregistrer: Services['enregistrer']
   readonly nomDe: Services['nomDe']
   readonly enregistrerSon: Services['enregistrerSon']
@@ -171,6 +179,8 @@ export class Monde {
     this.ecrire = services.ecrire
     this.avertir = services.avertir
     this.reinitialiser = services.reinitialiser
+    this.inclure = services.inclure
+    this.quitter = services.quitter
     this.enregistrer = services.enregistrer
     this.nomDe = services.nomDe
     this.enregistrerSon = services.enregistrerSon
@@ -231,7 +241,7 @@ export class Monde {
 
   /** Elle ne se voit pas avant `montrer`. */
   nouvelleFenetre(): Monde {
-    return new Monde(this.services, this.partage)
+    return Object.assign(new Monde(this.services, this.partage), { lieu: this.lieu })
   }
 
   /** Ouvre la fenêtre, ou la ramène devant les autres. */

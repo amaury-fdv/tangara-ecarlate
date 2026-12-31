@@ -1,16 +1,7 @@
-import { Attente, ErreurTangara, type Classe, type Objet } from '../langage'
-import type { ReponseProgramme } from '../moteur/protocole'
-import { chercherFichier } from './fichiers'
+import { Attente, type Classe, type Objet } from '../langage'
 import type { Monde } from './monde'
-
-const PROGRAMMES = {
-  fins: ['tgr'],
-  absent: (nom: string) => `il n'y a pas de programme "${nom}" dans ton dossier`,
-  ranger: 'Range l\'autre programme dans le même dossier que celui-ci.',
-  trouves: 'Programmes trouvés',
-  abime: (nom: string): [string, string] => [`${nom} ne peut pas être lu`, 'Ouvre-le dans Tangara pour vérifier ce qu\'il contient.'],
-  inconnu: (nom: string): [string, string] => [`${nom} n'est pas un programme`, 'Le nom d\'un programme finit par .tgr.'],
-}
+import { dossierDe, nomSeul } from './noms'
+import { lireProgramme } from './programmes'
 
 /** Une deuxième fenêtre, avec son écran et son programme. Les variables sont les mêmes dans toutes les fenêtres, comme dans l'ancien Tangara. */
 export class Fenetre implements Objet {
@@ -43,13 +34,10 @@ export class Fenetre implements Objet {
   }
 
   private lire(nom: string): Attente {
-    let reponse: ReponseProgramme | null = null
-    this.monde.lireProgramme(nom, (r) => (reponse = r))
-    return new Attente(0, () => reponse !== null, () => {
-      const { nom: trouve, contenu, noms } = reponse!
-      if (contenu === null) throw new ErreurTangara(...PROGRAMMES.abime(chercherFichier(noms.map((n) => ({ nom: n })), nom, PROGRAMMES).nom))
+    return lireProgramme(this.monde, nom, (trouve, contenu) => {
       this.fichier = nom
-      this.monde.titre ??= trouve.slice(trouve.lastIndexOf('/') + 1).replace(/\.tgr$/i, '')
+      this.monde.titre ??= nomSeul(trouve).replace(/\.tgr$/i, '')
+      this.monde.lieu = dossierDe(trouve)
       this.monde.montrer()
       return new Attente(0, this.monde.charger(trouve, contenu))
     })

@@ -1,6 +1,7 @@
 import { Attente, ErreurTangara, Reel, versNombre, type Classe, type Commande, type Objet, type Valeur } from '../langage'
 import type { ReponseArbre } from '../moteur/protocole'
 import { demanderRemplacement, nommerFichier, type Sorte } from './fichiers'
+import { situer } from './noms'
 import type { Monde } from './monde'
 import { SerieNombres } from './tableaux'
 
@@ -126,13 +127,13 @@ abstract class Noeud<C extends Valeur, E> implements Objet {
     if (fin !== undefined && fin.toLowerCase() !== 'nod') throw new ErreurTangara(...ARBRES.inconnu(demande))
     const nom = fin === undefined ? `${demande.trim()}.nod` : demande.trim()
     let reponse: ReponseArbre | null = null
-    this.monde.fichierArbre({ nom, ecrire: null }, (r) => (reponse = r))
+    this.monde.fichierArbre({ nom: situer(this.monde.lieu, nom), ecrire: null }, (r) => (reponse = r))
     return new Attente(0, () => reponse !== null, () => {
       const { contenu, noms, ancien } = reponse!
       if (ancien) throw new ErreurTangara(`l'arbre "${nom}" vient de l'ancien Tangara`, 'Cette version ne sait pas le lire. Crée l\'arbre avec ton programme, puis enregistre-le de nouveau.')
       if (contenu === null) throw new ErreurTangara(ARBRES.absent(nom), noms.length === 0 ? ARBRES.ranger : `${ARBRES.trouves} : ${noms.slice(0, 5).join(', ')}${noms.length > 5 ? '…' : '.'}`)
       this.reprendre(contenu, nom)
-      this.monde.arbres.add(nom.toLowerCase())
+      this.monde.arbres.add(situer(this.monde.lieu, nom).toLowerCase())
     })
   }
 }
